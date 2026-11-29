@@ -163,7 +163,7 @@ class EnterprisePresetRender(TestCase):
         compose, helm = self.render("spanopticon", enabled)
         self.assert_services_match(compose, helm, enabled)
 
-    def render_tls(self, preset, profiles):
+    def render_tls(self, preset, profiles, helm_options=()):
         flags = [arg for service in profiles for arg in ("--profile", service)]
         base = ["docker", "compose", "-p", "enterprise", "--env-file", "/dev/null",
                 "-f", str(PRESETS / f"compose.{preset}.yaml"), *flags]
@@ -186,7 +186,7 @@ class EnterprisePresetRender(TestCase):
             ["helm", "template", "enterprise", str(PRESETS / "helm"), "-n", "example",
              "-f", str(PRESETS / f"helm/values.{preset}.yaml"), *helm_flags,
              "--set", "haproxy.enabled=true,haproxy.domain=enterprise.example,haproxy.tlsSecret=proxy-tls",
-             "--set", "haproxy.trustedProxyCidrs={192.0.2.10/32}"],
+             "--set", "haproxy.trustedProxyCidrs={192.0.2.10/32}", *helm_options],
         )
         return json.loads(compose), [item for item in yaml.safe_load_all(helm) if item]
 
@@ -225,9 +225,10 @@ class EnterprisePresetRender(TestCase):
                 containers = self.assert_services_match(compose, helm, (*expected, "haproxy"))
                 published = {name for name, spec in compose["services"].items() if spec.get("ports")}
                 self.assertEqual(published, {"haproxy"})
-                outside = {item["metadata"]["name"] for item in helm if item["kind"] == "Service"
-                           and item["spec"].get("type") == "LoadBalancer"}
-                self.assertEqual(outside, {"enterprise-haproxy"})
+                services = {item["metadata"]["name"]: item["spec"] for item in helm if item["kind"] == "Service"}
+                self.assertTrue(all(service.get("type", "ClusterIP") == "ClusterIP"
+                                    for service in services.values()))
+                self.assertEqual([port["port"] for port in services["enterprise-haproxy"]["ports"]], [80, 443])
                 config = next(item["data"] for item in helm
                               if item["kind"] == "ConfigMap" and item["metadata"]["name"] == "enterprise-haproxy")
                 renderer = (PRESETS / "helm/files/render-haproxy.sh").read_text()
@@ -253,3 +254,16 @@ class EnterprisePresetRender(TestCase):
                     if service in expected:
                         self.assertEqual(compose["services"][service]["environment"][setting], "172.31.244.2/32")
                         self.assertIn({"name": setting, "value": "192.0.2.10/32"}, containers[service]["env"])
+
+    def test_only_haproxy_can_use_node_ports_for_the_existing_tcp_edge(self):
+        _, helm = self.render_tls("hyperme", (), (
+            "--set", "haproxy.service.type=NodePort,haproxy.service.nodePorts.http=30080,"
+            "haproxy.service.nodePorts.https=30443",
+        ))
+        services = {item["metadata"]["name"]: item["spec"] for item in helm if item["kind"] == "Service"}
+        proxy = services.pop("enterprise-haproxy")
+        self.assertEqual(proxy["type"], "NodePort")
+        self.assertEqual(proxy["externalTrafficPolicy"], "Local")
+        self.assertEqual([port["nodePort"] for port in proxy["ports"]], [30080, 30443])
+        self.assertTrue(all(service.get("type", "ClusterIP") == "ClusterIP"
+                            for service in services.values()))

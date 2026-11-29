@@ -102,8 +102,9 @@ when the preset should accept public traffic. Compose uses the generated
 override and `haproxy` profile; Helm uses `haproxy.enabled` and an existing PEM
 Secret. Both derive hostname backends from the enabled services. HAProxy
 terminates TLS, forwards plain HTTP internally and is the only service
-published on ports 80 and 443. Configure Edge and Gateway to trust only
-HAProxy's source addresses.
+exposed on ports 80 and 443. Helm defaults to an internal Service and can
+expose operator-selected NodePorts for an existing TCP load balancer. Configure
+Edge and Gateway to trust only HAProxy's source addresses.
 
 Enterprise bundles use Plane's internal quota ledger for paid features and leases.
 Select `internal` (default), `none` (lab mode), or `http` (remote accounting)

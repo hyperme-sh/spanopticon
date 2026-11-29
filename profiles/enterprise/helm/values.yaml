@@ -8,3 +8,6 @@ haproxy:
   clusterDomain: cluster.local
   tlsSecret: ""
   trustedProxyCidrs: []
+  service:
+    type: ClusterIP
+    nodePorts: {}

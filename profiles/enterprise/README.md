@@ -179,8 +179,13 @@ cluster network so only HAProxy can use those addresses and replacement HAProxy
 pods stay inside the configured range. The chart requires the list when Edge or
 Gateway is enabled and uses it for their trusted-proxy settings. Set
 `haproxy.clusterDomain` if the cluster uses a DNS suffix other than
-`cluster.local`. HAProxy uses a TCP LoadBalancer Service. The other Services
-stay ClusterIP.
+`cluster.local`. HAProxy uses a ClusterIP Service by default. Connect an
+existing TCP edge to ports 80 and 443, with TLS passed through to HAProxy on
+port 443. If that edge connects through the cluster nodes, set
+`haproxy.service.type: NodePort` with explicit `haproxy.service.nodePorts.http`
+and `haproxy.service.nodePorts.https` wired to the existing load balancer.
+The other Services stay ClusterIP. Cloud load balancers are managed by the
+infrastructure owner.
 
 ## Download a TEST bundle
 

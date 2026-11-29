@@ -1,5 +1,13 @@
 {{- if .Values.haproxy.enabled }}
 {{- $proxy := .Values.haproxy }}
+{{- $serviceType := $proxy.service.type }}
+{{- if not (has $serviceType (list "ClusterIP" "NodePort")) }}
+  {{- fail "haproxy.service.type must be ClusterIP or NodePort" }}
+{{- end }}
+{{- $nodePort := eq $serviceType "NodePort" }}
+{{- if and $nodePort (not (and $proxy.service.nodePorts.http $proxy.service.nodePorts.https)) }}
+  {{- fail "Set both haproxy.service.nodePorts for NodePort exposure" }}
+{{- end }}
 {{- $name := printf "%s-haproxy" .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- $labels := dict "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/name" "haproxy" }}
 {{- $rows := list }}
@@ -74,10 +82,22 @@ metadata:
   name: {{ $name }}
   labels: {{ $labels | toJson }}
 spec:
-  type: LoadBalancer
+  type: {{ $serviceType }}
+  {{- if $nodePort }}
   externalTrafficPolicy: Local
+  {{- end }}
   selector: {{ $labels | toJson }}
   ports:
-    - {name: http, port: 80, targetPort: http}
-    - {name: https, port: 443, targetPort: https}
+    - name: http
+      port: 80
+      targetPort: http
+      {{- if $nodePort }}
+      nodePort: {{ $proxy.service.nodePorts.http }}
+      {{- end }}
+    - name: https
+      port: 443
+      targetPort: https
+      {{- if $nodePort }}
+      nodePort: {{ $proxy.service.nodePorts.https }}
+      {{- end }}
 {{- end }}
