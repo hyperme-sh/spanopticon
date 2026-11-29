@@ -35,6 +35,11 @@ Plane accepts three `ACCOUNTING_BACKEND` settings.
 - `http` uses the configured accounting service. Set `ACCOUNTING_URL` and
   supply `ACCOUNTING_TOKEN` through the service's secret configuration.
 
+Plane runs the public core image, `ghcr.io/hyperme-sh/hypermesh-plane/core:test`,
+in both Compose (`PLANE_IMAGE`) and Helm (`services.plane.image`). It follows
+plane's moving TEST channel, pulls without registry credentials and does not
+include the billing package. Select plane images by tag, not digest.
+
 Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
 `services.plane.accountingBackend` in Helm values to select a backend. Helm
 writes the selected backend to a release-specific ConfigMap and reads database

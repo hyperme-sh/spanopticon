@@ -1,6 +1,6 @@
 # Disposable test database only. Never point this bootstrap at an existing deployment.
 x-plane: &plane
-  image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/runtime:test}
+  image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/core:test}
   pull_policy: always
   user: '65532:65532'
   read_only: true

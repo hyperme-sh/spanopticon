@@ -1,7 +1,9 @@
 # Disposable core-plane deployment qualification
 
-The Compose project and Helm chart deploy the exact core-only plane OCI image
-pinned in `../owner-images/hypermesh-plane.json`. They create a fresh disposable
+The Compose project and Helm chart default to
+`ghcr.io/hyperme-sh/hypermesh-plane/core:test` for the migration and Plane
+containers. This billing-free image follows Plane's moving TEST channel and
+pulls without registry credentials. Both assets create a fresh disposable
 PostgreSQL database, explicitly provision platform/events/hypermesh owner chains,
 and then run the image's normal guarded schema-startup entrypoint. Billing is
 not installed. The test profile explicitly allows an empty database and uses an
@@ -27,8 +29,8 @@ docker compose -f fleet/plane/compose.yaml up -d --wait
 helm upgrade --install plane-test fleet/plane/chart --set existingSecret=plane-test --wait
 ```
 
-Authenticate pulls for GHCR as needed. For offline qualification CI verifies and
-loads the exact retained owner archive rather than requiring a registry pull.
+For artifact qualification, CI verifies the retained archive and selects the
+exact owner image recorded in `../owner-images/hypermesh-plane.json`.
 `python3 scripts/qualify_plane_runtime.py --directory <verified-artifact> --engine
 compose` checks catalog readiness, exact source identity, refusal of a tenant
 header as authority, absent billing routes and plane restart. The `helm` engine

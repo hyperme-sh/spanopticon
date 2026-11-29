@@ -46,7 +46,7 @@ services:
     healthPath: /api/v1/health/
   plane:
     enabled: false
-    image: ghcr.io/hyperme-sh/hypermesh-plane/runtime:test
+    image: ghcr.io/hyperme-sh/hypermesh-plane/core:test
     port: 8000
     configMap: plane-config
     secret: plane-secrets
