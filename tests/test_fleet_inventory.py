@@ -58,6 +58,15 @@ class FleetInventoryTest(unittest.TestCase):
             with self.subTest(repo=repo, channel=channel), self.assertRaises(ValueError):
                 generate(self.inventory, "0.1.0")
 
+    def test_s3rch_preset_uses_tagged_images_and_no_stale_sign_in_settings(self):
+        enterprise = ROOT / "profiles/enterprise"
+        for filename in ("compose.s3rch.yaml", "helm/values.s3rch.yaml", "README.md"):
+            with self.subTest(filename=filename):
+                content = (enterprise / filename).read_text(encoding="utf-8").casefold()
+                self.assertNotIn("identity_session_secret", content)
+                self.assertNotIn("redis", content)
+                self.assertNotRegex(content, r"\bsha(?:256|384|512):")
+
     @unittest.skipUnless(os.environ.get("CHECK_ENTERPRISE_RENDER") == "1", "Native render check runs in CI")
     def test_compose_and_helm_render_without_pulling_images(self):
         output = self.root / "out"

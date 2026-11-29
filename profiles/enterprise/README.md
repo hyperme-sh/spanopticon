@@ -4,7 +4,7 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 
 | Configuration | Starts by default | Suggested additions |
 | --- | --- | --- |
-| s3r.ch | s3r.ch web app with persistent Gun and forum data | Use Auth and User for shared sign-in, or Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
+| s3r.ch | s3r.ch web app with persistent Gun and forum data | See [s3r.ch sign-in](#s3rch-sign-in) for Auth and User. Add Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
 | Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
 | Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
@@ -40,13 +40,32 @@ Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
 writes the selected backend to a release-specific ConfigMap and reads database
 credentials from the existing Secret.
 
+## s3r.ch sign-in
+
+For shared sign-in, connect the s3r.ch web app to Auth and User. PostgreSQL is
+the only backing store for shared sign-in. Auth and User each use their own
+PostgreSQL database, and Auth stores Sign-In with Ethereum (SIWE) challenges in
+its database.
+
+When running Auth and User with the generic Compose file, supply the following
+settings in `SPANOPTICON_CONFIG_DIR`. For Helm, supply the same settings in the
+corresponding service Secrets. Follow the linked service instructions for the
+rest of each service's configuration.
+
+| Environment file | Database setting |
+| --- | --- |
+| `auth.env` | Set `DATABASE_URL` to Auth's `postgresql+asyncpg://` connection URL. SIWE uses this connection by default. If you set `AUTH_SIWE_DATABASE_URL`, point it at the same Auth database. See the [Auth README](https://github.com/hyperme-sh/auth-service/blob/main/README.md#siwe-postgresql-storage). |
+| `user.env` | Set `DATABASE_URL` to User's `postgresql+asyncpg://` connection URL. See the [User README](https://github.com/hyperme-sh/user-service/blob/main/README.md). |
+
+Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
+for the web app's session, signing and identity settings. The preset uses no
+global shared session secret.
+
 ## Compose
 
 Run these commands from this directory. Set `SPANOPTICON_CONFIG_DIR` to the
 directory containing your service environment files. The s3r.ch preset reads
-`s3rch-web.env`. Give it an `IDENTITY_SESSION_SECRET` and supply the identity
-storage configuration if your site supports sign-in. Gun and forum data stay
-in the `s3rch-data` volume.
+`s3rch-web.env`. Gun and forum data stay in the `s3rch-data` volume.
 
 ```sh
 docker compose -p s3rch -f compose.s3rch.yaml up -d
