@@ -98,6 +98,7 @@ class EnterprisePresetRender(TestCase):
     def render(self, preset, enabled=(), backend=None):
         env = {**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config), "COMPOSE_PROFILES": ""}
         env.pop("PLANE_ACCOUNTING_BACKEND", None)
+        env.pop("PLANE_IMAGE", None)
         compose_args = [arg for service in enabled for arg in ("--profile", service)]
         helm_args = [arg for service in enabled for arg in ("--set", f"services.{service}.enabled=true")]
         if backend:
@@ -157,6 +158,38 @@ class EnterprisePresetRender(TestCase):
                 compose, helm = self.render("spanopticon", ("plane",), backend)
                 containers = self.assert_services_match(compose, helm, ("plane",))
                 self.assert_plane_accounting(compose, helm, containers["plane"], backend)
+
+    def test_plane_presets_select_the_public_core_on_a_tag(self):
+        compose, helm = self.render("spanopticon", ("plane",))
+        containers = self.assert_services_match(compose, helm, ("plane",))
+        self.assert_plane_core(compose["services"]["plane"]["image"])
+        self.assert_plane_core(containers["plane"]["image"])
+        env = {**os.environ, "TEST_POSTGRES_PASSWORD": "0" * 48, "TEST_TICKET_KEY": "0" * 64}
+        env.pop("PLANE_IMAGE", None)
+        fleet = json.loads(subprocess.check_output(
+            ["docker", "compose", "-p", "fleet", "--env-file", "/dev/null",
+             "-f", str(ROOT / "fleet/plane/compose.yaml"), "config", "--format", "json"],
+            env=env, text=True,
+        ))
+        for name in ("plane", "provision"):
+            self.assert_plane_core(fleet["services"][name]["image"])
+        helm = subprocess.check_output(
+            ["helm", "template", "plane", str(ROOT / "fleet/plane/chart"), "--set", "existingSecret=plane-test"],
+            text=True,
+        )
+        deployment = next(item for item in yaml.safe_load_all(helm)
+                          if item and item["kind"] == "Deployment" and item["metadata"]["name"] == "plane-plane")
+        pod = deployment["spec"]["template"]["spec"]
+        containers = {container["name"]: container for container in pod["containers"]}
+        init_containers = {container["name"]: container for container in pod["initContainers"]}
+        self.assert_plane_core(containers["plane"]["image"])
+        self.assert_plane_core(init_containers["provision"]["image"])
+
+    def assert_plane_core(self, image):
+        self.assertNotIn("@", image)
+        repository, tag = image.rsplit(":", 1)
+        self.assertEqual(repository, "ghcr.io/hyperme-sh/hypermesh-plane/core")
+        self.assertEqual(tag, "test")
 
     def test_hosted_payment_requires_an_explicit_selection(self):
         enabled = ("portal", "payment", "verification")
