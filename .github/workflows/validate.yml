@@ -22,8 +22,6 @@ jobs:
           echo "$RUNNER_TEMP/deployment-python/bin" >> "$GITHUB_PATH"
       - run: python3 scripts/check-version-policy.py
       - run: python3 -m unittest discover -s tests -v
-      - name: Verify public settlement contract and durable TEST ledger
-        run: python3 -m unittest discover -s examples/settlement -v
       - name: Validate additive device transfer configuration
         run: python3 scripts/check-device-transfer-compose.py
       - name: Validate generated Compose configuration
@@ -48,6 +46,55 @@ jobs:
           python3 -m unittest discover -s tests -p test_enterprise_bundle.py
       - name: Validate the template distribution
         run: bash scripts/check-archive.sh
+  example-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: examples_contract
+          POSTGRES_PASSWORD: examples-contract-only
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Install the sample dependencies
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r examples/operator/requirements.lock
+      - name: Run sample unit and storage contracts
+        env:
+          EXAMPLES_CONTRACT_DATABASE_URL: postgresql://postgres:examples-contract-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/examples_contract
+        run: |
+          python -m unittest discover -s examples/settlement -v
+          python -m unittest discover -s examples/operator/tests -v
+          python -m unittest discover -s examples/tests -v
+      - name: Build the sample images
+        run: |
+          docker build -f examples/settlement/Dockerfile -t settlement-contract .
+          docker build -f examples/operator/Dockerfile -t operator-contract .
+          docker build -f profiles/minimum/Dockerfile -t minimum-contract .
+      - name: Render the sample Compose configurations
+        env:
+          SETTLEMENT_TEST_PUBLIC_KEYS_FILE: /dev/null
+          SETTLEMENT_TEST_POSTGRES_PASSWORD: settlement-contract
+          OPERATOR_TEST_SECRETS: /tmp/example-contracts
+          OPERATOR_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          OPERATOR_POSTGRES_ADMIN_PASSWORD: operator-admin-contract
+          OPERATOR_POSTGRES_PASSWORD: operator-contract
+          MINIMUM_CONFIG: /tmp/example-contracts
+          MINIMUM_POSTGRES_PASSWORD: minimum-contract
+          MINIMUM_TENANT: 52074684-ed26-492b-8a79-26dde749d0a7
+        run: |
+          docker compose -f examples/settlement/compose.yaml config --quiet
+          docker compose -f examples/operator/compose.yaml --profile host config --quiet
+          docker compose -f profiles/minimum/compose.yaml --profile local-issuer config --quiet
   release-policy-fixture:
     uses: ./.github/workflows/release-policy.yml
     with:

@@ -72,7 +72,44 @@ case $engine in
       exit 1
     fi
     grep -q 'image must use the approved repository' "$root/render.log"
-    kubectl create secret generic minimum-config "${secret_files[@]}"
+    db_password=$(openssl rand -hex 24)
+    (umask 077
+     printf '%s' "$db_password" > "$root/postgres-password"
+     printf 'postgresql://postgres:%s@minimum-postgres:5432/postgres' "$db_password" > "$root/minimum-database-url"
+    )
+    kubectl create secret generic minimum-postgres --from-file=password="$root/postgres-password"
+    kubectl create secret generic minimum-config "${secret_files[@]}" --from-file="$root/minimum-database-url"
+    kubectl apply -f - <<'POSTGRES'
+apiVersion: v1
+kind: Service
+metadata: {name: minimum-postgres}
+spec:
+  selector: {app: minimum-postgres}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: minimum-postgres}
+spec:
+  selector:
+    matchLabels: {app: minimum-postgres}
+  template:
+    metadata:
+      labels: {app: minimum-postgres}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:17
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: minimum-postgres, key: password}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+POSTGRES
+    kubectl rollout status deployment/minimum-postgres --timeout=3m
     helm install minimum "$profile/chart" --set-string image="$image" --set-string imageRepository="$repository" --set imagePullPolicy=Never "${helm_identity[@]}" --set existingSecret=minimum-config --set-string tenant="$tenant" --wait --timeout 3m
     for role in "${roles[@]}"; do
       kubectl port-forward "service/minimum-$role" :8000 > "$root/$role.log" 2>&1 &

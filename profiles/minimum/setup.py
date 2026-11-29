@@ -24,7 +24,9 @@ def setup(root):
                           "password_hash": hashlib.sha256(password.encode()).hexdigest()}
     (root / "accounts.json").write_text(json.dumps(accounts))
     (root / "clients.json").write_text(json.dumps(clients))
-    (root / "compose.env").write_text(f"MINIMUM_CONFIG={root.resolve()}\nMINIMUM_TENANT={clients['owner']['tenant_id']}\n")
+    (root / "compose.env").write_text(f"MINIMUM_CONFIG={root.resolve()}\nMINIMUM_TENANT={clients['owner']['tenant_id']}\n"
+                                      f"MINIMUM_POSTGRES_PASSWORD={secrets.token_hex(24)}\n")
+    (root / "compose.env").chmod(0o600)
     for name in ("issuer.key", "issuer.pub", "accounts.json"):
         (root / name).chmod(0o444)  # Individual read-only mounts inside a mode-0700 parent.
 

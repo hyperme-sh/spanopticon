@@ -40,7 +40,10 @@ def prepare(directory, audience="minimum-api"):
     realm.chmod(0o444)  # Keycloak reads this single bind mount inside the disposable container.
     (directory / "credentials.json").write_text(json.dumps(credentials))
     (directory / "tenant").write_text(tenant)
-    (directory / "compose.env").write_text(f"MINIMUM_CONFIG={directory.resolve()}\nMINIMUM_TENANT={tenant}\n")
+    (directory / "compose.env").write_text(f"MINIMUM_CONFIG={directory.resolve()}\nMINIMUM_TENANT={tenant}\n"
+                                                f"MINIMUM_POSTGRES_PASSWORD={secrets.token_hex(24)}\n")
+
+    (directory / "compose.env").chmod(0o600)
 
 
 def trust(directory, issuer):

@@ -8,15 +8,32 @@ source and hashed dependencies needed to run this example are public.
 From the repository root, with Docker Compose and OpenSSL installed:
 
 ```sh
+python3 -m pip install --require-hashes -r examples/operator/requirements.lock
 python3 -m examples.operator.check_sample --receipt /tmp/cedar-receipt.json
 ```
 
-The command builds four restricted containers on an internal network with no
-published ports. The qualification driver makes HTTP requests inside that network.
-Each service gets only
-its own secrets; the operator receives the issuer's public key, never its signing
-key. Generated high-entropy TEST login credentials are temporary. This password
-issuer is a local test fixture, not a production account or OIDC login service.
+The command builds the four application images and starts an isolated Compose
+network with no published ports. PostgreSQL gives the operator and settlement
+adapter separate databases and roles on a single server. One-shot migrations
+create both schemas before the services start. The named PostgreSQL volume
+holds the operator state and settlement ledger. The host volume holds its
+own WireGuard identity.
+
+The operator gets the issuer's public key and its own TEST settlement private
+key. The settlement adapter receives only the settlement public keys bound to
+their signer and wallet. It uses the same Ed25519-signed wire format as the
+standalone example.
+
+For a manually managed Compose project, keep the identities and configuration
+under `OPERATOR_TEST_SECRETS`. Put the raw 32-byte Ed25519 private seed in
+`signer.json` as `private_key_hex` with a `signer` and `wallet`. Supply
+`settlement-public-keys.json` in the public-key format described by the
+settlement example. Set `OPERATOR_POSTGRES_ADMIN_PASSWORD`,
+`OPERATOR_POSTGRES_PASSWORD`, and `SETTLEMENT_TEST_POSTGRES_PASSWORD` with
+distinct credentials, using URL-safe passwords for the two service roles.
+Keep those credentials with the PostgreSQL volume. Outside Compose, use
+`OPERATOR_DATABASE_URL` for the operator and run
+`python -m examples.operator.migrate` before starting it.
 
 The run verifies this sequence:
 
