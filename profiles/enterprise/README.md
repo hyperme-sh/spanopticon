@@ -124,13 +124,15 @@ hostname, or a certificate covering several hostnames.
 
 ### Enable in Compose
 
-From this directory, use Compose v2.23.1 or later and Python 3.11 or later to
-generate the override from the same preset and profiles you will start.
+From this directory, use Docker Compose v2 with `config --no-env-resolution`
+and `configs.content` support, and Python 3.11 or later. Generate the override
+from the same preset and profiles you will start.
 
 ```bash
 preset=(-f compose.spanopticon.yaml --profile edge --profile gateway --profile auth)
 docker compose "${preset[@]}" config --no-env-resolution --format json |
   python3 render_compose_haproxy.py --domain enterprise.example \
+    --subnet 172.31.244.0/24 \
     --hostname edge=api.enterprise.example --cert-dir /secure/haproxy/pems \
   > haproxy.compose.json
 docker compose "${preset[@]}" -f haproxy.compose.json --profile haproxy up -d
@@ -143,13 +145,13 @@ Regenerate the override when the service selection or hostnames change. The
 PEM directory mounts read-only at `/etc/haproxy/tls`; allow the container's
 HAProxy user to read it.
 
-The override reserves `172.31.244.2` for HAProxy outside Compose's dynamic
-allocation range. It sets `CPEDGE_TRUSTED_PROXY_CIDRS` on Edge and
-`FORWARDED_ALLOW_IPS` on Gateway to that single address. If the subnet overlaps
-another network, supply a distinct `--subnet`, `--dynamic-range`, and
-`--proxy-ip`. Compose creates the network with this IPAM configuration, so an
-existing project network must be recreated to adopt it. Recreate the HAProxy
-container after replacing its PEM files.
+Choose an unused private IPv4 subnet for each Compose project. The override
+reserves its second usable address for HAProxy and gives Compose the upper half
+for dynamic allocation. Override either choice with `--proxy-ip` or
+`--dynamic-range`. The override sets `CPEDGE_TRUSTED_PROXY_CIDRS` on Edge and
+`FORWARDED_ALLOW_IPS` on Gateway to the single reserved address. Compose creates
+the network with this IPAM configuration, so an existing project network must
+be recreated to adopt it. Recreate HAProxy after replacing its PEM files.
 
 ### Enable in Helm
 

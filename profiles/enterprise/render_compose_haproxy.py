@@ -28,11 +28,15 @@ def hostnames(assignments):
 def overlay(services, args):
     if not services or "haproxy" in services:
         raise ValueError("Select at least one application service without the HAProxy override")
-    if not args.dynamic_range.subnet_of(args.subnet):
+    if args.subnet.num_addresses < 8:
+        raise ValueError("Use an IPv4 subnet with room for HAProxy and the application services")
+    dynamic_range = args.dynamic_range or list(args.subnet.subnets())[1]
+    proxy_ip = args.proxy_ip or args.subnet.network_address + 2
+    if not dynamic_range.subnet_of(args.subnet):
         raise ValueError("The dynamic range must be inside the Compose subnet")
-    if (args.proxy_ip not in args.subnet or args.proxy_ip in args.dynamic_range
-            or args.proxy_ip in (args.subnet.network_address, args.subnet.broadcast_address)
-            or args.proxy_ip == args.subnet.network_address + 1):
+    if (proxy_ip not in args.subnet or proxy_ip in dynamic_range
+            or proxy_ip in (args.subnet.network_address, args.subnet.broadcast_address)
+            or proxy_ip == args.subnet.network_address + 1):
         raise ValueError("The HAProxy IP must be usable in the subnet and outside its dynamic range")
 
     overrides = hostnames(args.hostname)
@@ -54,7 +58,7 @@ def overlay(services, args):
         public_hosts.add(hostname)
         rows.append(f"{name} {hostname} {name} {ports[0]}")
         if name in TRUST_SETTINGS:
-            settings[name] = {"environment": {TRUST_SETTINGS[name]: f"{args.proxy_ip}/32"}}
+            settings[name] = {"environment": {TRUST_SETTINGS[name]: f"{proxy_ip}/32"}}
 
     settings["haproxy"] = {
         "image": (CHART_FILES / "haproxy-image").read_text().strip(),
@@ -62,7 +66,7 @@ def overlay(services, args):
         "restart": "unless-stopped",
         "command": ["sh", "-ec", START],
         "ports": ["80:8080", "443:8443"],
-        "networks": {"default": {"ipv4_address": str(args.proxy_ip)}},
+        "networks": {"default": {"ipv4_address": str(proxy_ip)}},
         "configs": [
             {"source": "haproxy_backends", "target": "/etc/haproxy/backends"},
             {"source": "haproxy_renderer", "target": "/etc/haproxy/render.sh"},
@@ -82,7 +86,7 @@ def overlay(services, args):
             "haproxy_renderer": {"file": str(CHART_FILES / "render-haproxy.sh").replace("$", "$$")},
         },
         "networks": {"default": {"ipam": {"config": [{
-            "subnet": str(args.subnet), "ip_range": str(args.dynamic_range),
+            "subnet": str(args.subnet), "ip_range": str(dynamic_range),
         }]}}},
     }
 
@@ -92,9 +96,9 @@ def main():
     parser.add_argument("--domain", help="Default domain for service hostnames")
     parser.add_argument("--hostname", action="append", default=[], metavar="SERVICE=HOSTNAME")
     parser.add_argument("--cert-dir", type=Path, required=True)
-    parser.add_argument("--subnet", type=IPv4Network, default="172.31.244.0/24")
-    parser.add_argument("--dynamic-range", type=IPv4Network, default="172.31.244.128/25")
-    parser.add_argument("--proxy-ip", type=IPv4Address, default="172.31.244.2")
+    parser.add_argument("--subnet", type=IPv4Network, required=True, help="Unused deployment subnet")
+    parser.add_argument("--dynamic-range", type=IPv4Network, help="Defaults to the upper half of the subnet")
+    parser.add_argument("--proxy-ip", type=IPv4Address, help="Defaults to the second usable address")
     args = parser.parse_args()
     try:
         services = json.load(sys.stdin).get("services", {})

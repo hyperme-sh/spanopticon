@@ -173,7 +173,8 @@ class EnterprisePresetRender(TestCase):
         override = self.config / "haproxy.compose.json"
         override.write_bytes(subprocess.check_output(
             [sys.executable, str(PRESETS / "render_compose_haproxy.py"),
-             "--domain", "enterprise.example", "--cert-dir", str(self.config / "tls")],
+             "--domain", "enterprise.example", "--subnet", "172.31.244.0/24",
+             "--cert-dir", str(self.config / "tls")],
             input=model,
         ))
         compose = subprocess.check_output(
