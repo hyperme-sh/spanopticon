@@ -73,9 +73,9 @@ docker compose -p hyperme -f compose.hyperme.yaml up -d
 docker compose -p spanopticon -f compose.spanopticon.yaml --profile portal up -d
 ```
 
-The site presets bind to loopback. If both run on one machine, set
-`HYPERME_WEB_PORT` or `S3RCH_WEB_PORT` to a different host port. Connect them to
-your HTTPS ingress. The Hyperme.sh default image comes from its owner's private
+The site presets keep their HTTP ports inside the Compose network. Enable
+[HAProxy](#haproxy-tls-edge) to serve them over public HTTPS. The Hyperme.sh
+default image comes from its owner's private
 registry. Set `HYPERME_WEB_IMAGE` to the tagged image in a registry you can pull
 from when running your own copy. Each generic service reads a matching
 `<service>.env`. Enable additional services with another `--profile` flag. To add one to a
@@ -102,10 +102,90 @@ helm upgrade --install spanopticon ./helm -f helm/values.spanopticon.yaml -n spa
 ```
 
 Add `-f helm/values.spanopticon.yaml` before a site values file to let that release
-select optional services too. The chart creates internal Services. Point your ingress
-at the appropriate site Service. Set the image tag for each enabled service
+select optional services too. The chart creates internal Services. Enable
+[HAProxy](#haproxy-tls-edge) when this release provides its own TLS edge.
+Set the image tag for each enabled service
 independently. Compose pulls the selected tags on startup. Each Helm upgrade
 replaces the pods so Kubernetes pulls those tags again.
+
+## HAProxy TLS edge
+
+HAProxy is opt-in. Assign one public hostname per enabled service and point
+its DNS at HAProxy. It serves HTTPS for matching TLS SNI and HTTP Host and
+redirects HTTP for those hostnames to HTTPS. Only HAProxy publishes public
+ports, 80 and 443. Each backend receives plain HTTP and keeps its existing
+paths. Edge continues to route `/api/v1/*`.
+
+HAProxy replaces `X-Forwarded-For`, `X-Forwarded-Proto` and
+`X-Forwarded-Host` and clears alternate forwarding headers. It passes
+`X-Tenant-ID` through for the service to validate against the credential.
+Provide a PEM with the certificate chain and matching private key for each
+hostname, or a certificate covering several hostnames.
+
+### Enable in Compose
+
+From this directory, use Docker Compose v2 with `config --no-env-resolution`
+and `configs.content` support, and Python 3.11 or later. Generate the override
+from the same preset and profiles you will start.
+
+```bash
+preset=(-f compose.spanopticon.yaml --profile edge --profile gateway --profile auth)
+docker compose "${preset[@]}" config --no-env-resolution --format json |
+  python3 render_compose_haproxy.py --domain enterprise.example \
+    --subnet 172.31.244.0/24 \
+    --hostname edge=api.enterprise.example --cert-dir /secure/haproxy/pems \
+  > haproxy.compose.json
+docker compose "${preset[@]}" -f haproxy.compose.json --profile haproxy up -d
+```
+
+`--domain` yields `<service>.<domain>`. Repeat `--hostname SERVICE=HOSTNAME`
+for any service that needs a different name. For a site preset, select
+`compose.s3rch.yaml` or `compose.hyperme.yaml` and the desired optional profiles.
+Regenerate the override when the service selection or hostnames change. The
+PEM directory mounts read-only at `/etc/haproxy/tls`; allow the container's
+HAProxy user to read it.
+
+Choose an unused private IPv4 subnet for each Compose project. The override
+reserves its second usable address for HAProxy and gives Compose the upper half
+for dynamic allocation. Override either choice with `--proxy-ip` or
+`--dynamic-range`. The override sets `CPEDGE_TRUSTED_PROXY_CIDRS` on Edge and
+`FORWARDED_ALLOW_IPS` on Gateway to the single reserved address. Compose creates
+the network with this IPAM configuration, so an existing project network must
+be recreated to adopt it. Recreate HAProxy after replacing its PEM files.
+
+### Enable in Helm
+
+Create an Opaque Secret in the release namespace, with the combined PEM files
+as keys. For example, supply `edge.pem` under the Secret name
+`enterprise-haproxy-tls`. Helm mounts the Secret read-only at
+`/etc/haproxy/tls`. Restart the HAProxy Deployment after replacing the Secret's
+PEM files.
+
+```yaml
+# haproxy.values.yaml
+haproxy:
+  enabled: true
+  domain: enterprise.example
+  hostnames:
+    edge: api.enterprise.example
+  tlsSecret: enterprise-haproxy-tls
+  trustedProxyCidrs:
+    - 192.0.2.10/32
+```
+
+Pass the file after the preset values. Replace the example CIDR with the source
+addresses the Edge and Gateway pods actually see from HAProxy. Configure the
+cluster network so only HAProxy can use those addresses and replacement HAProxy
+pods stay inside the configured range. The chart requires the list when Edge or
+Gateway is enabled and uses it for their trusted-proxy settings. Set
+`haproxy.clusterDomain` if the cluster uses a DNS suffix other than
+`cluster.local`. HAProxy uses a ClusterIP Service by default. Connect an
+existing TCP edge to ports 80 and 443, with TLS passed through to HAProxy on
+port 443. If that edge connects through the cluster nodes, set
+`haproxy.service.type: NodePort` with explicit `haproxy.service.nodePorts.http`
+and `haproxy.service.nodePorts.https` wired to the existing load balancer.
+The other Services stay ClusterIP. Cloud load balancers are managed by the
+infrastructure owner.
 
 ## Download a TEST bundle
 

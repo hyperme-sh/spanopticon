@@ -97,6 +97,15 @@ Use the [named Compose and Helm presets](../profiles/enterprise/README.md) to
 replicate s3r.ch or Hyperme.sh, or select the services for a generic Spanopticon
 deployment. Verification is optional.
 
+Enable the [HAProxy TLS edge](../profiles/enterprise/README.md#haproxy-tls-edge)
+when the preset should accept public traffic. Compose uses the generated
+override and `haproxy` profile; Helm uses `haproxy.enabled` and an existing PEM
+Secret. Both derive hostname backends from the enabled services. HAProxy
+terminates TLS, forwards plain HTTP internally and is the only service
+exposed on ports 80 and 443. Helm defaults to an internal Service and can
+expose operator-selected NodePorts for an existing TCP load balancer. Configure
+Edge and Gateway to trust only HAProxy's source addresses.
+
 Enterprise bundles use Plane's internal quota ledger for paid features and leases.
 Select `internal` (default), `none` (lab mode), or `http` (remote accounting)
 with `PLANE_ACCOUNTING_BACKEND` in Compose or `services.plane.accountingBackend` in

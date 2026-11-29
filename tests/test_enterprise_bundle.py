@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
@@ -50,11 +51,15 @@ class EnterpriseBundles(TestCase):
                     self.assertCountEqual(archive.getnames(), [
                         "README.md", f"compose.{profile}.yaml", "helm/Chart.yaml", "helm/values.yaml",
                         f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml",
+                        "render_compose_haproxy.py", "helm/files/haproxy-image",
+                        "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml",
                     ])
                 selected = bundle.resolve(profile, "test", client)
                 self.assertEqual(selected["candidate"], TAG)
                 self.assertEqual(selected["bundle_reference"], first)
-                self.assertTrue(all(image.endswith(":test") for image in selected["images"].values()))
+                self.assertRegex(selected["images"]["haproxy"], r"^docker\.io/library/haproxy:[0-9]+\.[0-9]+-alpine$")
+                self.assertTrue(all(image.endswith(":test") for name, image in selected["images"].items()
+                                    if name != "haproxy"))
                 with self.assertRaisesRegex(ValueError, "identity differs"):
                     bundle.resolve(profile, "0.24.0-test.8", client)
                 client.corrupt_archive = True
@@ -157,3 +162,108 @@ class EnterprisePresetRender(TestCase):
         enabled = ("portal", "payment", "verification")
         compose, helm = self.render("spanopticon", enabled)
         self.assert_services_match(compose, helm, enabled)
+
+    def render_tls(self, preset, profiles, helm_options=()):
+        flags = [arg for service in profiles for arg in ("--profile", service)]
+        base = ["docker", "compose", "-p", "enterprise", "--env-file", "/dev/null",
+                "-f", str(PRESETS / f"compose.{preset}.yaml"), *flags]
+        env = {**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config), "COMPOSE_PROFILES": ""}
+        model = subprocess.check_output([*base, "config", "--no-env-resolution", "--format", "json"],
+                                        cwd=self.config, env=env)
+        override = self.config / "haproxy.compose.json"
+        override.write_bytes(subprocess.check_output(
+            [sys.executable, str(PRESETS / "render_compose_haproxy.py"),
+             "--domain", "enterprise.example", "--subnet", "172.31.244.0/24",
+             "--cert-dir", str(self.config / "tls")],
+            input=model,
+        ))
+        compose = subprocess.check_output(
+            [*base, "-f", str(override), "--profile", "haproxy", "config", "--format", "json"],
+            cwd=self.config, env=env,
+        )
+        helm_flags = [arg for service in profiles for arg in ("--set", f"services.{service}.enabled=true")]
+        helm = subprocess.check_output(
+            ["helm", "template", "enterprise", str(PRESETS / "helm"), "-n", "example",
+             "-f", str(PRESETS / f"helm/values.{preset}.yaml"), *helm_flags,
+             "--set", "haproxy.enabled=true,haproxy.domain=enterprise.example,haproxy.tlsSecret=proxy-tls",
+             "--set", "haproxy.trustedProxyCidrs={192.0.2.10/32}", *helm_options],
+        )
+        return json.loads(compose), [item for item in yaml.safe_load_all(helm) if item]
+
+    def checked_haproxy_config(self, image, renderer, rows):
+        (self.config / "render.sh").write_text(renderer)
+        (self.config / "backends").write_text(rows)
+        return subprocess.check_output(
+            ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+             "--mount", f"type=bind,source={self.config},target=/check,readonly",
+             "--entrypoint", "sh", image, "-ec",
+             "sh /check/render.sh /check/backends /check/tls > /tmp/haproxy.cfg; "
+             "haproxy -c -f /tmp/haproxy.cfg >&2; cat /tmp/haproxy.cfg"],
+            text=True,
+        )
+
+    def test_opt_in_haproxy_has_only_enabled_backends_and_owns_public_ports(self):
+        tls = self.config / "tls"
+        tls.mkdir()
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-subj", "/CN=enterprise.example", "-keyout", str(self.config / "fixture.key"),
+             "-out", str(self.config / "fixture.crt")],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True,
+        )
+        (tls / "fixture.pem").write_bytes(
+            (self.config / "fixture.crt").read_bytes() + (self.config / "fixture.key").read_bytes()
+        )
+        cases = (
+            ("s3rch", (), ("s3rch-web",)),
+            ("hyperme", (), ("hyperme-web",)),
+            ("spanopticon", ("auth", "edge", "gateway", "portal"), ("auth", "edge", "gateway", "portal")),
+        )
+        for preset, profiles, expected in cases:
+            with self.subTest(preset=preset):
+                compose, helm = self.render_tls(preset, profiles)
+                containers = self.assert_services_match(compose, helm, (*expected, "haproxy"))
+                published = {name for name, spec in compose["services"].items() if spec.get("ports")}
+                self.assertEqual(published, {"haproxy"})
+                services = {item["metadata"]["name"]: item["spec"] for item in helm if item["kind"] == "Service"}
+                self.assertTrue(all(service.get("type", "ClusterIP") == "ClusterIP"
+                                    for service in services.values()))
+                self.assertEqual([port["port"] for port in services["enterprise-haproxy"]["ports"]], [80, 443])
+                config = next(item["data"] for item in helm
+                              if item["kind"] == "ConfigMap" and item["metadata"]["name"] == "enterprise-haproxy")
+                renderer = (PRESETS / "helm/files/render-haproxy.sh").read_text()
+                self.assertEqual(config["render.sh"], renderer)
+                compose_rows = compose["configs"]["haproxy_backends"]["content"]
+                inventory = lambda rows: {tuple(row.split()[i] for i in (0, 1, 3)) for row in rows.splitlines()}
+                self.assertEqual(inventory(compose_rows), inventory(config["backends"]))
+                for backend_rows in (compose_rows, config["backends"]):
+                    rendered = self.checked_haproxy_config(containers["haproxy"]["image"], renderer, backend_rows)
+                    self.assertEqual({line.split()[1] for line in rendered.splitlines()
+                                      if line.startswith("backend ")}, set(expected))
+                    http = rendered.split("frontend http\n", 1)[1].split("frontend https\n", 1)[0]
+                    self.assertIn("http-request redirect prefix https://", http)
+                    self.assertNotIn("use_backend", http)
+                    self.assertNotIn("default_backend", http)
+                    self.assertIn("http-request return status 421 unless sni_matches", rendered)
+                    self.assertLess(rendered.index("del-header X-Forwarded-"),
+                                    rendered.index("set-header X-Forwarded-For"))
+                    self.assertNotIn("X-Tenant-ID", rendered)
+
+                for service, setting in (("edge", "CPEDGE_TRUSTED_PROXY_CIDRS"),
+                                         ("gateway", "FORWARDED_ALLOW_IPS")):
+                    if service in expected:
+                        self.assertEqual(compose["services"][service]["environment"][setting], "172.31.244.2/32")
+                        self.assertIn({"name": setting, "value": "192.0.2.10/32"}, containers[service]["env"])
+
+    def test_only_haproxy_can_use_node_ports_for_the_existing_tcp_edge(self):
+        _, helm = self.render_tls("hyperme", (), (
+            "--set", "haproxy.service.type=NodePort,haproxy.service.nodePorts.http=30080,"
+            "haproxy.service.nodePorts.https=30443",
+        ))
+        services = {item["metadata"]["name"]: item["spec"] for item in helm if item["kind"] == "Service"}
+        proxy = services.pop("enterprise-haproxy")
+        self.assertEqual(proxy["type"], "NodePort")
+        self.assertEqual(proxy["externalTrafficPolicy"], "Local")
+        self.assertEqual([port["nodePort"] for port in proxy["ports"]], [30080, 30443])
+        self.assertTrue(all(service.get("type", "ClusterIP") == "ClusterIP"
+                            for service in services.values()))

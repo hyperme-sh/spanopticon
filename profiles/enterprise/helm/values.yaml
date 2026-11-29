@@ -1,2 +1,13 @@
 imagePullSecrets: []
 services: {}
+
+haproxy:
+  enabled: false
+  domain: ""
+  hostnames: {}
+  clusterDomain: cluster.local
+  tlsSecret: ""
+  trustedProxyCidrs: []
+  service:
+    type: ClusterIP
+    nodePorts: {}

@@ -5,8 +5,7 @@ services:
     restart: unless-stopped
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/s3rch-web.env
-    ports:
-      - "127.0.0.1:${S3RCH_WEB_PORT:-8080}:8080"
+    expose: ["8080"]
     volumes:
       - s3rch-data:/app/data
 
