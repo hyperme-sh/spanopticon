@@ -58,6 +58,8 @@ services:
     image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/runtime:test}
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
+    environment:
+      ACCOUNTING_BACKEND: ${PLANE_ACCOUNTING_BACKEND:-internal}
   payment:
     <<: *runtime
     profiles: [payment]

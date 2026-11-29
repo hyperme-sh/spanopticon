@@ -2,6 +2,16 @@
 {{- if $service.enabled }}
 {{- $fullname := printf "%s-%s" $.Release.Name $name | trunc 63 | trimSuffix "-" }}
 {{- $labels := dict "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/name" $name }}
+{{- if $service.accountingBackend }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-accounting
+  labels: {{ $labels | toJson }}
+data:
+  ACCOUNTING_BACKEND: {{ $service.accountingBackend | quote }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -47,6 +57,14 @@ spec:
             - secretRef:
                 name: {{ . | quote }}
             {{- end }}
+          {{- end }}
+          {{- if $service.accountingBackend }}
+          env:
+            - name: ACCOUNTING_BACKEND
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ $fullname }}-accounting
+                  key: ACCOUNTING_BACKEND
           {{- end }}
           {{- with $service.data }}
           volumeMounts:

@@ -41,6 +41,7 @@ def package(root, profile, candidate, revision, output):
     b.require(b.matches(CANDIDATE, candidate) and b.matches(r"[a-f0-9]{40}", revision),
               "Expected a TEST candidate and source commit")
     root, output = Path(root), Path(output)
+    # Include only these configuration files in base bundles. Crypto SDK content is separate.
     files = ["README.md", f"compose.{profile}.yaml", "helm/Chart.yaml", "helm/values.yaml",
              f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml"]
     entries = {name: (root / name).read_bytes() for name in files}
