@@ -50,6 +50,7 @@ services:
     port: 8000
     configMap: plane-config
     secret: plane-secrets
+    accountingBackend: internal
   payment:
     enabled: false
     image: ghcr.io/hyperme-sh/payment-service/runtime:test

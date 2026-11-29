@@ -4,20 +4,41 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 
 | Configuration | Starts by default | Suggested additions |
 | --- | --- | --- |
-| s3r.ch | s3r.ch web app with persistent Gun and forum data | Use Auth and User for shared sign-in, or Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Payment for paid features or leases. Add Verification when a product flow uses it. |
-| Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace, and Payment for billing or payouts. Add Verification when a product flow uses it. |
-| Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane, Payment or Verification individually. |
+| s3r.ch | s3r.ch web app with persistent Gun and forum data | Use Auth and User for shared sign-in, or Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
+| Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
+| Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
-The site presets work independently of Payment and Verification. For either optional
-service, follow its owner deployment instructions for databases, migrations,
-workers and credentials, or connect to an existing instance. The generic template
-starts the selected service containers. Configure their upstream endpoints, databases
-and any external identity provider for your environment.
+The generic template starts the selected service containers. Configure their
+upstream endpoints, databases and any external identity provider for your
+environment. Follow the Verification deployment instructions when enabling it.
 
 - [s3r.ch minimal install](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md)
 - [s3r.ch Spanopticon integration](https://github.com/hyperme-sh/spanopticon/blob/main/docs/s3rch-interfaces.md)
 - [Payment service](https://github.com/hyperme-sh/payment-service)
 - [Verification deployment](https://github.com/hyperme-sh/spanopticon/tree/main/verification)
+
+## Accounting
+
+Enterprise and self-hosted bundles use the internal quota ledger by default for
+paid features and leases. Plane uses quota units to track allocations and usage.
+Fyber's hosted Payment service handles fiat through Stripe. It stays disabled by
+default and can be selected explicitly for Fyber-hosted deployments with
+`--profile payment` in Compose or `services.payment.enabled=true` in Helm.
+The planned crypto SDK is excluded from every published base bundle.
+
+Plane accepts three `ACCOUNTING_BACKEND` settings.
+
+- `internal` uses Plane's own PostgreSQL database. Plane defaults
+  `ACCOUNTING_DATABASE_URL` to `DATABASE_URL`. Supply the database settings
+  in `plane.env` for Compose or the existing `plane-secrets` Secret for Helm.
+- `none` selects lab mode. Authentication and authorization still apply.
+- `http` uses the configured accounting service. Set `ACCOUNTING_URL` and
+  supply `ACCOUNTING_TOKEN` through the service's secret configuration.
+
+Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
+`services.plane.accountingBackend` in Helm values to select a backend. Helm
+writes the selected backend to a release-specific ConfigMap and reads database
+credentials from the existing Secret.
 
 ## Compose
 

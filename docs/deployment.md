@@ -95,7 +95,18 @@ nightly adapter (infra #922). PRs run unit/contract and Helm rendering checks on
 
 Use the [named Compose and Helm presets](../profiles/enterprise/README.md) to
 replicate s3r.ch or Hyperme.sh, or select the services for a generic Spanopticon
-deployment. Payment and Verification are optional.
+deployment. Verification is optional.
+
+Enterprise bundles use Plane's internal quota ledger for paid features and leases.
+Select `internal` (default), `none` (lab mode), or `http` (remote accounting)
+with `PLANE_ACCOUNTING_BACKEND` in Compose or `services.plane.accountingBackend` in
+Helm. In internal mode, Plane uses its own PostgreSQL database.
+`ACCOUNTING_DATABASE_URL` defaults to `DATABASE_URL`. Supply database credentials
+through the operator-managed environment file or Kubernetes Secret. HTTP mode
+requires `ACCOUNTING_URL` and `ACCOUNTING_TOKEN`.
+
+Fyber's hosted fiat Payment service is an explicit opt-in. The planned crypto SDK
+is excluded from the base bundles.
 
 ## Enterprise Portal configuration
 
