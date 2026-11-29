@@ -38,6 +38,7 @@ jobs:
             export PATH="$RUNNER_TEMP/enterprise-tools:$PATH"
           fi
           "$RUNNER_TEMP/enterprise-validate/bin/python" -m unittest discover -s tests -p test_fleet_inventory.py
+          "$RUNNER_TEMP/enterprise-validate/bin/python" -m unittest discover -s tests -p test_enterprise_bundle.py
   publish:
     needs: configuration
     if: github.repository == 'hyperme-sh/spanopticon' && github.event_name == 'push' && github.ref == 'refs/heads/main'

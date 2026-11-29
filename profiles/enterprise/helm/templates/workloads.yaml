@@ -2,6 +2,18 @@
 {{- if $service.enabled }}
 {{- $fullname := printf "%s-%s" $.Release.Name $name | trunc 63 | trimSuffix "-" }}
 {{- $labels := dict "app.kubernetes.io/instance" $.Release.Name "app.kubernetes.io/name" $name }}
+{{- $trustSetting := get (dict "edge" "CPEDGE_TRUSTED_PROXY_CIDRS" "gateway" "FORWARDED_ALLOW_IPS") $name }}
+{{- $configureTrust := and $.Values.haproxy.enabled $trustSetting }}
+{{- if $service.accountingBackend }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-accounting
+  labels: {{ $labels | toJson }}
+data:
+  ACCOUNTING_BACKEND: {{ $service.accountingBackend | quote }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -46,6 +58,26 @@ spec:
             {{- with $service.secret }}
             - secretRef:
                 name: {{ . | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if or $service.accountingBackend $configureTrust }}
+          env:
+            {{- if $service.accountingBackend }}
+            - name: ACCOUNTING_BACKEND
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ $fullname }}-accounting
+                  key: ACCOUNTING_BACKEND
+            {{- end }}
+            {{- if $configureTrust }}
+              {{- $cidrs := required "Set haproxy.trustedProxyCidrs to HAProxy's source addresses" $.Values.haproxy.trustedProxyCidrs }}
+              {{- range $cidrs }}
+                {{- if not (regexMatch "^[0-9a-fA-F:.]+(/[1-9][0-9]{0,2})?$" .) }}
+                  {{- fail "haproxy.trustedProxyCidrs must contain explicit IP addresses or non-catchall CIDRs" }}
+                {{- end }}
+              {{- end }}
+            - name: {{ $trustSetting }}
+              value: {{ join "," $cidrs | quote }}
             {{- end }}
           {{- end }}
           {{- with $service.data }}

@@ -4,28 +4,68 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 
 | Configuration | Starts by default | Suggested additions |
 | --- | --- | --- |
-| s3r.ch | s3r.ch web app with persistent Gun and forum data | Use Auth and User for shared sign-in, or Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Payment for paid features or leases. Add Verification when a product flow uses it. |
-| Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace, and Payment for billing or payouts. Add Verification when a product flow uses it. |
-| Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane, Payment or Verification individually. |
+| s3r.ch | s3r.ch web app with persistent Gun and forum data | See [s3r.ch sign-in](#s3rch-sign-in) for Auth and User. Add Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
+| Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
+| Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
-The site presets work independently of Payment and Verification. For either optional
-service, follow its owner deployment instructions for databases, migrations,
-workers and credentials, or connect to an existing instance. The generic template
-starts the selected service containers. Configure their upstream endpoints, databases
-and any external identity provider for your environment.
+The generic template starts the selected service containers. Configure their
+upstream endpoints, databases and any external identity provider for your
+environment. Follow the Verification deployment instructions when enabling it.
 
 - [s3r.ch minimal install](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md)
 - [s3r.ch Spanopticon integration](https://github.com/hyperme-sh/spanopticon/blob/main/docs/s3rch-interfaces.md)
 - [Payment service](https://github.com/hyperme-sh/payment-service)
 - [Verification deployment](https://github.com/hyperme-sh/spanopticon/tree/main/verification)
 
+## Accounting
+
+Enterprise and self-hosted bundles use the internal quota ledger by default for
+paid features and leases. Plane uses quota units to track allocations and usage.
+Fyber's hosted Payment service handles fiat through Stripe. It stays disabled by
+default and can be selected explicitly for Fyber-hosted deployments with
+`--profile payment` in Compose or `services.payment.enabled=true` in Helm.
+The planned crypto SDK is excluded from every published base bundle.
+
+Plane accepts three `ACCOUNTING_BACKEND` settings.
+
+- `internal` uses Plane's own PostgreSQL database. Plane defaults
+  `ACCOUNTING_DATABASE_URL` to `DATABASE_URL`. Supply the database settings
+  in `plane.env` for Compose or the existing `plane-secrets` Secret for Helm.
+- `none` selects lab mode. Authentication and authorization still apply.
+- `http` uses the configured accounting service. Set `ACCOUNTING_URL` and
+  supply `ACCOUNTING_TOKEN` through the service's secret configuration.
+
+Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
+`services.plane.accountingBackend` in Helm values to select a backend. Helm
+writes the selected backend to a release-specific ConfigMap and reads database
+credentials from the existing Secret.
+
+## s3r.ch sign-in
+
+For shared sign-in, connect the s3r.ch web app to Auth and User. PostgreSQL is
+the only backing store for shared sign-in. Auth and User each use their own
+PostgreSQL database, and Auth stores Sign-In with Ethereum (SIWE) challenges in
+its database.
+
+When running Auth and User with the generic Compose file, supply the following
+settings in `SPANOPTICON_CONFIG_DIR`. For Helm, supply the same settings in the
+corresponding service Secrets. Follow the linked service instructions for the
+rest of each service's configuration.
+
+| Environment file | Database setting |
+| --- | --- |
+| `auth.env` | Set `DATABASE_URL` to Auth's `postgresql+asyncpg://` connection URL. SIWE uses this connection by default. If you set `AUTH_SIWE_DATABASE_URL`, point it at the same Auth database. See the [Auth README](https://github.com/hyperme-sh/auth-service/blob/main/README.md#siwe-postgresql-storage). |
+| `user.env` | Set `DATABASE_URL` to User's `postgresql+asyncpg://` connection URL. See the [User README](https://github.com/hyperme-sh/user-service/blob/main/README.md). |
+
+Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
+for the web app's session, signing and identity settings. The preset uses no
+global shared session secret.
+
 ## Compose
 
 Run these commands from this directory. Set `SPANOPTICON_CONFIG_DIR` to the
 directory containing your service environment files. The s3r.ch preset reads
-`s3rch-web.env`. Give it an `IDENTITY_SESSION_SECRET` and supply the identity
-storage configuration if your site supports sign-in. Gun and forum data stay
-in the `s3rch-data` volume.
+`s3rch-web.env`. Gun and forum data stay in the `s3rch-data` volume.
 
 ```sh
 docker compose -p s3rch -f compose.s3rch.yaml up -d
@@ -33,9 +73,9 @@ docker compose -p hyperme -f compose.hyperme.yaml up -d
 docker compose -p spanopticon -f compose.spanopticon.yaml --profile portal up -d
 ```
 
-The site presets bind to loopback. If both run on one machine, set
-`HYPERME_WEB_PORT` or `S3RCH_WEB_PORT` to a different host port. Connect them to
-your HTTPS ingress. The Hyperme.sh default image comes from its owner's private
+The site presets keep their HTTP ports inside the Compose network. Enable
+[HAProxy](#haproxy-tls-edge) to serve them over public HTTPS. The Hyperme.sh
+default image comes from its owner's private
 registry. Set `HYPERME_WEB_IMAGE` to the tagged image in a registry you can pull
 from when running your own copy. Each generic service reads a matching
 `<service>.env`. Enable additional services with another `--profile` flag. To add one to a
@@ -62,10 +102,90 @@ helm upgrade --install spanopticon ./helm -f helm/values.spanopticon.yaml -n spa
 ```
 
 Add `-f helm/values.spanopticon.yaml` before a site values file to let that release
-select optional services too. The chart creates internal Services. Point your ingress
-at the appropriate site Service. Set the image tag for each enabled service
+select optional services too. The chart creates internal Services. Enable
+[HAProxy](#haproxy-tls-edge) when this release provides its own TLS edge.
+Set the image tag for each enabled service
 independently. Compose pulls the selected tags on startup. Each Helm upgrade
 replaces the pods so Kubernetes pulls those tags again.
+
+## HAProxy TLS edge
+
+HAProxy is opt-in. Assign one public hostname per enabled service and point
+its DNS at HAProxy. It serves HTTPS for matching TLS SNI and HTTP Host and
+redirects HTTP for those hostnames to HTTPS. Only HAProxy publishes public
+ports, 80 and 443. Each backend receives plain HTTP and keeps its existing
+paths. Edge continues to route `/api/v1/*`.
+
+HAProxy replaces `X-Forwarded-For`, `X-Forwarded-Proto` and
+`X-Forwarded-Host` and clears alternate forwarding headers. It passes
+`X-Tenant-ID` through for the service to validate against the credential.
+Provide a PEM with the certificate chain and matching private key for each
+hostname, or a certificate covering several hostnames.
+
+### Enable in Compose
+
+From this directory, use Docker Compose v2 with `config --no-env-resolution`
+and `configs.content` support, and Python 3.11 or later. Generate the override
+from the same preset and profiles you will start.
+
+```bash
+preset=(-f compose.spanopticon.yaml --profile edge --profile gateway --profile auth)
+docker compose "${preset[@]}" config --no-env-resolution --format json |
+  python3 render_compose_haproxy.py --domain enterprise.example \
+    --subnet 172.31.244.0/24 \
+    --hostname edge=api.enterprise.example --cert-dir /secure/haproxy/pems \
+  > haproxy.compose.json
+docker compose "${preset[@]}" -f haproxy.compose.json --profile haproxy up -d
+```
+
+`--domain` yields `<service>.<domain>`. Repeat `--hostname SERVICE=HOSTNAME`
+for any service that needs a different name. For a site preset, select
+`compose.s3rch.yaml` or `compose.hyperme.yaml` and the desired optional profiles.
+Regenerate the override when the service selection or hostnames change. The
+PEM directory mounts read-only at `/etc/haproxy/tls`; allow the container's
+HAProxy user to read it.
+
+Choose an unused private IPv4 subnet for each Compose project. The override
+reserves its second usable address for HAProxy and gives Compose the upper half
+for dynamic allocation. Override either choice with `--proxy-ip` or
+`--dynamic-range`. The override sets `CPEDGE_TRUSTED_PROXY_CIDRS` on Edge and
+`FORWARDED_ALLOW_IPS` on Gateway to the single reserved address. Compose creates
+the network with this IPAM configuration, so an existing project network must
+be recreated to adopt it. Recreate HAProxy after replacing its PEM files.
+
+### Enable in Helm
+
+Create an Opaque Secret in the release namespace, with the combined PEM files
+as keys. For example, supply `edge.pem` under the Secret name
+`enterprise-haproxy-tls`. Helm mounts the Secret read-only at
+`/etc/haproxy/tls`. Restart the HAProxy Deployment after replacing the Secret's
+PEM files.
+
+```yaml
+# haproxy.values.yaml
+haproxy:
+  enabled: true
+  domain: enterprise.example
+  hostnames:
+    edge: api.enterprise.example
+  tlsSecret: enterprise-haproxy-tls
+  trustedProxyCidrs:
+    - 192.0.2.10/32
+```
+
+Pass the file after the preset values. Replace the example CIDR with the source
+addresses the Edge and Gateway pods actually see from HAProxy. Configure the
+cluster network so only HAProxy can use those addresses and replacement HAProxy
+pods stay inside the configured range. The chart requires the list when Edge or
+Gateway is enabled and uses it for their trusted-proxy settings. Set
+`haproxy.clusterDomain` if the cluster uses a DNS suffix other than
+`cluster.local`. HAProxy uses a ClusterIP Service by default. Connect an
+existing TCP edge to ports 80 and 443, with TLS passed through to HAProxy on
+port 443. If that edge connects through the cluster nodes, set
+`haproxy.service.type: NodePort` with explicit `haproxy.service.nodePorts.http`
+and `haproxy.service.nodePorts.https` wired to the existing load balancer.
+The other Services stay ClusterIP. Cloud load balancers are managed by the
+infrastructure owner.
 
 ## Download a TEST bundle
 
