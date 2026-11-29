@@ -158,6 +158,39 @@ class EnterprisePresetRender(TestCase):
                 containers = self.assert_services_match(compose, helm, ("plane",))
                 self.assert_plane_accounting(compose, helm, containers["plane"], backend)
 
+    def test_plane_presets_select_the_public_core_on_a_tag(self):
+        compose, helm = self.render("spanopticon", ("plane",))
+        containers = self.assert_services_match(compose, helm, ("plane",))
+        self.assert_plane_core(compose["services"]["plane"]["image"])
+        self.assert_plane_core(containers["plane"]["image"])
+        env = {**os.environ, "TEST_POSTGRES_PASSWORD": "0" * 48, "TEST_TICKET_KEY": "0" * 64}
+        env.pop("PLANE_IMAGE", None)
+        fleet = json.loads(subprocess.check_output(
+            ["docker", "compose", "-p", "fleet", "--env-file", "/dev/null",
+             "-f", str(ROOT / "fleet/plane/compose.yaml"), "config", "--format", "json"],
+            env=env, text=True,
+        ))
+        images = {spec["image"] for spec in fleet["services"].values() if not spec["image"].startswith("postgres:")}
+        self.assertTrue(images)
+        for image in images:
+            self.assert_plane_core(image)
+        chart = [item for item in yaml.safe_load_all(subprocess.check_output(
+            ["helm", "template", "plane", str(ROOT / "fleet/plane/chart"), "--set", "existingSecret=plane-test"],
+            text=True,
+        )) if item]
+        pods = [item["spec"]["template"]["spec"] for item in chart if item["kind"] in ("Deployment", "StatefulSet", "Job")]
+        images = {c["image"] for pod in pods for c in (*pod.get("initContainers", ()), *pod["containers"])
+                  if not c["image"].startswith("postgres:")}
+        self.assertTrue(images)
+        for image in images:
+            self.assert_plane_core(image)
+
+    def assert_plane_core(self, image):
+        self.assertNotIn("@", image)
+        repository, tag = image.rsplit(":", 1)
+        self.assertEqual(repository, "ghcr.io/hyperme-sh/hypermesh-plane/core")
+        self.assertEqual(tag, "test")
+
     def test_hosted_payment_requires_an_explicit_selection(self):
         enabled = ("portal", "payment", "verification")
         compose, helm = self.render("spanopticon", enabled)

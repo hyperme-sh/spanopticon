@@ -60,7 +60,7 @@ services:
   plane:
     <<: *runtime
     profiles: [plane]
-    image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/runtime:test}
+    image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/core:test}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
