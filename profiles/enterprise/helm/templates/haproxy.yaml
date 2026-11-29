@@ -1,0 +1,83 @@
+{{- if .Values.haproxy.enabled }}
+{{- $proxy := .Values.haproxy }}
+{{- $name := printf "%s-haproxy" .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- $labels := dict "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/name" "haproxy" }}
+{{- $rows := list }}
+{{- range $serviceName, $service := .Values.services }}
+  {{- if $service.enabled }}
+    {{- $hostname := get $proxy.hostnames $serviceName }}
+    {{- if not $hostname }}
+      {{- $hostname = printf "%s.%s" $serviceName (required "Set haproxy.domain or supply a hostname for each enabled service" $proxy.domain) }}
+    {{- end }}
+    {{- $target := printf "%s-%s" $.Release.Name $serviceName | trunc 63 | trimSuffix "-" }}
+    {{- $address := printf "%s.%s.svc.%s" $target $.Release.Namespace $proxy.clusterDomain }}
+    {{- $rows = append $rows (printf "%s %s %s %v" $serviceName (lower $hostname) $address $service.port) }}
+  {{- end }}
+{{- end }}
+{{- if not $rows }}{{ fail "HAProxy requires at least one enabled HTTP service" }}{{ end }}
+{{- $renderer := .Files.Get "files/render-haproxy.sh" }}
+{{- $backends := printf "%s\n" (join "\n" $rows) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{ $labels | toJson }}
+data:
+  backends: {{ $backends | quote }}
+  render.sh: |
+    {{- $renderer | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{ $labels | toJson }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{ $labels | toJson }}
+  template:
+    metadata:
+      labels: {{ $labels | toJson }}
+      annotations:
+        spanopticon.sh/haproxy-config: {{ printf "%s\n%s" $backends $renderer | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: haproxy
+          image: {{ .Files.Get "files/haproxy-image" | trim | quote }}
+          command: ["sh", "-ec"]
+          args:
+            - >-
+              sh /etc/haproxy/render.sh /etc/haproxy/backends /etc/haproxy/tls > /tmp/haproxy.cfg
+              && exec haproxy -W -db -f /tmp/haproxy.cfg
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: https, containerPort: 8443}
+          readinessProbe:
+            tcpSocket:
+              port: https
+          volumeMounts:
+            - {name: config, mountPath: /etc/haproxy, readOnly: true}
+            - {name: tls, mountPath: /etc/haproxy/tls, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: tls
+          secret:
+            secretName: {{ required "Set haproxy.tlsSecret to the existing PEM Secret" $proxy.tlsSecret | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{ $labels | toJson }}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: {{ $labels | toJson }}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+    - {name: https, port: 443, targetPort: https}
+{{- end }}

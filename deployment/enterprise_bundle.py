@@ -43,11 +43,15 @@ def package(root, profile, candidate, revision, output):
     root, output = Path(root), Path(output)
     # Include only these configuration files in base bundles. Crypto SDK content is separate.
     files = ["README.md", f"compose.{profile}.yaml", "helm/Chart.yaml", "helm/values.yaml",
-             f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml"]
+             f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml",
+             "render_compose_haproxy.py", "helm/files/haproxy-image",
+             "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml"]
     entries = {name: (root / name).read_bytes() for name in files}
     values = yaml.safe_load(entries[f"helm/values.{profile}.yaml"])
     images = {name: reference(row["image"], row["image"].rsplit(":", 1)[0])
               for name, row in values["services"].items()}
+    proxy_image = entries["helm/files/haproxy-image"].decode().strip()
+    images["haproxy"] = reference(proxy_image, "docker.io/library/haproxy")
     stream = io.BytesIO()
     with gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as zipped:
         with tarfile.open(fileobj=zipped, mode="w") as archive:
