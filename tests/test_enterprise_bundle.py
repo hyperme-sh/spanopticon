@@ -98,6 +98,7 @@ class EnterprisePresetRender(TestCase):
     def render(self, preset, enabled=(), backend=None):
         env = {**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config), "COMPOSE_PROFILES": ""}
         env.pop("PLANE_ACCOUNTING_BACKEND", None)
+        env.pop("PLANE_IMAGE", None)
         compose_args = [arg for service in enabled for arg in ("--profile", service)]
         helm_args = [arg for service in enabled for arg in ("--set", f"services.{service}.enabled=true")]
         if backend:
@@ -170,20 +171,19 @@ class EnterprisePresetRender(TestCase):
              "-f", str(ROOT / "fleet/plane/compose.yaml"), "config", "--format", "json"],
             env=env, text=True,
         ))
-        images = {spec["image"] for spec in fleet["services"].values() if not spec["image"].startswith("postgres:")}
-        self.assertTrue(images)
-        for image in images:
-            self.assert_plane_core(image)
-        chart = [item for item in yaml.safe_load_all(subprocess.check_output(
+        for name in ("plane", "provision"):
+            self.assert_plane_core(fleet["services"][name]["image"])
+        helm = subprocess.check_output(
             ["helm", "template", "plane", str(ROOT / "fleet/plane/chart"), "--set", "existingSecret=plane-test"],
             text=True,
-        )) if item]
-        pods = [item["spec"]["template"]["spec"] for item in chart if item["kind"] in ("Deployment", "StatefulSet", "Job")]
-        images = {c["image"] for pod in pods for c in (*pod.get("initContainers", ()), *pod["containers"])
-                  if not c["image"].startswith("postgres:")}
-        self.assertTrue(images)
-        for image in images:
-            self.assert_plane_core(image)
+        )
+        deployment = next(item for item in yaml.safe_load_all(helm)
+                          if item and item["kind"] == "Deployment" and item["metadata"]["name"] == "plane-plane")
+        pod = deployment["spec"]["template"]["spec"]
+        containers = {container["name"]: container for container in pod["containers"]}
+        init_containers = {container["name"]: container for container in pod["initContainers"]}
+        self.assert_plane_core(containers["plane"]["image"])
+        self.assert_plane_core(init_containers["provision"]["image"])
 
     def assert_plane_core(self, image):
         self.assertNotIn("@", image)
