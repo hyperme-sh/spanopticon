@@ -10,7 +10,33 @@ x-runtime: &runtime
     interval: 3s
     timeout: 5s
     retries: 20
+x-database: &database
+  MINIMUM_DATABASE_URL: postgresql://minimum:${MINIMUM_POSTGRES_PASSWORD:?Set a URL-safe PostgreSQL password}@postgres:5432/minimum
+  MINIMUM_TENANT: ${MINIMUM_TENANT:?}
+
 services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: minimum
+      POSTGRES_DB: minimum
+      POSTGRES_PASSWORD: ${MINIMUM_POSTGRES_PASSWORD:?Set a URL-safe PostgreSQL password}
+    volumes:
+      - postgres-state:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, minimum, -d, minimum]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *runtime
+    healthcheck:
+      disable: true
+    command: [python, -m, profiles.minimum.migrate]
+    environment: *database
+    depends_on:
+      postgres:
+        condition: service_healthy
   identity:
     <<: *runtime
     profiles: [local-issuer]
@@ -26,15 +52,16 @@ services:
     <<: *runtime
     command: [uvicorn, profiles.minimum.service:app, --host, 0.0.0.0]
     environment:
+      <<: *database
       IDENTITY_PUBLIC_KEY_FILE: /config/pub
       IDENTITY_ALGORITHM: ${IDENTITY_ALGORITHM:-EdDSA}
       IDENTITY_ISSUER: ${IDENTITY_ISSUER:-https://cedar.test/identity}
       IDENTITY_AUDIENCE: ${IDENTITY_AUDIENCE:-cedar-operator}
-      MINIMUM_TENANT: ${MINIMUM_TENANT:?}
-      MINIMUM_DATABASE: /state/tenant.db
     volumes:
       - ${MINIMUM_CONFIG:?}/issuer.pub:/config/pub:ro
-      - state:/state
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports: ['127.0.0.1::8000']
 volumes:
-  state: {}
+  postgres-state: {}

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import hmac
 from typing import Protocol
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .contract import SignedSettlementIntent, SettlementResult
 
@@ -54,10 +56,24 @@ class TestProcessor:
 
 
 def test_verifier(wallet_keys):
-    """Test-only HMAC authority, keyed by (signer, wallet); never live keys."""
+    """Verify Ed25519 authority for exactly the configured (signer, wallet)."""
     def verify(signed):
-        secret = wallet_keys.get((signed.signer, signed.intent.wallet))
-        return secret is not None and hmac.compare_digest(
-            signed.signature, hmac.digest(secret, signed.intent.signing_bytes(), "sha256")
-        )
+        public_key = wallet_keys.get((signed.signer, signed.intent.wallet))
+        if public_key is None:
+            return False
+        try:
+            public_key.verify(signed.signature, signed.intent.signing_bytes())
+        except InvalidSignature:
+            return False
+        return True
     return verify
+
+
+def parse_public_keys(credentials):
+    keys = {}
+    for row in credentials:
+        identity = (row["signer"], row["wallet"])
+        if identity in keys:
+            raise ValueError("Duplicate settlement signer and wallet")
+        keys[identity] = Ed25519PublicKey.from_public_bytes(bytes.fromhex(row["public_key_hex"]))
+    return keys

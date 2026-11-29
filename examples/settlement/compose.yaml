@@ -1,18 +1,45 @@
+x-settlement: &settlement
+  build:
+    context: ../..
+    dockerfile: examples/settlement/Dockerfile
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
+x-settlement-database: &settlement-database
+  SETTLEMENT_TEST_DATABASE_URL: postgresql://settlement:${SETTLEMENT_TEST_POSTGRES_PASSWORD:?Set a URL-safe PostgreSQL password}@postgres:5432/settlement
+
 services:
-  settlement:
-    build:
-      context: ../..
-      dockerfile: examples/settlement/Dockerfile
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp]
+  postgres:
+    image: postgres:17
     environment:
-      SETTLEMENT_TEST_KEYS_FILE: /run/secrets/test-keys
-      SETTLEMENT_TEST_LEDGER_FILE: /state/ledger.sqlite3
-    secrets: [test-keys]
+      POSTGRES_USER: settlement
+      POSTGRES_DB: settlement
+      POSTGRES_PASSWORD: ${SETTLEMENT_TEST_POSTGRES_PASSWORD:?Set a URL-safe PostgreSQL password}
     volumes:
-      - ledger:/state
+      - ledger:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, settlement, -d, settlement]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *settlement
+    command: [python, -m, examples.settlement.durable]
+    environment: *settlement-database
+    depends_on:
+      postgres:
+        condition: service_healthy
+  settlement:
+    <<: *settlement
+    environment:
+      <<: *settlement-database
+      SETTLEMENT_TEST_PUBLIC_KEYS_FILE: /run/secrets/test-public-keys
+    secrets: [test-public-keys]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${SETTLEMENT_TEST_PORT:-18081}:8000"
     healthcheck:
@@ -21,7 +48,7 @@ services:
       timeout: 3s
       retries: 20
 secrets:
-  test-keys:
-    file: ${SETTLEMENT_TEST_KEYS_FILE:?Generate local TEST credentials first}
+  test-public-keys:
+    file: ${SETTLEMENT_TEST_PUBLIC_KEYS_FILE:?Generate local TEST public keys first}
 volumes:
   ledger:

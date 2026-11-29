@@ -9,23 +9,24 @@ import base64
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from datetime import datetime, timezone
-import hmac
 import json
 import os
 from pathlib import Path
 import secrets
-import sqlite3
 import time
 import urllib.request
 import uuid
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, HTTPException, Request
 import jsonschema
 import jwt
+from psycopg import Error as DatabaseError
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field
 
 from examples.settlement.contract import SettlementIntent, SettlementResult
-from .common import ISSUER, AUDIENCE, canonical, config, digest, initialize, transaction
+from .common import ISSUER, AUDIENCE, canonical, config, digest, transaction
 
 SCHEMA = json.loads(Path(__file__).with_name("schemas").joinpath("hypermesh.lease.ended.v1.json").read_text())
 VALIDATOR = jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker())
@@ -84,7 +85,7 @@ def person(request, settings, permission):
 
 
 def machine(request, db):
-    row = db.execute("SELECT * FROM devices WHERE secret_hash=?", (digest(bearer(request)),)).fetchone()
+    row = db.execute("SELECT * FROM devices WHERE secret_hash=%s FOR UPDATE", (digest(bearer(request)),)).fetchone()
     if row is None:
         raise HTTPException(401, "Invalid host credential")
     if row["tenant"] != request.headers.get("X-Tenant-ID"):
@@ -105,15 +106,16 @@ def dispatch(settings):
         # Explicit sample policy, not a customer charge: one local TEST unit
         # granted by this operator's configured wallet authority per completed job.
         intent = SettlementIntent(key["wallet"], 1, "TEST", "local", row["id"])
-        body = asdict(intent) | {"signer": key["signer"], "signature_hex": hmac.digest(
-            bytes.fromhex(key["key_hex"]), intent.signing_bytes(), "sha256").hex()}
+        private_key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(key["private_key_hex"]))
+        body = asdict(intent) | {"signer": key["signer"],
+                                "signature_hex": private_key.sign(intent.signing_bytes()).hex()}
         request = urllib.request.Request(os.environ["SETTLEMENT_URL"] + "/settlements",
             data=canonical(body).encode(), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=5) as response:
             result = SettlementResult(**json.load(response))
         if result.status != "pending":
             with transaction() as db:
-                db.execute("UPDATE leases SET settlement=? WHERE id=? AND settlement IS NULL",
+                db.execute("UPDATE leases SET settlement=%s WHERE id=%s AND settlement IS NULL",
                            (canonical(asdict(result)), row["id"]))
 
 
@@ -122,12 +124,11 @@ def create_app():
 
     @asynccontextmanager
     async def lifespan(app):
-        initialize()
         async def relay():
             while True:
                 try:
                     await asyncio.to_thread(dispatch, settings)
-                except (OSError, ValueError, TypeError, jsonschema.ValidationError):
+                except (OSError, DatabaseError, ValueError, TypeError, jsonschema.ValidationError):
                     # Keep the durable event pending; never invent an acknowledgment.
                     pass
                 await asyncio.sleep(1)
@@ -141,6 +142,9 @@ def create_app():
 
     @app.get("/health/ready")
     def ready():
+        with transaction() as db:
+            db.execute("SELECT id FROM devices LIMIT 0")
+            db.execute("SELECT id FROM leases LIMIT 0")
         return {"ready": True, "network": "Cedar", "test_only": True}
 
     @app.post("/api/v1/hypermesh/devices", status_code=201)
@@ -151,9 +155,9 @@ def create_app():
         identifier, token = str(uuid.uuid4()), secrets.token_urlsafe(32)
         try:
             with transaction() as db:
-                db.execute("INSERT INTO devices(id,tenant,organization,serial,enroll_hash) VALUES(?,?,?,?,?)",
+                db.execute("INSERT INTO devices(id,tenant,organization,serial,enroll_hash) VALUES(%s,%s,%s,%s,%s)",
                            (identifier, settings["tenant_id"], body.host_org_id, body.serial, digest(token)))
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409, "Host serial already registered") from None
         return {"id": identifier, "issued_enroll_token": token}
 
@@ -171,22 +175,21 @@ def create_app():
             with transaction() as db:
                 # A consumed token alone grants nothing. Recovery requires the
                 # already-bound device credential and exactly the original request.
-                row = db.execute("SELECT * FROM devices WHERE secret_hash=? AND enrollment_receipt_hash=?",
-                                 (digest(secret), token_hash)).fetchone()
-                if row is not None:
-                    if request.headers.get("X-Tenant-ID") != row["tenant"]:
-                        raise HTTPException(403, "Enrollment tenant differs")
-                    if row["wg_public_key"] != body.wg_public_key or row["host_name"] != body.host_name:
-                        raise HTTPException(409, "Enrollment identity differs")
-                    return {"device_id": row["id"], "device_secret": secret, "credential_prefix": secret[:8], "role": "host"}
-                row = db.execute("SELECT * FROM devices WHERE enroll_hash=?", (token_hash,)).fetchone()
-                if row is None:
+                row = db.execute(
+                    """SELECT * FROM devices WHERE enroll_hash=%s OR enrollment_receipt_hash=%s FOR UPDATE""",
+                    (token_hash, token_hash),
+                ).fetchone()
+                if row is None or (row["enroll_hash"] is None and row["secret_hash"] != digest(secret)):
                     raise HTTPException(401, "Enrollment token consumed or unknown")
                 if request.headers.get("X-Tenant-ID") != row["tenant"]:
                     raise HTTPException(403, "Enrollment tenant differs")
-                db.execute("UPDATE devices SET enroll_hash=NULL,enrollment_receipt_hash=?,secret_hash=?,wg_public_key=?,host_name=? WHERE id=?",
+                if row["enroll_hash"] is None:
+                    if row["wg_public_key"] != body.wg_public_key or row["host_name"] != body.host_name:
+                        raise HTTPException(409, "Enrollment identity differs")
+                    return {"device_id": row["id"], "device_secret": secret, "credential_prefix": secret[:8], "role": "host"}
+                db.execute("UPDATE devices SET enroll_hash=NULL,enrollment_receipt_hash=%s,secret_hash=%s,wg_public_key=%s,host_name=%s WHERE id=%s",
                            (token_hash, digest(secret), body.wg_public_key, body.host_name, row["id"]))
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409, "WireGuard identity already enrolled") from None
         return {"device_id": row["id"], "device_secret": secret, "credential_prefix": secret[:8], "role": "host"}
 
@@ -194,7 +197,7 @@ def create_app():
     def heartbeat(request: Request):
         with transaction() as db:
             host = machine(request, db)
-            db.execute("UPDATE devices SET heartbeat=? WHERE id=?", (time.time(), host["id"]))
+            db.execute("UPDATE devices SET heartbeat=%s WHERE id=%s", (time.time(), host["id"]))
         return {"accepted": True}
 
     @app.post("/api/v1/hypermesh/leases", status_code=201)
@@ -205,10 +208,10 @@ def create_app():
         fingerprint = canonical(body.model_dump())
         try:
             with transaction() as db:
-                host = db.execute("SELECT * FROM devices WHERE id=? AND tenant=?", (body.device_id, settings["tenant_id"])).fetchone()
+                host = db.execute("SELECT * FROM devices WHERE id=%s AND tenant=%s FOR UPDATE", (body.device_id, settings["tenant_id"])).fetchone()
                 if host is None or host["organization"] != member["organization"]:
                     raise HTTPException(403, "Self-use requires the host's organization")
-                previous = db.execute("SELECT * FROM leases WHERE tenant=? AND subject=? AND request_id=?",
+                previous = db.execute("SELECT * FROM leases WHERE tenant=%s AND subject=%s AND request_id=%s",
                                       (settings["tenant_id"], subject, body.request_id)).fetchone()
                 if previous is not None:
                     if previous["request"] != fingerprint:
@@ -216,12 +219,12 @@ def create_app():
                     return {"id": previous["id"], "status": previous["state"], "self_use": True}
                 if not host["secret_hash"] or not host["heartbeat"] or time.time() - host["heartbeat"] > 30:
                     raise HTTPException(409, "An enrolled, heartbeating host is required")
-                db.execute("UPDATE leases SET state='failed' WHERE device=? AND state='starting' AND created<?",
+                db.execute("UPDATE leases SET state='failed' WHERE device=%s AND state='starting' AND created<%s",
                            (host["id"], time.time() - 3600))
                 identifier = str(uuid.uuid4())
-                db.execute("INSERT INTO leases(id,tenant,subject,device,request_id,request,state,created) VALUES(?,?,?,?,?,?,?,?)",
+                db.execute("INSERT INTO leases(id,tenant,subject,device,request_id,request,state,created) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
                            (identifier, settings["tenant_id"], subject, host["id"], body.request_id, fingerprint, "starting", time.time()))
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409, "Host already has a live lease") from None
         return {"id": identifier, "status": "starting", "self_use": True}
 
@@ -229,10 +232,10 @@ def create_app():
     def jobs(request: Request):
         with transaction() as db:
             host = machine(request, db)
-            db.execute("UPDATE leases SET state='failed' WHERE device=? AND state='starting' AND created<?",
+            db.execute("UPDATE leases SET state='failed' WHERE device=%s AND state='starting' AND created<%s",
                        (host["id"], time.time() - 3600))
             return [{"id": row["id"], "kind": "lease_start", "workload": WORKLOAD}
-                    for row in db.execute("SELECT id FROM leases WHERE device=? AND state='starting'", (host["id"],))]
+                    for row in db.execute("SELECT id FROM leases WHERE device=%s AND state='starting'", (host["id"],))]
 
     @app.post("/api/v1/hypermesh/agent/jobs/{lease_id}/result")
     def result(lease_id: str, body: JobResult, request: Request):
@@ -240,7 +243,7 @@ def create_app():
             raise HTTPException(422, "Workload result differs")
         with transaction() as db:
             host = machine(request, db)
-            row = db.execute("SELECT * FROM leases WHERE id=? AND device=?", (lease_id, host["id"])).fetchone()
+            row = db.execute("SELECT * FROM leases WHERE id=%s AND device=%s", (lease_id, host["id"])).fetchone()
             if row is None:
                 raise HTTPException(404, "Lease not assigned to this host")
             fingerprint = canonical(body.model_dump())
@@ -258,14 +261,14 @@ def create_app():
             envelope = {"schema_version": 1, "event_type": "hypermesh.lease.ended.v1", "service": "cedar-operator",
                 "tenant_id": row["tenant"], "occurred_at": datetime.now(timezone.utc).isoformat(),
                 "correlation_id": lease_id, "payload": payload}
-            db.execute("UPDATE leases SET state='ended',result=?,event=? WHERE id=?", (fingerprint, canonical(envelope), lease_id))
+            db.execute("UPDATE leases SET state='ended',result=%s,event=%s WHERE id=%s", (fingerprint, canonical(envelope), lease_id))
         return {"accepted": True}
 
     @app.get("/api/v1/hypermesh/leases/{lease_id}")
     def read_lease(lease_id: str, request: Request):
         subject, _ = person(request, settings, "lease:self-use")
         with transaction() as db:
-            row = db.execute("SELECT * FROM leases WHERE id=? AND subject=? AND tenant=?",
+            row = db.execute("SELECT * FROM leases WHERE id=%s AND subject=%s AND tenant=%s",
                              (lease_id, subject, settings["tenant_id"])).fetchone()
             if row is None:
                 raise HTTPException(404, "Lease not found")

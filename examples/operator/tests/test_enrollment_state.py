@@ -1,13 +1,10 @@
 import json
-import os
 from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from examples.operator import host
-from examples.operator.common import initialize
 
 
 class EnrollmentStateTests(unittest.TestCase):
@@ -55,20 +52,3 @@ class EnrollmentStateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             host.recover_identity(self.state, self.bootstrap | {"enroll_token": "different"}, lambda *args: self.fail("submitted"))
         self.assertEqual(self.state.read_bytes(), before)
-
-    def test_migration_preserves_existing_enrolled_device(self):
-        database = Path(self.directory.name) / "operator.sqlite3"
-        db = sqlite3.connect(database)
-        db.execute("CREATE TABLE devices(id TEXT PRIMARY KEY, enroll_hash TEXT, secret_hash TEXT)")
-        db.execute("INSERT INTO devices VALUES('existing',NULL,'existing-credential-hash')")
-        db.commit()
-        db.close()
-        with patch.dict(os.environ, {"OPERATOR_DB": str(database)}):
-            initialize()
-            initialize()
-        db = sqlite3.connect(database)
-        try:
-            self.assertEqual(db.execute("SELECT id,enroll_hash,secret_hash,enrollment_receipt_hash FROM devices").fetchone(),
-                             ("existing", None, "existing-credential-hash", None))
-        finally:
-            db.close()

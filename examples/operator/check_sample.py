@@ -46,6 +46,8 @@ def main():
     args = parser.parse_args()
     if args.receipt.exists():
         raise ValueError("receipt must be fresh")
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     project = "cedar-test-" + uuid.uuid4().hex[:12]
     compose = ["docker", "compose", "-p", project, "-f", str(Path(__file__).with_name("compose.yaml"))]
     receipt = {"complete": False, "network": "Cedar", "live_funds": False,
@@ -60,7 +62,8 @@ def main():
         settings = {"tenant_id": tenant, "members": {
             subject: {"organization": organization, "permissions": ["host:manage", "lease:self-use"]},
             stranger: {"organization": other_organization, "permissions": ["host:manage", "lease:self-use"]}}}
-        signer = {"signer": "cedar-test-grant", "wallet": "cedar-test-wallet", "key_hex": secrets.token_hex(32)}
+        key = Ed25519PrivateKey.generate()
+        signer = {"signer": "cedar-test-grant", "wallet": "cedar-test-wallet"}
 
         def write(name, value):
             path = root / name
@@ -70,8 +73,8 @@ def main():
             path.chmod(0o444)
         write("accounts.json", accounts)
         write("operator.json", settings)
-        write("signer.json", signer)
-        write("settlement.json", [signer])
+        write("signer.json", signer | {"private_key_hex": key.private_bytes_raw().hex()})
+        write("settlement-public-keys.json", [signer | {"public_key_hex": key.public_key().public_bytes_raw().hex()}])
         write("host.json", {})
         subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(root / "issuer-private.pem")], check=True, capture_output=True)
         subprocess.run(["openssl", "pkey", "-in", str(root / "issuer-private.pem"), "-pubout", "-out", str(root / "issuer-public.pem")], check=True, capture_output=True)
@@ -81,7 +84,10 @@ def main():
         if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip():
             revision += "-dirty"
         receipt["source_revision"] = revision
-        env = dict(os.environ, OPERATOR_TEST_SECRETS=str(root), OPERATOR_SOURCE_COMMIT=revision)
+        env = dict(os.environ, OPERATOR_TEST_SECRETS=str(root), OPERATOR_SOURCE_COMMIT=revision,
+                   OPERATOR_POSTGRES_ADMIN_PASSWORD=secrets.token_hex(24),
+                   OPERATOR_POSTGRES_PASSWORD=secrets.token_hex(24),
+                   SETTLEMENT_TEST_POSTGRES_PASSWORD=secrets.token_hex(24))
 
         def run(*arguments, capture=False):
             if capture:
@@ -180,7 +186,11 @@ assert Path('/state/host.json').stat().st_mode & 0o777 == 0o600
             foreign = call("operator", prefix + "/devices",
                 {"host_org_id": other_organization, "serial": "foreign-credential-fixture"}, token=outsider, expected=201)
             public_key = run("exec", "-T", "operator", "python", "-c",
-                "import sqlite3; print(sqlite3.connect('/state/operator.sqlite3').execute('SELECT wg_public_key FROM devices WHERE id=?',(" + repr(device["id"]) + ",)).fetchone()[0])", capture=True)
+                """import sys
+from examples.operator.common import transaction
+with transaction() as db:
+    print(db.execute('SELECT wg_public_key FROM devices WHERE id=%s', (sys.argv[1],)).fetchone()['wg_public_key'])
+""", device["id"], capture=True)
             enrollment = {"enroll_token": foreign["issued_enroll_token"], "host_name": "foreign-fixture", "wg_public_key": public_key,
                           "device_secret": "hm_dev_" + secrets.token_urlsafe(32)}
             call("operator", prefix + "/agent/enroll", enrollment, expected=409)
@@ -213,12 +223,19 @@ assert Path('/state/host.json').stat().st_mode & 0o777 == 0o600
             assert settled["settlement"]["status"] == "accepted"
             # Simulate the HTTP response having been lost after the adapter committed.
             run("exec", "-T", "operator", "python", "-c",
-                "import sqlite3; db=sqlite3.connect('/state/operator.sqlite3'); db.execute('UPDATE leases SET settlement=NULL'); db.commit()")
+                """from examples.operator.common import transaction
+with transaction() as db:
+    db.execute('UPDATE leases SET settlement=NULL')
+""")
             run("up", "-d", "--no-build", "--no-deps", "--force-recreate", "--wait", "operator", "settlement")
             replayed = wait_for(lambda: call("operator", url, token=owner), lambda row: row["settlement"] is not None)
             assert replayed["settlement"] == settled["settlement"]
             count = run("exec", "-T", "settlement", "python", "-c",
-                        "import sqlite3; print(sqlite3.connect('/state/ledger.sqlite3').execute('SELECT count(*) FROM operations').fetchone()[0])", capture=True)
+                        """import os
+from examples.settlement.durable import DurableTestProcessor
+with DurableTestProcessor(os.environ['SETTLEMENT_TEST_DATABASE_URL']).connect() as db:
+    print(db.execute('SELECT count(*) FROM operations').fetchone()[0])
+""", capture=True)
             assert int(count) == 1
             # Runtime has no private package or provider implementation installed.
             run("exec", "-T", "operator", "python", "-c",

@@ -1,7 +1,6 @@
 """Qualify the public sample from a clean Compose build; never move funds."""
 import argparse
 from dataclasses import asdict
-import hmac
 import json
 import os
 from pathlib import Path
@@ -21,15 +20,19 @@ def main():
     args = parser.parse_args()
     if args.receipt.exists():
         raise ValueError("receipt must be fresh")
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     project = "settlement-test-" + uuid.uuid4().hex[:12]
     compose = ["docker", "compose", "-p", project, "-f", str(Path(__file__).with_name("compose.yaml"))]
     receipt = {"complete": False, "live_funds": False, "project": project}
     with tempfile.TemporaryDirectory() as directory:
-        key = secrets.token_bytes(32)
-        path = Path(directory) / "keys.json"
-        path.write_text(json.dumps([{"wallet": "test-wallet", "signer": "test-signer", "key_hex": key.hex()}]))
+        key = Ed25519PrivateKey.generate()
+        path = Path(directory) / "public-keys.json"
+        path.write_text(json.dumps([{"wallet": "test-wallet", "signer": "test-signer",
+                                    "public_key_hex": key.public_key().public_bytes_raw().hex()}]))
         path.chmod(0o444)
-        env = dict(os.environ, SETTLEMENT_TEST_KEYS_FILE=str(path), SETTLEMENT_TEST_PORT="0")
+        env = dict(os.environ, SETTLEMENT_TEST_PUBLIC_KEYS_FILE=str(path), SETTLEMENT_TEST_PORT="0",
+                   SETTLEMENT_TEST_POSTGRES_PASSWORD=secrets.token_hex(24))
 
         def run(*arguments, capture=False):
             return subprocess.check_output(compose + list(arguments), env=env, text=True) if capture else subprocess.run(compose + list(arguments), env=env, check=True)
@@ -38,7 +41,7 @@ def main():
             return "http://" + run("port", "settlement", "8000", capture=True).strip()
 
         def submit(intent, signature=None):
-            body = asdict(intent) | {"signer": "test-signer", "signature_hex": signature or hmac.digest(key, intent.signing_bytes(), "sha256").hex()}
+            body = asdict(intent) | {"signer": "test-signer", "signature_hex": signature or key.sign(intent.signing_bytes()).hex()}
             request = urllib.request.Request(endpoint() + "/settlements", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=5) as response:
                 return json.load(response)
@@ -50,11 +53,12 @@ def main():
             intent = SettlementIntent("test-wallet", 123456, "TEST", "local", "restart-one")
             original = submit(intent)
             assert original["status"] == "accepted"
-            run("up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90")
+            run("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "90", "settlement")
             assert submit(intent) == original
             for attempt, signature, expected in (
                 (SettlementIntent("test-wallet", 123457, "TEST", "local", "restart-one"), None, 409),
-                (intent, "00", 403),
+                (intent, "00" * 64, 403),
+                (SettlementIntent("other-wallet", 1, "TEST", "local", "other-wallet"), None, 403),
                 (SettlementIntent("test-wallet", 1, "USDC", "mainnet", "other"), None, 409),
             ):
                 try:
@@ -63,7 +67,11 @@ def main():
                     assert exc.code == expected
                 else:
                     raise AssertionError("invalid settlement accepted")
-            count = run("exec", "-T", "settlement", "python", "-c", "import sqlite3; print(sqlite3.connect('/state/ledger.sqlite3').execute('SELECT count(*) FROM operations').fetchone()[0])", capture=True)
+            count = run("exec", "-T", "settlement", "python", "-c", """import os
+from examples.settlement.durable import DurableTestProcessor
+with DurableTestProcessor(os.environ['SETTLEMENT_TEST_DATABASE_URL']).connect() as db:
+    print(db.execute('SELECT count(*) FROM operations').fetchone()[0])
+""", capture=True)
             assert int(count.strip()) == 1
             receipt.update(complete=True, same_receipt_after_recreation=True,
                            conflict_status=409, invalid_authority_status=403,

@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import closing
 import hashlib
-from pathlib import Path
-import sqlite3
+import os
+
+import psycopg
 
 from .contract import SignedSettlementIntent, SettlementResult
 
@@ -13,28 +13,19 @@ from .contract import SignedSettlementIntent, SettlementResult
 class DurableTestProcessor:
     """Commit the simulated operation and replay binding in one transaction.
 
-    This is safe only because the entire TEST effect is this local ledger row.
-    A real rail needs its own idempotency/reconciliation protocol; inserting a
-    row before making a network call does not make that call exactly once.
+    This is safe only because the entire TEST effect is this ledger row.
+    A real rail needs its own idempotency and reconciliation protocol.
     """
 
-    def __init__(self, path: str | Path):
-        self.path = str(path)
-        if self.path == ":memory:":
-            raise ValueError("durable TEST ledger requires a file")
-        with closing(self._connect()) as db, db:
-            db.execute("""CREATE TABLE IF NOT EXISTS operations (
-                signer TEXT NOT NULL,
-                idempotency_key TEXT NOT NULL,
-                payload BLOB NOT NULL,
-                reference TEXT NOT NULL,
-                PRIMARY KEY (signer, idempotency_key)
-            )""")
+    def __init__(self, database_url: str):
+        self.database_url = database_url
 
-    def _connect(self):
-        db = sqlite3.connect(self.path, timeout=10)
-        db.execute("PRAGMA synchronous=FULL")
-        return db
+    def connect(self):
+        return psycopg.connect(self.database_url, connect_timeout=5)
+
+    def check_schema(self):
+        with self.connect() as db:
+            db.execute("SELECT signer, idempotency_key, payload, reference FROM operations LIMIT 0")
 
     async def submit(self, signed: SignedSettlementIntent) -> SettlementResult:
         return await asyncio.to_thread(self._submit, signed)
@@ -45,27 +36,35 @@ class DurableTestProcessor:
             raise ValueError("TEST ledger accepts only TEST on local")
         payload = intent.signing_bytes()
         key = (signed.signer, intent.idempotency_key)
-        db = self._connect()
-        try:
-            # Serialize independent processes as well as concurrent HTTP calls.
-            db.execute("BEGIN IMMEDIATE")
-            previous = db.execute(
-                "SELECT payload, reference FROM operations WHERE signer=? AND idempotency_key=?",
-                key,
+        reference = "test:" + hashlib.sha256(signed.signer.encode() + b"\0" + payload).hexdigest()
+        with self.connect() as db:
+            inserted = db.execute(
+                """INSERT INTO operations (signer, idempotency_key, payload, reference)
+                   VALUES (%s, %s, %s, %s) ON CONFLICT (signer, idempotency_key) DO NOTHING
+                   RETURNING reference""",
+                (*key, payload, reference),
             ).fetchone()
-            if previous is not None:
-                if previous[0] != payload:
+            if inserted is None:
+                previous_payload, reference = db.execute(
+                    "SELECT payload, reference FROM operations WHERE signer=%s AND idempotency_key=%s",
+                    key,
+                ).fetchone()
+                if previous_payload != payload:
                     raise ValueError("conflicting settlement replay")
-                reference = previous[1]
-            else:
-                reference = "test:" + hashlib.sha256(
-                    signed.signer.encode() + b"\0" + payload
-                ).hexdigest()
-                db.execute("INSERT INTO operations VALUES (?, ?, ?, ?)", (*key, payload, reference))
-            db.commit()
-            return SettlementResult("accepted", reference)
-        except BaseException:
-            db.rollback()
-            raise
-        finally:
-            db.close()
+        return SettlementResult("accepted", reference)
+
+
+def migrate(database_url):
+    with DurableTestProcessor(database_url).connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(hashtext('spanopticon.settlement.schema'))")
+        db.execute("""CREATE TABLE IF NOT EXISTS operations (
+            signer TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL,
+            payload BYTEA NOT NULL,
+            reference TEXT NOT NULL,
+            PRIMARY KEY (signer, idempotency_key)
+        )""")
+
+
+if __name__ == "__main__":
+    migrate(os.environ["SETTLEMENT_TEST_DATABASE_URL"])

@@ -1,4 +1,5 @@
 """Separate-process HTTP demonstration. Test credentials and no live funds."""
+import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 import json
@@ -7,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI,HTTPException
 from pydantic import BaseModel,ConfigDict,Field
 from .contract import SettlementIntent,SignedSettlementIntent
-from .adapter import Adapter,TestProcessor,test_verifier
+from .adapter import Adapter, parse_public_keys, test_verifier
 from .durable import DurableTestProcessor
 
 class IntentRequest(BaseModel):
@@ -24,17 +25,15 @@ class IntentRequest(BaseModel):
 def create_app():
     @asynccontextmanager
     async def lifespan(app):
-        credentials=json.loads(Path(os.environ['SETTLEMENT_TEST_KEYS_FILE']).read_text())
-        keys={(row['signer'],row['wallet']):bytes.fromhex(row['key_hex']) for row in credentials}
-        ledger=os.environ.get('SETTLEMENT_TEST_LEDGER_FILE')
-        processor=DurableTestProcessor(ledger) if ledger else TestProcessor()
-        app.state.adapter=Adapter(processor,test_verifier(keys))
-        app.state.durable=bool(ledger)
+        credentials = json.loads(Path(os.environ["SETTLEMENT_TEST_PUBLIC_KEYS_FILE"]).read_text())
+        processor = DurableTestProcessor(os.environ["SETTLEMENT_TEST_DATABASE_URL"])
+        await asyncio.to_thread(processor.check_schema)
+        app.state.adapter = Adapter(processor, test_verifier(parse_public_keys(credentials)))
         yield
     app=FastAPI(lifespan=lifespan)
     @app.get('/health/ready')
     def ready():return {'ready':True,'processor':'test-double','live_funds':False,
-                        'durable':app.state.durable}
+                        'durable':True}
     @app.post('/settlements')
     async def settle(body:IntentRequest):
         try:

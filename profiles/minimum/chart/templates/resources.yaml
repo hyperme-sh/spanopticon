@@ -14,15 +14,6 @@
 {{- fail "image must use the approved repository and an explicit tag" -}}
 {{- end -}}
 {{- if not (has .Values.imagePullPolicy (list "Always" "Never")) -}}{{- fail "imagePullPolicy must be Always or Never for imported fixtures" -}}{{- end -}}
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ .Release.Name }}-state
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 64Mi
 {{- $roles := list "api" }}
 {{- if .Values.localIssuer }}{{ $roles = append $roles "identity" }}{{ end }}
 {{- range $role := $roles }}
@@ -42,6 +33,24 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      {{- if eq $role "api" }}
+      initContainers:
+        - name: migrate
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          command: [python, -m, profiles.minimum.migrate]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: MINIMUM_TENANT, value: {{ required "tenant is required" $.Values.tenant | quote }}}
+            - name: MINIMUM_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "existingSecret is required" $.Values.existingSecret | quote }}
+                  key: minimum-database-url
+      {{- end }}
       containers:
         - name: {{ $role }}
           image: {{ $image | quote }}
@@ -64,8 +73,11 @@ spec:
             httpGet: {path: /health/ready, port: 8000}
           env:
             {{- if eq $role "api" }}
-            - {name: MINIMUM_DATABASE, value: /state/tenant.db}
-            - {name: MINIMUM_TENANT, value: {{ required "tenant is required" $.Values.tenant | quote }}}
+            - name: MINIMUM_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "existingSecret is required" $.Values.existingSecret | quote }}
+                  key: minimum-database-url
             - {name: IDENTITY_ALGORITHM, value: {{ $.Values.algorithm | quote }}}
             - {name: IDENTITY_AUDIENCE, value: {{ $.Values.audience | quote }}}
             - {name: IDENTITY_ISSUER, value: {{ $.Values.issuer | quote }}}
@@ -76,9 +88,6 @@ spec:
             {{- end }}
           volumeMounts:
             - {name: config, mountPath: /config, readOnly: true}
-            {{- if eq $role "api" }}
-            - {name: state, mountPath: /state}
-            {{- end }}
       volumes:
         - name: config
           secret:
@@ -90,10 +99,6 @@ spec:
               - {key: issuer.key, path: issuer.key}
               - {key: accounts.json, path: accounts.json}
               {{- end }}
-        {{- if eq $role "api" }}
-        - name: state
-          persistentVolumeClaim: {claimName: {{ $.Release.Name }}-state}
-        {{- end }}
 ---
 apiVersion: v1
 kind: Service
