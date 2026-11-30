@@ -137,6 +137,11 @@ class ReleasePolicyTest(unittest.TestCase):
         self.rewrite(path, lambda d: d['components']['api']['artifact'].update(uri='example:latest'))
         with self.assertRaisesRegex(policy.PolicyError, 'digest/URI'): policy.load_bundle(path)
 
+    def test_historical_reference_strips_tag_and_retains_registry_port(self):
+        digest = 'a' * 64
+        artifact = {'uri': f'registry.example.org:5000/api:old@sha256:{digest}', 'sha256': digest}
+        self.assertEqual(policy.container_reference(artifact, '1.4.1'), 'registry.example.org:5000/api:v1.4.1')
+
     def test_runtime_channels_are_separate_from_verified_artifact_identity(self):
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))

@@ -82,7 +82,8 @@ class InitialOciReleaseTest(unittest.TestCase):
         }[path]
 
     def admit(self, *, ref='refs/heads/main', repository=policy.OWNER):
-        return policy.admit(self.root, repository, '0.1', 'v0.1.0', self.revision, ref, fetch=self.fetch)
+        return policy.admit(self.root, repository, '0.1', 'v0.1.0', self.revision, ref, fetch=self.fetch,
+                            resolve=lambda image: f'sha256:{self.digest}')
 
     def test_qualified_image_is_admitted_from_main_and_its_exact_tag(self):
         expected = ('v0.1.0', f'{policy.IMAGE_REPOSITORY}:sha-{self.source}', self.source, f'sha256:{self.digest}')

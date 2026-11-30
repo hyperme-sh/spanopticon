@@ -23,7 +23,11 @@ def container_reference(artifact, component_version):
         return uri
     archived = HISTORICAL_IMAGE.fullmatch(uri)
     require(archived and archived.group(1) == artifact['sha256'], 'Container digest/URI mismatch')
-    return uri.partition('@')[0] + ':v' + component_version
+    repository = uri.partition('@')[0]
+    if ':' in repository.rsplit('/', 1)[-1]:
+        repository = repository.rpartition(':')[0]
+    require(re.fullmatch(REPOSITORY, repository), 'Invalid archived container repository')
+    return f'{repository}:v{component_version}'
 
 
 class PolicyError(ValueError):
