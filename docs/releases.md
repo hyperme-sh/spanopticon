@@ -9,7 +9,7 @@ Pre-release versions are not supported by this initial stable-release gate.
 GitHub `test-<commit>` prereleases are development artifact snapshots. A wheel's
 embedded package version does not publish or reserve that stable version.
 
-Spanopticon keeps the public GHCR inventory in this repository. The proposed
+Spanopticon keeps its GHCR version-tag inventory in this repository. The proposed
 versions are in `releases/candidate/release.json` and accepted versions are in
 `releases/accepted/release.json`. Each record names the release line, component
 versions, published image tags, manifest digests and contract snapshots. The
@@ -77,9 +77,10 @@ provenance. Breaking behavior with an unchanged schema must still fail those tes
    bundle publication or promotion. Running TEST services continue to track
    their moving channels.
 
-Image admission uses the repository's Actions token for GHCR reads. It fails
-when a tag is unavailable or resolves to different bytes. It reads the
-published images and inventories without changing tags, releases or deployments.
+Image admission uses the repository's Actions token for GHCR reads. A
+restricted package must grant that token read access. Admission fails when a
+tag is unavailable or resolves to different bytes. It reads the published
+images and inventories without changing tags, releases or deployments.
 
 ## Gateway image admission
 

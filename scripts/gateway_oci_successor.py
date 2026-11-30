@@ -29,7 +29,8 @@ def read_openapi(image, digest):
             ['docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', image],
             check=True, capture_output=True, timeout=20,
         )
-        require(f'{IMAGE_REPOSITORY}@{digest}' in json.loads(resolved.stdout),
+        repo_digests = json.loads(resolved.stdout)
+        require(isinstance(repo_digests, list) and f'{IMAGE_REPOSITORY}@{digest}' in repo_digests,
                 'Gateway version tag differs from its recorded manifest digest')
         result = subprocess.run(
             ['docker', 'run', '--rm', '--pull=never', '--platform', 'linux/amd64', '--network=none',
@@ -40,7 +41,7 @@ def read_openapi(image, digest):
         )
         require(len(result.stdout) <= 1024 * 1024, 'Gateway OpenAPI export exceeds the size limit')
         return json.loads(result.stdout)
-    except (subprocess.SubprocessError, OSError, ValueError):
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError, UnicodeDecodeError):
         raise PolicyError('Unable to read the qualified Gateway runtime OpenAPI') from None
 
 
