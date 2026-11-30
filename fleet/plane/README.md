@@ -42,3 +42,26 @@ This is core database/startup qualification. External owner services, genuine
 assurance, authorized tenant journeys, durable data, upgrades between distinct
 versions, rollback, backup/restore and production configuration remain separate.
 No fleet bundle inventory is admitted by these checks alone.
+
+## Production promotion prerequisites
+
+Each service in the production Plane needs a version tag, a TEST-passed record
+for the source revision, and an owner workflow that can advance its production
+channel. A promotion copies the selected version to the promoted tag and
+`:latest` in GHCR and ACR, then checks manifest equality. Before starting a
+workload from a promoted reference, independent signed-manifest admission must
+verify the image. Infra owns the production channel record and the weekly
+dispatch. The service owner workflow moves the tags.
+
+Before enabling bundle promotion, document which services comprise the bundle,
+the source of each TEST record, promotion ordering and recovery if one service
+fails. Include Plane, ACL, Auth and User alongside the version publishers for
+[Gateway](https://github.com/hyperme-sh/gateway/issues/111),
+[Portal](https://github.com/hyperme-sh/controlplane-portal/issues/270),
+[Edge](https://github.com/hyperme-sh/controlplane-edge/issues/95),
+[Events](https://github.com/hyperme-sh/controlplane-events/issues/72) and
+[Payment](https://github.com/hyperme-sh/payment-service/issues/221). Track
+[ACR parity](https://github.com/FyberLabs/infra/issues/3968) and
+[weekly dispatch](https://github.com/FyberLabs/infra/issues/3965) in Infra.
+[Visor's release](https://github.com/hyperme-sh/visor/issues/401) includes CLI
+and Conductor.
