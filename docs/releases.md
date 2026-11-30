@@ -88,8 +88,8 @@ provenance. Breaking behavior with an unchanged schema must still fail those tes
    independently of candidate data.
 3. Spanopticon's **Admit component images in Spanopticon** workflow compares
    `releases/candidate/release.json` from main with
-   `releases/accepted/release.json` from the specified accepted commit. It reads
-   each image manifest by its GHCR version tag and verifies the recorded digest.
+   `releases/accepted/release.json` from the specified accepted commit. It pulls
+   each image by its GHCR version tag and verifies the recorded manifest digest.
 4. Run the Spanopticon consumer checks on the admitted release inputs before
    bundle publication or promotion. Running TEST services continue to track
    their moving channels.

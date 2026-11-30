@@ -27,7 +27,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Read and admit the published components by version tag
+      - name: Pull and admit the published components by version tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
