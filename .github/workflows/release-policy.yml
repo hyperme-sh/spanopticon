@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hyperme-sh/spanopticon
-          ref: 05a0571db6e6b73a090bd99fb7eae51999e8d7e5
+          ref: d7ef46f8bc241dac2b18c4a96067ebd0f4d3d50d
           path: policy
           persist-credentials: false
       - name: Keep the public policy pin aligned with reviewed code
