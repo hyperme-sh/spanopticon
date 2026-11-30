@@ -32,6 +32,8 @@ jobs:
         run: |
           python3 scripts/new_plane.py example --repository registry.example.org/team/plane --image registry.example.org/team/plane:test --assurance-config examples/assurance/kyc.json --output "$RUNNER_TEMP/plane-example"
           SPANOPTICON_SECRET_KYC_CLIENT_FILE=/dev/null docker compose -f "$RUNNER_TEMP/plane-example/compose.yaml" config --quiet
+      - name: Compare the checked-in release inventories
+        run: python3 scripts/check_release.py --previous releases/accepted/release.json --candidate releases/candidate/release.json
       - name: Check and render a synthetic coordinated release
         run: |
           python3 scripts/check_release.py --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json
@@ -107,9 +109,3 @@ jobs:
           docker compose -f examples/settlement/compose.yaml config --quiet
           docker compose -f examples/operator/compose.yaml --profile host config --quiet
           docker compose -f profiles/minimum/compose.yaml --profile local-issuer config --quiet
-  release-policy-fixture:
-    uses: ./.github/workflows/release-policy.yml
-    with:
-      baseline-ref: ba386cd5fca08d68604a5c992a09c454c1102d4f
-      baseline-manifest: examples/releases/accepted/release.json
-      candidate-manifest: examples/releases/candidate/release.json

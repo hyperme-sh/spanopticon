@@ -4,17 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published Gateway version tag (vMAJOR.MINOR.PATCH)
+        description: Published Gateway version tag recorded in the Spanopticon candidate inventory
         type: string
         required: true
-      baseline-ref:
-        description: Full commit SHA of the Gateway accepted bundle, empty for first admission
-        type: string
-        required: false
 
 permissions:
   contents: read
-  actions: read
   packages: read
 
 jobs:
@@ -22,46 +17,22 @@ jobs:
     if: github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    env:
-      VERSION_TAG: ${{ inputs.version }}
-      BASELINE_REF: ${{ inputs.baseline-ref }}
     steps:
-      - name: Require exact owner references
-        run: |
-          set -euo pipefail
-          [[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ -z "$BASELINE_REF" || "$BASELINE_REF" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          path: policy
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: hyperme-sh/gateway
-          ref: refs/tags/${{ inputs.version }}
-          path: gateway
-          fetch-depth: 0
           persist-credentials: false
       - name: Verify the published Gateway image and runtime contract
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          revision=$(git -C gateway rev-parse HEAD)
-          release_line=${VERSION_TAG#v}
-          release_line=${release_line%.*}
-          args=(--repository-root gateway --repository hyperme-sh/gateway
-                --line "$release_line" --requested-version "$VERSION_TAG"
-                --revision "$revision" --ref "refs/tags/$VERSION_TAG")
-          export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/gateway-image-admission.XXXXXXXX")
+          export DOCKER_CONFIG
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if [[ -n "$BASELINE_REF" ]]; then
-            git -C gateway worktree add --detach "$RUNNER_TEMP/gateway-baseline" "$BASELINE_REF"
-            python3 policy/scripts/gateway_oci_successor.py "${args[@]}" \
-              --baseline-root "$RUNNER_TEMP/gateway-baseline" --baseline-revision "$BASELINE_REF"
-          else
-            python3 policy/scripts/initial_oci_release.py "${args[@]}"
-          fi
+          python3 scripts/gateway_oci_successor.py \
+            --previous releases/accepted/release.json \
+            --candidate releases/candidate/release.json \
+            --version "$VERSION_TAG"

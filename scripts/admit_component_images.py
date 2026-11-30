@@ -8,16 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from release.policy import PolicyError, container_reference, require, validate
-
-
-def manifest_digest(image):
-    try:
-        return subprocess.run(
-            ['docker', 'buildx', 'imagetools', 'inspect', '--format', '{{.Manifest.Digest}}', image],
-            check=True, capture_output=True, text=True, timeout=60,
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        raise PolicyError(f'Unable to read the OCI manifest for {image}') from None
+from scripts.gateway_oci_successor import COMPONENT as GATEWAY_COMPONENT, verify_gateway
 
 
 def pull_and_verify(image, expected_digest):
@@ -32,11 +23,14 @@ def pull_and_verify(image, expected_digest):
             f'{image}: pulled version tag differs from the qualified manifest digest')
 
 
-def admit(previous, candidate, *, verify=pull_and_verify):
+def admit(previous, candidate, *, verify=pull_and_verify, verify_gateway_image=verify_gateway):
     bundle = validate(previous, candidate)
     images = {}
     for name, component in bundle['components'].items():
         artifact = component['artifact']
+        if name == GATEWAY_COMPONENT:
+            images[name] = verify_gateway_image(previous, component)
+            continue
         if artifact['kind'] != 'container':
             continue
         image = container_reference(artifact, component['version'])

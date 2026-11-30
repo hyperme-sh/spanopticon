@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from admit_component_images import admit, pull_and_verify
-from release.policy import PolicyError
+from release.policy import PolicyError, load_bundle
 
 
 class ComponentImageAdmissionTest(unittest.TestCase):
@@ -77,3 +77,14 @@ class ComponentImageAdmissionTest(unittest.TestCase):
                     with self.assertRaisesRegex(PolicyError, 'differs from the qualified manifest digest'):
                         pull_and_verify(image, self.digest)
                 self.assertEqual(command.call_args.args[0], ['docker', 'pull', image])
+
+    def test_coordinated_admission_checks_gateway_openapi(self):
+        previous = ROOT / 'releases/accepted/release.json'
+        candidate = ROOT / 'releases/candidate/release.json'
+        component = load_bundle(candidate)[0]['components']['hypermesh-gateway']
+        identity = component['artifact']['uri'], 'sha256:' + component['artifact']['sha256']
+        verify_gateway = Mock(return_value=identity)
+        self.assertEqual(admit(previous, candidate, verify=self.verify, verify_gateway_image=verify_gateway),
+                         {'hypermesh-gateway': identity})
+        verify_gateway.assert_called_once_with(previous, component)
+        self.verify.assert_not_called()
