@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from admit_component_images import manifest_digest
 from component_release import initial_component, require_no_stable_releases
 from release.accepted import SHA, github_json
 from release.policy import PolicyError, TAGGED_IMAGE, container_reference, contract_path, json_document, require, version
@@ -84,17 +85,7 @@ def verify_build(run_id, attempt, source, digest, fetch):
                 'Gateway package, publisher and exact OCI qualification must all succeed')
 
 
-def resolve_manifest_digest(image):
-    try:
-        return subprocess.run(
-            ['docker', 'buildx', 'imagetools', 'inspect', image, '--format', '{{.Manifest.Digest}}'],
-            check=True, capture_output=True, text=True, timeout=60,
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        raise PolicyError('Unable to resolve the qualified Gateway source tag') from None
-
-
-def verify_candidate_image(root, component, revision, ref, fetch, previous=None, *, resolve=resolve_manifest_digest):
+def verify_candidate_image(root, component, revision, ref, fetch, previous=None, *, resolve=manifest_digest):
     artifact = component['artifact']
     digest = artifact['sha256']
     require(artifact['kind'] == 'container', 'Gateway release requires the owner OCI image')
@@ -111,15 +102,15 @@ def verify_candidate_image(root, component, revision, ref, fetch, previous=None,
     tag = 'v' + component['version']
     verify_checkout(root, revision, source, component['contract_sha256'], tag, ref, previous)
     verify_build(run_id, attempt, source, digest, fetch)
-    image = f'{IMAGE_REPOSITORY}:sha-{source}'
+    image = f'{IMAGE_REPOSITORY}:{tag}'
     require(not TAGGED_IMAGE.fullmatch(artifact['uri']) or declared == image,
-            'Declared Gateway tag differs from the qualified source tag')
+            'Declared Gateway tag differs from the requested version tag')
     expected = f'sha256:{digest}'
-    require(resolve(image) == expected, 'Gateway source tag differs from its qualified manifest digest')
+    require(resolve(image) == expected, 'Gateway version tag differs from its qualified manifest digest')
     return tag, image, source, expected
 
 
-def admit(root, repository, line, requested, revision, ref, *, fetch=github_json, resolve=resolve_manifest_digest):
+def admit(root, repository, line, requested, revision, ref, *, fetch=github_json, resolve=manifest_digest):
     require(repository == OWNER, 'Initial OCI admission is enabled for the Gateway owner only')
     require(requested and SHA.fullmatch(revision), 'A version and immutable release checkout revision are required')
     root = Path(root).resolve()

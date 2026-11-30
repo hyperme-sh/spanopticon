@@ -62,7 +62,14 @@ jobs:
           echo "$RUNNER_TEMP/fleet-tools" >> "$GITHUB_PATH"
           echo "KUBECONFIG=$RUNNER_TEMP/fleet-kubeconfig" >> "$GITHUB_ENV"
       - name: Create disposable cluster
-        run: kind create cluster --name "$KIND_NAME" --image kindest/node:v1.37.0 --wait 120s
+        env:
+          KIND_NODE_IMAGE: kindest/node:v1.37.0
+          EXPECTED_KIND_NODE_DIGEST: sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+        run: |
+          docker pull "$KIND_NODE_IMAGE"
+          digests=$(docker image inspect --format '{{json .RepoDigests}}' "$KIND_NODE_IMAGE")
+          jq -e --arg digest "kindest/node@$EXPECTED_KIND_NODE_DIGEST" 'index($digest) != null' <<< "$digests"
+          kind create cluster --name "$KIND_NAME" --image "$KIND_NODE_IMAGE" --wait 120s
       - name: Qualify exact fleet assets
         env:
           FLEET_TEST_CREDENTIALS: ${{ secrets.FLEET_TEST_CREDENTIALS }}

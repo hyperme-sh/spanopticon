@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 
@@ -89,7 +89,7 @@ class InitialOciReleaseTest(unittest.TestCase):
                             resolve=lambda image: f'sha256:{self.digest}')
 
     def test_qualified_image_is_admitted_from_main_and_its_exact_tag(self):
-        expected = ('v0.1.0', f'{policy.IMAGE_REPOSITORY}:sha-{self.source}', self.source, f'sha256:{self.digest}')
+        expected = ('v0.1.0', f'{policy.IMAGE_REPOSITORY}:v0.1.0', self.source, f'sha256:{self.digest}')
         self.assertEqual(self.admit(), expected)
         self.git('tag', '-a', '-m', 'fixture release', 'v0.1.0')
         self.assertEqual(self.admit(ref='refs/tags/v0.1.0'), expected)
@@ -131,6 +131,24 @@ class InitialOciReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'owner OCI image'):
             self.admit()
 
+    def test_only_the_version_tag_can_supply_the_qualified_manifest(self):
+        image = f'{policy.IMAGE_REPOSITORY}:v0.1.0'
+        with patch.object(policy, 'verify_build'), patch.object(policy, 'verify_checkout'):
+            component = policy.initial_component(self.root, policy.OWNER, '0.1', 'v0.1.0')
+            with self.assertRaisesRegex(ValueError, 'version tag differs'):
+                policy.verify_candidate_image(
+                    self.root, component, self.revision, 'refs/tags/v0.1.0', self.fetch,
+                    resolve=lambda value: '',
+                )
+            resolver = Mock(return_value=f'sha256:{self.digest}')
+            policy.verify_candidate_image(self.root, component, self.revision, 'refs/tags/v0.1.0',
+                                          self.fetch, resolve=resolver)
+            resolver.assert_called_once_with(image)
+            component['artifact']['uri'] = f'{policy.IMAGE_REPOSITORY}:sha-{self.source}'
+            with self.assertRaisesRegex(ValueError, 'requested version tag'):
+                policy.verify_candidate_image(self.root, component, self.revision, 'refs/tags/v0.1.0',
+                                              self.fetch, resolve=resolver)
+
     def test_owner_build_is_bound_to_workflow_revision_and_attempt(self):
         for field, value in (('event', 'pull_request'), ('head_branch', 'feature'),
                              ('head_sha', 'f' * 40), ('run_attempt', 1),
@@ -159,9 +177,9 @@ class InitialOciReleaseTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
-    def test_oci_admission_commands_output_the_source_tag_and_digest_separately(self):
+    def test_oci_admission_commands_output_the_version_tag_and_digest_separately(self):
         source = 'a' * 40
-        image = f'{policy.IMAGE_REPOSITORY}:sha-{source}'
+        image = f'{policy.IMAGE_REPOSITORY}:v0.1.0'
         digest = 'sha256:' + 'b' * 64
         common_args = ['--repository-root', '.', '--repository', policy.OWNER, '--line', '0.1',
                        '--requested-version', 'v0.1.0', '--revision', source, '--ref', 'refs/heads/main']
@@ -179,30 +197,15 @@ class ReleaseWorkflowTest(unittest.TestCase):
                     f'image-reference={image}', f'image-digest={digest}', f'source-revision={source}',
                 ])
 
-    def test_oci_admission_workflows_expose_only_the_tag_and_provenance_outputs(self):
+    def test_spanopticon_owns_image_admission(self):
         workflows = Path(__file__).resolve().parents[1] / '.github/workflows'
-        outputs = ('image-reference', 'image-digest', 'source-revision')
-        for name, job, step in (('initial-oci-release.yml', 'initial', 'admit'),
-                                ('gateway-oci-successor.yml', 'admit', 'verify')):
-            with self.subTest(workflow=name):
+        for name in ('component-release.yml', 'initial-oci-release.yml', 'gateway-oci-successor.yml'):
+            self.assertFalse((workflows / name).exists(), name)
+        for name in ('admit-component-images.yml', 'admit-gateway-image.yml'):
+            with self.subTest(name=name):
                 document = yaml.load((workflows / name).read_text(), Loader=yaml.BaseLoader)
-                self.assertEqual(document['on']['workflow_call']['outputs'], {
-                    key: {'value': f'${{{{ jobs.{job}.outputs.{key} }}}}'} for key in outputs
-                })
-                self.assertEqual(document['jobs'][job]['outputs'], {
-                    key: f'${{{{ steps.{step}.outputs.{key} }}}}' for key in outputs
-                })
-
-    def test_reusable_workflows_load_policy_from_their_own_reviewed_commit(self):
-        workflows = Path(__file__).resolve().parents[1] / '.github/workflows'
-        for name, permission in (('component-release.yml', {'contents': 'read'}),
-                                 ('initial-oci-release.yml', {'contents': 'read', 'actions': 'read'})):
-            document = yaml.load((workflows / name).read_text(), Loader=yaml.BaseLoader)
-            self.assertEqual(document['permissions'], permission)
-            for job in document['jobs'].values():
-                checkouts = [step['with'] for step in job['steps'] if step.get('with', {}).get('path') == 'policy']
-                with self.subTest(workflow=name, job=job['name']):
-                    self.assertEqual(len(checkouts), 1)
-                    self.assertEqual(checkouts[0]['repository'], 'hyperme-sh/spanopticon')
-                    self.assertEqual(checkouts[0]['ref'], '${{ job.workflow_sha }}')
-                    self.assertEqual(checkouts[0]['persist-credentials'], 'false')
+                self.assertEqual(set(document['on']), {'workflow_dispatch'})
+                self.assertTrue(all(value == 'read' for value in document['permissions'].values()))
+                job = document['jobs']['admit']
+                self.assertIn("github.repository == 'hyperme-sh/spanopticon'", job['if'])
+                self.assertIn("github.ref == 'refs/heads/main'", job['if'])

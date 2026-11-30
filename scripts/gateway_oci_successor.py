@@ -21,8 +21,8 @@ OPENAPI = ('import json, sys; from hypermesh_gateway_service.app import app; '
 def read_openapi(image, digest):
     tag = image.removeprefix(IMAGE_REPOSITORY + ':')
     require(image == f'{IMAGE_REPOSITORY}:{tag}'
-            and re.fullmatch(r'(?:sha-[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)', tag),
-            'Expected a version or qualified source tag on the Gateway owner image')
+            and re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag),
+            'Expected a version tag on the Gateway owner image')
     try:
         subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', image],
                        capture_output=True, check=True, timeout=90)
