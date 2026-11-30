@@ -78,3 +78,204 @@ References: [SociACL #70](https://github.com/FyberLabs/SociACL/issues/70),
 [ACL #72](https://github.com/hyperme-sh/acl-service/pull/72),
 [edge #57](https://github.com/hyperme-sh/controlplane-edge/pull/57), and
 [s3r.ch #367](https://github.com/FyberLabs/s3r.ch/pull/367).
+
+## Squad identity, sessions and service credentials
+
+A Squad is a user-created forum owned by the user's SEA public key. Wallet and
+IdP sign-ins resolve to the same SEA principal through the ACL credential source.
+s3r.ch runs one session manager, which signs JWTs with an asymmetric key and
+uses the SEA public key as the subject. Each JWT carries a `purpose` claim set to
+`user` or `agent`. An agent token names the squad and its scopes. The agent
+proves possession of its SEA key, and s3r.ch checks a current owner-signed
+delegation through ACL when issuing the token and when accepting it. Revoking
+the delegation invalidates the agent's access. Media URL signing uses its own key.
+
+s3r.ch uses one service credential for ACL and storage. The tenant-bound
+credential carries the permissions required by the site's ACL and storage calls,
+including reads and writes. Individual operations still require their declared
+scopes. There are no per-forum or per-squad credentials.
+
+Server-only adapters send `X-Api-Key` and a matching `X-Tenant-ID`, omit
+cookies, and reject redirects. The edge exchanges the key for a short-lived
+bearer and strips the raw key before forwarding. Forum ownership, grants and
+agent delegations are checked through ACL independently of the service scopes.
+
+See [Decision 17](https://github.com/hyperme-sh/hypermesh-docs/blob/main/decisions/2026-11-27-v0-design-locks.md#17-squad-is-user-owned)
+and the [Squad design](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/squad-agent-workers.md).
+
+## ACL signed graph sources (Squad)
+
+Squad reads forum ownership, grants, agent delegations and linked-login history
+through three private ACL transports on the Spanopticon origin. Each is
+provisioned per `(tenant UUID, authenticated service subject, scope)` binding on
+the ACL owner; absent bindings return 503 and mismatched subjects return 403.
+
+| Surface | Caller | Credential scope |
+| --- | --- | --- |
+| Statements | s3r.ch server (`createAclGraphSource`, scope from `S3RCH_STATEMENT_SOURCE_SCOPE`, typically `forum`) | `acl:statements:read` (snapshot), `acl:statements:write` (append, `forum-update`) |
+| Delegations | s3r.ch server (agent sessions, Squad enrollment) | `acl:delegations:read` (snapshot), `acl:delegations:write` (append) |
+| Credential source | s3r.ch server (linked SEA issuance, optional) | `acl:identity:credential-source` |
+
+### `POST /api/v1/acl/sociacl/statements/{scope}/snapshot`
+
+**Caller:** s3r.ch server adapter before forum authority refresh and bot
+statement admission.
+
+**Request:** JSON `{"evaluatedAt": <non-negative integer second>}`. Uncompressed
+`application/json` only; edge buffers up to 70 000 bytes with a 1.5 s body
+deadline and per-tenant concurrency (two in flight, eight global across statement
+and delegation traffic).
+
+**Response (200):** JSON with `fence` (64 lowercase hex) and `snapshot`
+(`completeThrough`, `history`, `rows` for statements). `Cache-Control: private, no-store`.
+Consumer binds the fence as `{evaluatedAt}.{fence}` for append and `forum-update`.
+
+**Errors:** 403 missing binding, wrong scope, or refused admission; 409 history
+conflict (fence stale); 413/415/400 malformed body; 429 rate or capacity;
+503 unavailable source or timeout. Client maps 409 to a conflict that requires a
+fresh snapshot at the current second.
+
+### `POST /api/v1/acl/sociacl/statements/{scope}/append`
+
+**Caller:** s3r.ch server when admitting signed forum rows (for example bot
+statements, Squad enrollment) after a current snapshot read.
+
+**Request:** JSON `{"evaluatedAt", "fence", "rows"}` where `fence` is the hex
+portion from the bound read, and `rows` is a bounded signed row array (at most 65
+rows, 64 KiB encoded).
+
+**Response (200):** `{"ok": true}`.
+
+**Errors:** Same family as snapshot; 409 indicates the source changed and the
+adapter returns `false` without automatic retry.
+
+### `POST /api/v1/acl/sociacl/statements/{scope}/forum-update`
+
+**Caller:** s3r.ch server when a signed bot delivery must commit through Plane
+inside the ACL transaction (`createAclGraphSource` `commitForumUpdate`).
+
+**Request:** JSON `{"evaluatedAt", "fence", "rows", "update"}` with a structured
+`update` object (`tenant`, `forumId`, `botId`, delivery fields, `statementId`,
+`status`, signatures). Rows may be empty when only the guarded update is admitted.
+
+**Response (200):** `{"ok": true}` on commit.
+
+**Errors:** 403 means authority was refused. 409 means the update conflicted
+with current state. The adapter treats transport failures as `refused` or
+`conflict` without blindly retrying. See [delivery authority](#acl-coordinated-delivery-authority)
+for the required Plane checks.
+
+### Delegation snapshot and append
+
+- `POST /api/v1/acl/sociacl/delegations/{scope}/snapshot`
+- `POST /api/v1/acl/sociacl/delegations/{scope}/append`
+
+**Caller:** s3r.ch server for agent delegation journals (`createAclDelegationSource`)
+and Squad agent enrollment.
+
+**Contract:** Same transport shape as statements. Delegation snapshots include
+`audience` on the graph document in addition to `completeThrough`, `history` and
+`rows`. Statement scopes do not authorize delegation operations and vice versa.
+
+### `POST /api/v1/acl/sociacl/credential-source/read`
+
+**Caller:** s3r.ch server (`createAclCredentialSource`) when
+`S3RCH_LINKED_IDENTITY_CONFIG_FILE` is configured.
+
+**Request:** JSON `{"credential", "evaluatedAt"}` where `credential` is either
+`{kind: "wallet", address}` or `{kind: "oidc", iss, tenant, sub}`.
+
+**Response (200):** Versioned envelope with `tenant`, `source` (authority-domain
+UUID), `authorityDigest`, configured `trust`, and `snapshot` containing the echoed
+credential, matching `links`, `revocations` and complete `history` for enrolled
+identities in that domain. `Cache-Control: private, no-store`.
+
+**Errors:** 403 refused or missing binding; 409 credential state changed; 413 body
+over 4096 bytes; 415 non-JSON; 429 busy; 503 unavailable. Consumers re-verify
+trust locally and must not cache the response as standing permission to issue a
+session later.
+
+References: [acl-service statement source](https://github.com/hyperme-sh/acl-service/blob/main/docs/statement-source.md),
+[acl-service credential source](https://github.com/hyperme-sh/acl-service/blob/main/docs/credential-source.md),
+[s3r.ch ACL graph adapter](https://github.com/FyberLabs/s3r.ch/blob/master/lib/acl-graph-source-server.ts),
+[s3r.ch credential adapter](https://github.com/FyberLabs/s3r.ch/blob/master/lib/identity/acl-credential-source-server.ts).
+
+## Spanopticon tenant storage (Squad)
+
+Squad uses the storage owner's PostgreSQL-backed record and replay APIs on the
+same Spanopticon origin as ACL. Routes forward through `CPEDGE_STORAGE_SERVICE_URL`.
+
+### `GET|PUT|DELETE /api/v1/storage/records/{namespace}/{name}`
+
+**Caller:** s3r.ch server (`createSpanopticonRecordStore`) for Squad project
+state, visor companion sets, room webhooks, vault heads, and other configured
+record namespaces (`cache`, `recovery`, `fixtures`, `media`, `vault`).
+
+**Authentication:** Exchanged API-key bearer with tenant scope. Generic record
+writes require `storage:records:write`; reads require `storage:records:read`.
+Namespace-specific rules apply (`storage:media:*`, `storage:vault:*`, cache access
+aliases). `X-Tenant-ID` must match the credential tenant. Bodies use
+`application/octet-stream` for PUT (up to 8 MiB on named records). Conditional
+`If-Match` / `If-None-Match` pass through; 412 signals `RecordConflict` to the
+adapter.
+
+**Response:** GET returns bytes with `ETag` quoted SHA-256 revision, or 404.
+PUT returns 201 (create) or 204 (update) with new `ETag`. DELETE requires a
+matching `If-Match` and returns 204.
+
+**Errors:** 403 wrong scope or tenant; 404 missing record; 412 revision mismatch;
+413 oversize; 503 upstream unavailable (adapter surfaces a single unavailable error).
+
+### `POST /api/v1/storage/replays/{namespace}/{nonce}`
+
+**Caller:** s3r.ch server (`createSpanopticonIdentityReplay`) for one-time identity
+session challenges. The namespace is a 64-character lowercase hex digest derived
+from the site origin (`identitySessionNamespace`).
+
+**Authentication:** `storage:replays:consume` only; POST with empty body, canonical
+`Content-Length: 0`, and `X-Replay-Expires-At` as Unix seconds. Other methods and
+scopes are rejected at the edge before forwarding.
+
+**Response:** 204 when the replay nonce is consumed inside the expiry window.
+
+**Errors:** 403 non-service or wrong scope; 400 ambiguous headers or non-empty body;
+405 non-POST; upstream enforces expiry and atomic rejection.
+
+References: [edge storage routing](https://github.com/hyperme-sh/controlplane-edge/blob/main/README.md),
+[s3r.ch record store](https://github.com/FyberLabs/s3r.ch/blob/master/lib/spanopticon-record-store-server.ts),
+[s3r.ch identity replay](https://github.com/FyberLabs/s3r.ch/blob/master/lib/identity/spanopticon-replay-server.ts).
+
+## Plane forum bot routes (Squad)
+
+Plane owns bot assignment state. These server-to-server requests carry the
+owner's SEA-signed delegation for the forum. The s3r.ch browser session stays
+on the site. [Plane #347](https://github.com/hyperme-sh/plane/issues/347)
+tracks implementation of this authorization contract.
+
+### Owner-mediated forum API
+
+| Operation | Plane path |
+| --- | --- |
+| Task intake | `POST /api/v1/hypermesh/bots/{botId}/forum/tasks` |
+| Run control | `POST /api/v1/hypermesh/bots/{botId}/forum/control` |
+| Current run control | `POST /api/v1/hypermesh/bots/{botId}/forum/control-current` |
+
+To link their account, the signed-in Hypermesh user signs a Plane-issued
+challenge with their SEA key. Plane stores the link in PostgreSQL. The owner
+also signs the binding between the bot and the agent's SEA key. For every
+request, Plane checks the current delegation and the signed bot binding through
+ACL. Plane verifies that the bot, lease, tenant and payer belong to the linked
+Hypermesh account.
+
+Plane refuses expired, revoked, wrong-forum or wrong-bot delegations, and
+refuses requests with a missing, revoked or mismatched account link. Bot
+eligibility comes from the signed ACL binding. s3r.ch maintains no Plane roster.
+
+### ACL-coordinated delivery authority
+
+When a signed delivery uses `forum-update`, ACL validates the statement and
+its write fence. Plane checks the delivery against the current assignment and
+the owner's SEA-signed delegation through ACL, including the bot binding and
+linked account. ACL commits only with a confirmed Plane decision for that
+delivery. If Plane refuses the update, finds an assignment conflict or cannot
+confirm the decision, the ACL write rolls back.
