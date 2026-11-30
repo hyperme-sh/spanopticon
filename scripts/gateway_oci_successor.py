@@ -23,15 +23,21 @@ def read_openapi(image, digest):
             and re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag),
             'Expected a version tag on the Gateway owner image')
     try:
-        subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', image],
-                       capture_output=True, check=True, timeout=90)
-        resolved = subprocess.run(
-            ['docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', image],
-            check=True, capture_output=True, timeout=20,
+        pulled = subprocess.run(
+            ['docker', 'pull', '--platform', 'linux/amd64', image],
+            capture_output=True, check=True, timeout=90,
         )
-        repo_digests = json.loads(resolved.stdout)
-        require(isinstance(repo_digests, list) and f'{IMAGE_REPOSITORY}@{digest}' in repo_digests,
-                'Gateway version tag differs from its recorded manifest digest')
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or b'').lower()
+        if any(marker in detail for marker in (b'denied', b'unauthorized', b'authentication required')):
+            raise PolicyError(f'Registry read access denied for {image}') from None
+        raise PolicyError(f'Unable to pull Gateway version tag {image}') from None
+    except (subprocess.TimeoutExpired, OSError):
+        raise PolicyError(f'Unable to pull Gateway version tag {image}') from None
+    digests = [line for line in pulled.stdout.splitlines() if line.startswith(b'Digest: ')]
+    require(digests == [f'Digest: {digest}'.encode()],
+            f'{image} differs from its recorded manifest digest')
+    try:
         result = subprocess.run(
             ['docker', 'run', '--rm', '--pull=never', '--platform', 'linux/amd64', '--network=none',
              '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only', '--tmpfs',
@@ -42,7 +48,7 @@ def read_openapi(image, digest):
         require(len(result.stdout) <= 1024 * 1024, 'Gateway OpenAPI export exceeds the size limit')
         return json.loads(result.stdout)
     except (subprocess.SubprocessError, OSError, json.JSONDecodeError, UnicodeDecodeError):
-        raise PolicyError('Unable to read the qualified Gateway runtime OpenAPI') from None
+        raise PolicyError(f'Unable to export the runtime OpenAPI from verified image {image}') from None
 
 
 def require_openapi(document, expected):
