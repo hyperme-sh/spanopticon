@@ -56,6 +56,7 @@ class ComponentImageAdmissionTest(unittest.TestCase):
         accepted = json.loads(self.previous.read_text())
         worker = self.bundle['components']['worker']
         accepted['components']['worker'] = json.loads(json.dumps(worker))
+        shutil.copyfile(self.candidate.parent / worker['contract'], self.previous.parent / worker['contract'])
         accepted['components']['worker']['artifact']['uri'] = (
             f'ghcr.io/hyperme-sh/worker@{self.digest}'
         )
