@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the owner-published GHCR version tags in a coordinated release bundle."""
 import argparse
-import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -21,18 +21,15 @@ def manifest_digest(image):
 
 
 def pull_and_verify(image, expected_digest):
-    repository = image.rpartition(':')[0]
     try:
-        subprocess.run(['docker', 'pull', '--quiet', image], check=True, capture_output=True, timeout=180)
-        inspected = subprocess.run(
-            ['docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', image],
-            check=True, capture_output=True, text=True, timeout=20,
+        pulled = subprocess.run(
+            ['docker', 'pull', image], check=True, capture_output=True, text=True, timeout=180,
         )
-        digests = json.loads(inspected.stdout)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        raise PolicyError(f'Unable to pull and verify {image}') from None
-    require(isinstance(digests, list) and f'{repository}@{expected_digest}' in digests,
-            f'{image}: published version tag differs from the qualified manifest digest')
+    except (OSError, subprocess.SubprocessError):
+        raise PolicyError(f'Unable to pull {image}') from None
+    digests = re.findall(r'^Digest: (sha256:[0-9a-f]{64})$', pulled.stdout, re.MULTILINE)
+    require(digests == [expected_digest],
+            f'{image}: pulled version tag differs from the qualified manifest digest')
 
 
 def admit(previous, candidate, *, verify=pull_and_verify):

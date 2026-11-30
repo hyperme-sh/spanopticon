@@ -10,7 +10,7 @@ independent patches and the compatibility gate.
 
 Start with [architecture](docs/architecture.md), then
 [generate a deployment](docs/deployment.md). The generator produces Docker Compose
-and Kubernetes manifests for an image you supply by immutable SHA-256 digest.
+and Kubernetes manifests for an image you supply by an explicit tag.
 It creates files only; it does not deploy resources, provision credentials or
 publish service images.
 
@@ -21,10 +21,10 @@ python3 scripts/new_plane.py example-plane \
   --output ./example-plane
 ```
 
-Replace the example image and digest with a qualified application artifact.
+Replace the example image tag with a qualified application artifact.
 The image must implement the [runtime contract](docs/runtime-contract.md).
 
-For digest-pinned bundle verification, see [deployment bundles](docs/deployment-bundles.md).
+For OCI bundle digest verification, see [deployment bundles](docs/deployment-bundles.md).
 [Fetch and deploy a test bundle](docs/test-deployment.md) covers GHCR test-channel
 resolution, local assembly and validated Compose/Helm plan/apply commands.
 Install `requirements-deployment.txt` before running deployment tools or the full

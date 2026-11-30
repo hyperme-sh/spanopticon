@@ -87,8 +87,10 @@ provenance. Breaking behavior with an unchanged schema must still fail those tes
    recorded digests and qualified contracts. Select the last accepted bundle
    independently of candidate data.
 3. Spanopticon's **Admit component images in Spanopticon** workflow compares
-   `releases/candidate/release.json` from main with
-   `releases/accepted/release.json` from the specified accepted commit. It pulls
+   `releases/candidate/release.json` from the supplied reviewed candidate commit with
+   `releases/accepted/release.json` from the supplied accepted commit. Keep these
+   files and their contract snapshots in their respective bundle commits and
+   pass the full commit IDs. The candidate must descend from the baseline. It pulls
    each image by its GHCR version tag and verifies the recorded manifest digest.
 4. Run the Spanopticon consumer checks on the admitted release inputs before
    bundle publication or promotion. Running TEST services continue to track
@@ -113,7 +115,8 @@ For a successor, give the full accepted Gateway bundle commit. Spanopticon
 checks that baseline's published provenance, verifies the candidate's exact
 manifest, and compares OpenAPI from both version-tagged images with networking
 disabled. First admission checks for earlier stable releases and tags before
-accepting the published version tag.
+accepting the published version tag. An immutable, non-draft release on that exact
+tag can already exist.
 
 ## Render a validated bundle
 

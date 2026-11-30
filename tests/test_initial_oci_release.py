@@ -111,6 +111,21 @@ class InitialOciReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Stable tag already exists'):
             self.admit()
 
+    def test_the_exact_published_first_release_can_be_admitted(self):
+        self.git('tag', 'v0.1.0')
+        release = {'tag_name': 'v0.1.0', 'prerelease': False, 'draft': False, 'immutable': True}
+        self.releases = [release]
+        self.assertEqual(self.admit(ref='refs/tags/v0.1.0')[0], 'v0.1.0')
+        for bad in (
+            {'immutable': False}, {'draft': True}, {'tag_name': 'v0.0.1'},
+        ):
+            self.releases = [{**release, **bad}]
+            with self.assertRaisesRegex(ValueError, 'baseline is required'):
+                self.admit(ref='refs/tags/v0.1.0')
+        self.releases = [release, {**release, 'tag_name': 'v0.0.1'}]
+        with self.assertRaisesRegex(ValueError, 'baseline is required'):
+            self.admit(ref='refs/tags/v0.1.0')
+
     def test_moved_tag_and_changed_source_are_refused(self):
         self.git('tag', 'v0.1.0', self.source)
         with self.assertRaisesRegex(ValueError, 'different revision'):

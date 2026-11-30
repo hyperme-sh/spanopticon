@@ -115,7 +115,9 @@ def admit(root, repository, line, requested, revision, ref, *, fetch=github_json
     require(requested and SHA.fullmatch(revision), 'A version and immutable release checkout revision are required')
     root = Path(root).resolve()
     component = initial_component(root, repository, line, requested)
-    require_no_stable_releases(repository, lambda path: fetch(path, document_type=list))
+    tag = f'v{component["version"]}'
+    published_tag = tag if ref == f'refs/tags/{tag}' else None
+    require_no_stable_releases(repository, lambda path: fetch(path, document_type=list), published_tag=published_tag)
     return verify_candidate_image(root, component, revision, ref, fetch, resolve=resolve)
 
 

@@ -238,6 +238,13 @@ def compatible(old, new):
     return same_json(stripped, old)
 
 
+def artifact_identity(component):
+    artifact = component['artifact']
+    if artifact['kind'] == 'container':
+        return {**artifact, 'uri': container_reference(artifact, component['version'])}
+    return artifact
+
+
 def validate(previous, candidate):
     old, old_contracts = load_bundle(previous)
     new, new_contracts = load_bundle(candidate)
@@ -253,7 +260,7 @@ def validate(previous, candidate):
         before, after = old['components'][name], new['components'][name]
         require(version(after['version']) >= version(before['version']), f'{name}: version rollback')
         if before['version'] == after['version']:
-            require(same_json(before['artifact'], after['artifact']) and same_json(old_contracts[name], new_contracts[name]),
+            require(same_json(artifact_identity(before), artifact_identity(after)) and same_json(old_contracts[name], new_contracts[name]),
                     f'{name}: existing version is immutable')
         if old_line == new_line:
             require(same_json(old_contracts[name], new_contracts[name]), f'{name}: patch changed the API contract')

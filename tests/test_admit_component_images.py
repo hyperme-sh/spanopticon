@@ -52,18 +52,27 @@ class ComponentImageAdmissionTest(unittest.TestCase):
                     self.admit()
                 self.verify.assert_not_called()
 
+    def test_reuses_unchanged_historical_container_artifacts(self):
+        accepted = json.loads(self.previous.read_text())
+        worker = self.bundle['components']['worker']
+        accepted['components']['worker'] = json.loads(json.dumps(worker))
+        accepted['components']['worker']['artifact']['uri'] = (
+            f'ghcr.io/hyperme-sh/worker@{self.digest}'
+        )
+        self.previous.write_text(json.dumps(accepted))
+        self.assertIn('worker', self.admit())
+        worker['artifact']['sha256'] = 'e' * 64
+        with self.assertRaisesRegex(PolicyError, 'existing version is immutable'):
+            self.admit()
+
     def test_pulls_and_verifies_the_selected_version_tag(self):
         image = 'ghcr.io/hyperme-sh/api:v1.4.1'
         for actual in (self.digest, 'sha256:' + 'f' * 64):
-            with self.subTest(actual=actual), patch('admit_component_images.subprocess.run', side_effect=[
-                SimpleNamespace(),
-                SimpleNamespace(stdout=json.dumps([f'ghcr.io/hyperme-sh/api@{actual}'])),
-            ]) as command:
+            with self.subTest(actual=actual), patch('admit_component_images.subprocess.run', return_value=
+                    SimpleNamespace(stdout=f'Pulling image\nDigest: {actual}\nStatus: Downloaded\n')) as command:
                 if actual == self.digest:
                     pull_and_verify(image, self.digest)
                 else:
                     with self.assertRaisesRegex(PolicyError, 'differs from the qualified manifest digest'):
                         pull_and_verify(image, self.digest)
-                pull, inspect = (invocation.args[0] for invocation in command.call_args_list)
-                self.assertEqual(pull, ['docker', 'pull', '--quiet', image])
-                self.assertEqual(inspect[-1], image)
+                self.assertEqual(command.call_args.args[0], ['docker', 'pull', image])

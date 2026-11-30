@@ -3,6 +3,10 @@ name: Admit component images in Spanopticon
 on:
   workflow_dispatch:
     inputs:
+      candidate-ref:
+        description: Full commit SHA containing the reviewed Spanopticon candidate bundle
+        type: string
+        required: true
       baseline-ref:
         description: Full commit SHA of the last accepted Spanopticon release bundle
         type: string
@@ -18,10 +22,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
+      CANDIDATE_REF: ${{ inputs.candidate-ref }}
       BASELINE_REF: ${{ inputs.baseline-ref }}
     steps:
-      - name: Require an exact accepted baseline
-        run: '[[ "$BASELINE_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - name: Require exact bundle revisions
+        run: '[[ "$BASELINE_REF" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_REF" =~ ^[0-9a-f]{40}$ ]]'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -32,12 +37,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$BASELINE_REF" "$GITHUB_SHA"
+          git merge-base --is-ancestor "$BASELINE_REF" "$CANDIDATE_REF"
           git worktree add --detach "$RUNNER_TEMP/accepted-bundle" "$BASELINE_REF"
+          git worktree add --detach "$RUNNER_TEMP/candidate-bundle" "$CANDIDATE_REF"
+          baseline_manifest=$(realpath -e "$RUNNER_TEMP/accepted-bundle/releases/accepted/release.json")
+          candidate_manifest=$(realpath -e "$RUNNER_TEMP/candidate-bundle/releases/candidate/release.json")
+          [[ "$baseline_manifest" == "$RUNNER_TEMP/accepted-bundle/"* ]]
+          [[ "$candidate_manifest" == "$RUNNER_TEMP/candidate-bundle/"* ]]
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/component-image-admission.XXXXXXXX")
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 scripts/admit_component_images.py \
-            --previous "$RUNNER_TEMP/accepted-bundle/releases/accepted/release.json" \
-            --candidate releases/candidate/release.json
+            --previous "$baseline_manifest" \
+            --candidate "$candidate_manifest"

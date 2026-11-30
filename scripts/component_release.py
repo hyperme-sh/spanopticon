@@ -88,13 +88,20 @@ def initial_component(current, repository, line, requested_version=None):
     return candidate_component(current, repository, line, requested_version)
 
 
-def require_no_stable_releases(repository, fetch=None):
+def require_no_stable_releases(repository, fetch=None, *, published_tag=None):
     fetch = fetch or (lambda path: github_json(path, document_type=list))
     for page in range(1, 101):
         releases = fetch(f'repos/{repository}/releases?per_page=100&page={page}')
         require(isinstance(releases, list) and len(releases) <= 100, 'Incomplete release inventory')
         for release in releases:
-            require(isinstance(release, dict) and release.get('prerelease') is True,
+            require(isinstance(release, dict),
+                    'Stable release exists or release classification is unknown; an accepted baseline is required')
+            if (published_tag and release.get('tag_name') == published_tag
+                    and release.get('immutable') is True and release.get('draft') is False
+                    and release.get('prerelease') is False):
+                published_tag = None
+                continue
+            require(release.get('prerelease') is True,
                     'Stable release exists or release classification is unknown; an accepted baseline is required')
         if len(releases) < 100:
             return
