@@ -31,7 +31,7 @@ fi
 start_issuer() {
   issuer_id=$(docker run -d "${admin_env[@]}" -p "$1:8080" --mount "type=volume,src=$realm_volume,dst=/opt/keycloak/data" \
     --mount "type=bind,src=$cfg/realm.json,dst=/opt/keycloak/data/import/check.json,readonly" \
-    quay.io/keycloak/keycloak:26.5@sha256:8d44614c74798322c4e07fbe0ecb15cfbb5879d69b484628555f58ade06f0d8c start-dev --import-realm)
+    quay.io/keycloak/keycloak:26.5 start-dev --import-realm)
   issuer_endpoint=$(docker port "$issuer_id" 8080/tcp)
   issuer="http://$issuer_endpoint/realms/minimum"
   curl -fsS --retry 45 --retry-all-errors --retry-delay 2 "$issuer/.well-known/openid-configuration" -o "$root/discovery.json"
@@ -42,33 +42,23 @@ python3 profiles/minimum/keycloak_check.py trust "$cfg" --issuer "$issuer"
 openssl rand 32 > "$cfg/secret"
 image="local-contact:$(git rev-parse HEAD)"
 docker build -f verification/Dockerfile -t "$image" .
-kind create cluster --name "$cluster" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
-load_image() {
-  local image=$1 ref digest pinned
-  kind load docker-image --name "$cluster" "$image" >&2
-  ref="docker.io/library/$image"
-  digest=$(docker exec "$node" ctr -n k8s.io images ls | awk -v ref="$ref" '$1 == ref {print $3}')
-  [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-  pinned="docker.io/library/${image%:*}@$digest"
-  docker exec "$node" ctr -n k8s.io images tag --force "$ref" "$pinned" >/dev/null
-  echo "$pinned"
-}
+kind create cluster --name "$cluster" --image kindest/node:v1.37.0 --wait 120s
 node="$cluster-control-plane"
-pinned=$(load_image "$image")
+kind load docker-image --name "$cluster" "$image"
 mode=${1:-local}
 adapter_options=()
 if [[ $mode == operator ]]; then
   adapter="test-delivery:$(git rev-parse HEAD)"
   docker build -t "$adapter" verification/fixtures/operator
-  adapter_pin=$(load_image "$adapter")
-  adapter_options=(--set delivery.mode=operator --set-string delivery.adapterImage="$adapter_pin"
+  kind load docker-image --name "$cluster" "$adapter"
+  adapter_options=(--set delivery.mode=operator --set-string delivery.adapterImage="$adapter"
     --set-json 'delivery.startupCommand=["python","/adapter-test.py","ready"]'
     --set delivery.hourlyLimits.subject=3,delivery.hourlyLimits.recipient=1,delivery.hourlyLimits.operator=4)
 elif [[ $mode != local ]]; then
   exit 2
 fi
 kubectl create secret generic verification-config --from-file="$cfg/issuer.pub" --from-file="$cfg/secret"
-helm install contact verification/chart --set-string image="$pinned" --set existingSecret=verification-config \
+helm install contact verification/chart --set-string image="$image" --set imagePullPolicy=IfNotPresent --set existingSecret=verification-config \
   --set-string issuer="$issuer" --set audience=verification-api "${adapter_options[@]}" --wait --timeout 3m
 start_forward() {
   kubectl port-forward service/contact :8000 > "$root/forward.log" 2>&1 &
@@ -88,7 +78,7 @@ else
   kill "$forward"
   wait "$forward" || true
   forward=
-  bash verification/rehearse-helm-restore.sh "$pinned" "$root/contact.tar"
+  bash verification/rehearse-helm-restore.sh "$image" "$root/contact.tar"
   start_forward
   python3 -m verification.keycloak_helm_check "$cfg" "$issuer" "http://$endpoint" --restored
   kill "$forward"

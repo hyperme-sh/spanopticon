@@ -24,7 +24,7 @@ class BundleFixture:
         # Deliberately not a runnable chart: this verifier establishes bytes only.
         helm = self.put(b'opaque chart bytes', b.ASSETS['helm'])
         self.bundle = {'schema': 1, 'candidate': '0.24.0-test.7', 'source_revision': 'a'*40,
-                       'components': {'api': {'image': 'ghcr.io/example/api@sha256:'+'b'*64,
+                       'components': {'api': {'image': 'ghcr.io/example/api:0.2',
                                              'version': '0.2.0', 'source_revision': 'c'*40}},
                        'deployment_assets': {'compose': compose, 'helm': helm}}
         self.manifest = {'schemaVersion': 2, 'mediaType': b.OCI, 'artifactType': b.BUNDLE,
@@ -135,9 +135,9 @@ class DeploymentBundleTests(unittest.TestCase):
                 self.fixture.bundle=copy.deepcopy(original);self.fixture.bundle[field]=value
                 self.fixture.refresh();self.reject()
 
-    def test_components_cannot_float_or_smuggle_fields(self):
+    def test_components_require_explicit_tags_and_reject_unknown_fields(self):
         original=copy.deepcopy(self.fixture.bundle)
-        for field,value in [('image','ghcr.io/example/api:test'),('source_revision','main'),('version',''),
+        for field,value in [('image','ghcr.io/example/api'), ('image','ghcr.io/example/api@sha256:'+'b'*64), ('image_digest','abc'),('source_revision','main'),('version',''),
                             ('version','0.2.0\n'),('command','run this')]:
             with self.subTest(field=field):
                 self.fixture.bundle=copy.deepcopy(original)

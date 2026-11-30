@@ -6,11 +6,28 @@ import json
 from pathlib import Path
 import re
 
+from scripts.service_channels import REPOSITORY, TAG
+
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 LINE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
 NAME = re.compile(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]*@sha256:([0-9a-f]{64})\Z")
+HISTORICAL_IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]*@sha256:([0-9a-f]{64})\Z")
+
+TAGGED_IMAGE = re.compile(rf"{REPOSITORY}:{TAG}")
+
+
+def container_reference(artifact, component_version):
+    uri = artifact['uri']
+    if TAGGED_IMAGE.fullmatch(uri):
+        return uri
+    archived = HISTORICAL_IMAGE.fullmatch(uri)
+    require(archived and archived.group(1) == artifact['sha256'], 'Container digest/URI mismatch')
+    repository = uri.partition('@')[0]
+    if ':' in repository.rsplit('/', 1)[-1]:
+        repository = repository.rpartition(':')[0]
+    require(re.fullmatch(REPOSITORY, repository), 'Invalid archived container repository')
+    return f'{repository}:v{component_version}'
 
 
 class PolicyError(ValueError):
@@ -92,8 +109,7 @@ def load_bundle(manifest):
                 f'{name}: invalid artifact digest')
         require(isinstance(artifact.get('uri'), str) and artifact['uri'], f'{name}: artifact URI required')
         if artifact['kind'] == 'container':
-            image = IMAGE.fullmatch(artifact['uri'])
-            require(image and image.group(1) == artifact['sha256'], f'{name}: container digest/URI mismatch')
+            container_reference(artifact, component['version'])
     return data, contracts
 
 
@@ -222,6 +238,13 @@ def compatible(old, new):
     return same_json(stripped, old)
 
 
+def artifact_identity(component):
+    artifact = component['artifact']
+    if artifact['kind'] == 'container':
+        return {**artifact, 'uri': container_reference(artifact, component['version'])}
+    return artifact
+
+
 def validate(previous, candidate):
     old, old_contracts = load_bundle(previous)
     new, new_contracts = load_bundle(candidate)
@@ -237,7 +260,7 @@ def validate(previous, candidate):
         before, after = old['components'][name], new['components'][name]
         require(version(after['version']) >= version(before['version']), f'{name}: version rollback')
         if before['version'] == after['version']:
-            require(same_json(before['artifact'], after['artifact']) and same_json(old_contracts[name], new_contracts[name]),
+            require(same_json(artifact_identity(before), artifact_identity(after)) and same_json(old_contracts[name], new_contracts[name]),
                     f'{name}: existing version is immutable')
         if old_line == new_line:
             require(same_json(old_contracts[name], new_contracts[name]), f'{name}: patch changed the API contract')

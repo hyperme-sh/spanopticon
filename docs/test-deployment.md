@@ -143,7 +143,7 @@ a provider is reachable. Preserve default-off provider capabilities.
 
 Each invocation reserves a new private output directory. A plan receipt records
 `validated-plan`; a successful apply records `tool-wait-succeeded`, the candidate,
-context, configured image digests and hashes of the rendered configuration,
+context, configured image tags and hashes of the rendered configuration,
 assurance configuration and tool observation. Expanded child configuration is
 captured, not printed to logs. Failed apply does not produce a success receipt;
 resources may remain for diagnosis. Tool readiness is not business/provider
@@ -200,7 +200,7 @@ must establish dependency, source/image provenance and runtime compatibility.
 
 Unit tests cover token scope, credential stripping on redirects, selector and
 candidate mismatch, digest substitution, partial downloads and deployment
-rejection paths. CI also pulls an exact public GHCR fixture image, exercises real
+rejection paths. CI also pulls a tagged public GHCR fixture image, exercises real
 Compose readiness/HTTP traffic, and tests Helm install, service HTTP traffic and
 upgrade in a disposable kind cluster. The fixture has narrowly scoped DNS and
 self-service connectivity alongside default deny. Only resources created by the

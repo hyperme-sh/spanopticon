@@ -20,6 +20,10 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/deployment-python"
           "$RUNNER_TEMP/deployment-python/bin/pip" install --disable-pip-version-check -r requirements-deployment.txt
           echo "$RUNNER_TEMP/deployment-python/bin" >> "$GITHUB_PATH"
+      - name: Validate container image selectors
+        run: |
+          python3 .github/scripts/test_check_image_tags.py
+          python3 .github/scripts/check-image-tags.py
       - run: python3 scripts/check-version-policy.py
       - run: python3 -m unittest discover -s tests -v
       - name: Validate additive device transfer configuration
@@ -28,6 +32,8 @@ jobs:
         run: |
           python3 scripts/new_plane.py example --repository registry.example.org/team/plane --image registry.example.org/team/plane:test --assurance-config examples/assurance/kyc.json --output "$RUNNER_TEMP/plane-example"
           SPANOPTICON_SECRET_KYC_CLIENT_FILE=/dev/null docker compose -f "$RUNNER_TEMP/plane-example/compose.yaml" config --quiet
+      - name: Compare the checked-in release inventories
+        run: python3 scripts/check_release.py --previous releases/accepted/release.json --candidate releases/candidate/release.json
       - name: Check and render a synthetic coordinated release
         run: |
           python3 scripts/check_release.py --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json
@@ -44,6 +50,14 @@ jobs:
           fi
           python3 -m unittest discover -s tests -p test_fleet_inventory.py
           python3 -m unittest discover -s tests -p test_enterprise_bundle.py
+          helm template contact verification/chart --set existingSecret=verification-config \
+            --set image=ghcr.io/example/verification:0.3 --set issuer=https://issuer.example/realm \
+            --set audience=verification-api --set delivery.mode=operator \
+            --set delivery.adapterImage=ghcr.io/example/adapter:1.2 \
+            --set-json 'delivery.startupCommand=["python","/adapter.py","ready"]' \
+            > "$RUNNER_TEMP/verification-render.yaml"
+          grep -q 'ghcr.io/example/verification:0.3' "$RUNNER_TEMP/verification-render.yaml"
+          grep -q 'ghcr.io/example/adapter:1.2' "$RUNNER_TEMP/verification-render.yaml"
       - name: Validate the template distribution
         run: bash scripts/check-archive.sh
   example-contracts:
@@ -95,9 +109,3 @@ jobs:
           docker compose -f examples/settlement/compose.yaml config --quiet
           docker compose -f examples/operator/compose.yaml --profile host config --quiet
           docker compose -f profiles/minimum/compose.yaml --profile local-issuer config --quiet
-  release-policy-fixture:
-    uses: ./.github/workflows/release-policy.yml
-    with:
-      baseline-ref: ba386cd5fca08d68604a5c992a09c454c1102d4f
-      baseline-manifest: examples/releases/accepted/release.json
-      candidate-manifest: examples/releases/candidate/release.json

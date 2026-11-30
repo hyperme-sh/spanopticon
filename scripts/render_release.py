@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from release.policy import PolicyError, contract_path, require, validate
+from release.policy import PolicyError, container_reference, contract_path, require, validate
 from new_plane import artifact_manifests, manifests
 import service_channels
 from assurance import load, settings
@@ -35,7 +35,7 @@ def render(previous, candidate, output, assurance=None, *, services=None, reposi
         prepared[relative] = raw
         exported['components'][name]['contract'] = relative
         if component['artifact']['kind'] == 'container':
-            documents = (artifact_manifests(name, component['artifact']['uri'], assurance) if runtime is None
+            documents = (artifact_manifests(name, container_reference(component['artifact'], component['version']), assurance) if runtime is None
                          else manifests(name, runtime[name], assurance, repository=repositories[name]))
             for filename, document in documents.items():
                 if filename == 'compose.yaml':

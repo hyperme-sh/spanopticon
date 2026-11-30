@@ -35,7 +35,7 @@ The API and worker use the public challenge core in `challenge.py`. SQLite seria
 
 ## Kubernetes with an external issuer
 
-Use `verification/chart` with a digest-pinned application image, the exact Keycloak realm issuer URL, a dedicated verification audience, and an existing Kubernetes Secret containing the realm RSA public key as `issuer.pub` and the service's 32-byte secret as `secret`. The API checks RS256 tokens with a subject and tenant claim. Provision and rotate the trusted public key through the Secret and restart the deployment after rotation.
+Use `verification/chart` with an application image selected by version or channel tag, the exact Keycloak realm issuer URL, a dedicated verification audience, and an existing Kubernetes Secret containing the realm RSA public key as `issuer.pub` and the service's 32-byte secret as `secret`. The API checks RS256 tokens with a subject and tenant claim. Provision and rotate the trusted public key through the Secret and restart the deployment after rotation.
 
 The chart uses a single-replica Recreate deployment. Its init container applies migrations before the API and worker start. Both use SQLite on one ReadWriteOnce PVC, with a separate mailbox subdirectory mounted only by the worker. Use a storage class with SQLite-compatible locking. Helm uninstall removes the chart-managed claim. The API is a ClusterIP service. The chart requests egress denial for the pod, which requires a network-policy-capable CNI for enforcement.
 
@@ -75,7 +75,7 @@ Use the verification chart with Kubernetes native sidecar support. The default d
 ```yaml
 delivery:
   mode: operator
-  adapterImage: registry.example.org/team/adapter@sha256:<64 lowercase hex digits>
+  adapterImage: registry.example.org/team/adapter:v1.2
   startupCommand: ["/app/adapter-health", "socket-ready"]
   existingAdapterSecret: provider-credentials
   recipientDomains: [example.org]
@@ -86,7 +86,7 @@ Implement the socket protocol documented above. The chart sets VERIFICATION_ADAP
 
 The existing pod egress-deny policy also applies in operator mode. A local adapter needs only the Unix socket. For a network provider, the cluster operator must configure suitable outbound access with a policy-capable CNI. Kubernetes NetworkPolicy egress grants apply to the entire pod. Scope access to the required gateway or move provider transport behind a separately secured relay where appropriate.
 
-Run `bash verification/qualify-helm.sh operator` with the prerequisites above. The CI fixture is a separate digest-pinned image using synthetic addresses. The test obtains Keycloak tokens, checks accepted, rejected, timed-out and disconnected sends, and inspects the adapter's test receipts after a worker container restart. The fixture exercises all three hourly budgets against the shared database.
+Run `bash verification/qualify-helm.sh operator` with the prerequisites above. The CI fixture is a separate tagged image using synthetic addresses. The test obtains Keycloak tokens, checks accepted, rejected, timed-out and disconnected sends, and inspects the adapter's test receipts after a worker container restart. The fixture exercises all three hourly budgets against the shared database.
 
 ### Rehearse a cold restore in Compose
 

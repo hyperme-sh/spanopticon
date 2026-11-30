@@ -137,6 +137,11 @@ class ReleasePolicyTest(unittest.TestCase):
         self.rewrite(path, lambda d: d['components']['api']['artifact'].update(uri='example:latest'))
         with self.assertRaisesRegex(policy.PolicyError, 'digest/URI'): policy.load_bundle(path)
 
+    def test_historical_reference_strips_tag_and_retains_registry_port(self):
+        digest = 'a' * 64
+        artifact = {'uri': f'registry.example.org:5000/api:old@sha256:{digest}', 'sha256': digest}
+        self.assertEqual(policy.container_reference(artifact, '1.4.1'), 'registry.example.org:5000/api:v1.4.1')
+
     def test_runtime_channels_are_separate_from_verified_artifact_identity(self):
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -159,7 +164,7 @@ class ReleasePolicyTest(unittest.TestCase):
                    repositories=json.dumps({'api': repositories['api']}))
         self.assertFalse((self.root/'missing').exists())
 
-    def test_render_uses_validated_digests_and_refuses_incompatible_bundle(self):
+    def test_render_uses_version_tags_and_refuses_incompatible_bundle(self):
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
         from render_release import render
@@ -169,7 +174,7 @@ class ReleasePolicyTest(unittest.TestCase):
         output = render(old, new, self.root / 'rendered', ASSURANCE)
         policy.load_bundle(output / 'release.json')
         compose = json.loads((output / 'api/compose.yaml').read_text())
-        self.assertEqual(compose['services']['api']['image'].split('@sha256:')[1], 'b' * 64)
+        self.assertEqual(compose['services']['api']['image'], 'registry.example.org/api:v1.4.1')
         with self.assertRaises(FileExistsError): render(old, new, output, ASSURANCE)
         doc = api(); doc['paths'] = {}
         bad = self.bundle('bad', {'api': '1.4.1', 'worker': '1.4.1'}, doc)

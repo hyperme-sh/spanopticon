@@ -16,6 +16,7 @@ spec:
   containers:
     - name: copy
       image: "$image"
+      imagePullPolicy: IfNotPresent
       command: [sleep, "600"]
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
       volumeMounts: [{name: data, mountPath: /data}]

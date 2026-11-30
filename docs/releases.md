@@ -8,34 +8,13 @@ Pre-release versions are not supported by this initial stable-release gate.
 
 GitHub `test-<commit>` prereleases are development artifact snapshots. A wheel's
 embedded package version does not publish or reserve that stable version.
-Keep their artifact/consumer evidence under `releases/qualification`, outside
-`releases/accepted` and `releases/candidate`. Qualification does not establish
-stable API compatibility or a stable release baseline.
 
-An accepted component record requires an actual immutable, non-draft,
-non-prerelease GitHub release tagged `vMAJOR.MINOR.PATCH`. The shared component
-workflow verifies that channel, the peeled tag's source commit and the published
-asset digests against GitHub, both when accepting records and when consuming a
-selected baseline. Candidate-supplied booleans are not evidence. Missing records
-or unavailable verification fail stable admission closed. First stable release
-bootstrap remains a separate explicit release operation; development snapshots
-must not be installed as a substitute baseline.
-
-Package acceptance binds the component's artifact digest to a stable release
-attachment. A container's OCI manifest digest differs from a tarball's file hash:
-container acceptance instead requires `container_provenance_asset` in the accepted
-provenance. That stable attachment must be covered by the live release's asset
-digest and contain `schema_version: 1`, the exact `repository`, source `revision`,
-component `version` and complete `artifact` object (kind, image URI and manifest
-SHA-256). The guard verifies its bytes before reading those fields. Registry
-existence, image production and runtime consumer checks remain owning-pipeline
-requirements. Downloads use the fixed GitHub API origin and pass no API credential
-to its signed release-asset CDN redirect.
-
-A release bundle records the line, complete component membership, each component's
-version, immutable artifact identity and digest-bound API snapshot. Keep private
-component inventories and their snapshots in private release repositories. The
-public examples contain invented components and artifact digests only.
+Spanopticon keeps its GHCR version-tag inventory in this repository. The proposed
+versions are in `releases/candidate/release.json` and accepted versions are in
+`releases/accepted/release.json`. Each record names the release line, component
+versions, published image tags, manifest digests and contract snapshots. The
+bundle commit records the exact candidate and accepted inputs. The example
+bundles are synthetic.
 
 ```sh
 python3 scripts/check_release.py \
@@ -81,51 +60,42 @@ provenance. Breaking behavior with an unchanged schema must still fail those tes
 
 ## Release pipeline
 
-1. Build and test each component in its owning repository. Record its version,
-   artifact digest, exported API snapshot and successful consumer qualification.
-2. Assemble the complete candidate bundle for one release line. Pin every artifact;
-   do not resolve `latest` or floating tags during promotion.
-3. Retrieve the last accepted bundle from an immutable release revision,
-   independently of candidate-controlled data. Run the policy gate and cross-service
-   consumer tests. Require both checks before publishing/promoting a release.
-4. Publish the accepted bundle and artifacts through the automated release
-   workflow after the exact artifact and compatibility checks pass. Use a fixed
-   baseline revision selected independently of candidate input.
-5. Render deployment configuration from that accepted bundle. Verify registry
-   provenance, environment configuration and rollback compatibility before applying.
+1. Build and qualify each component in its owning repository. Publish its GHCR
+   image under the exact version tag, such as `v1.4.2`. Keep existing signing
+   and attestations in the owner pipeline. Component CI may cut the next patch
+   tag on each merge. Minor, major and channel changes require explicit approval.
+2. Record the proposed versions, image tags, verified digests and contracts in
+   Spanopticon's candidate inventory. Keep the last accepted versions in the
+   accepted inventory until admission has completed.
+3. Manually run **Coordinated release policy** on Spanopticon's main branch for
+   a metadata and contract comparison, or run **Admit component images in
+   Spanopticon** to include the registry and runtime checks. Both read the
+   accepted and candidate files at the workflow's main commit. The image
+   admission workflow pulls each GHCR version tag and checks its manifest
+   digest. Spanopticon records the accepted versions after admission.
+4. Run the Spanopticon consumer checks on the admitted release inputs before
+   bundle publication or promotion. Running TEST services continue to track
+   their moving channels.
 
-This repository supplies the gate and reusable CI wiring. Adding the files does
-not connect publication to validation in every component repository. Connect the
-automated checks to each publisher, align versions and verify artifact provenance
-before claiming pipeline enforcement. A manual image-only template is not a coordinated
-release and must not be used to bypass the production promotion gate.
+Image admission uses the repository's Actions token for GHCR reads. A
+restricted package must grant that token read access. Admission fails when a
+tag is unavailable or resolves to different bytes. It reads the published
+images and inventories without changing tags, releases or deployments.
 
+## Gateway image admission
 
-## First Gateway container release
+The Gateway inventory starts with accepted `v0.2.0` and candidate `v0.2.1`.
+It records the edge routing declaration and the resolved digest of each
+published tag. Both **Admit component images in Spanopticon** and **Admit the
+published Gateway image in Spanopticon** verify the Gateway runtime API. The
+Gateway-only workflow takes the version tag recorded in the candidate inventory.
 
-Gateway opts into `initial-oci-release.yml` with a full Spanopticon commit SHA.
-The workflow uses read-only Actions and contents access. Other components
-continue to use the package admission workflow.
-
-The Gateway candidate declares `artifact.kind` as `container` and uses its
-qualified GHCR runtime URI with an immutable digest. Its `contract.json` must
-match the contract from the build revision. Set `source_revision`, `run_id` and
-`run_attempt` in `releases/candidate/oci-source.json` to identify the successful
-Gateway main package run that qualified and published that digest. The release
-checkout must descend from the build revision and differ only in the allowed
-release files. Existing stable releases or earlier stable tags require an
-accepted baseline.
-
-Admission returns the qualified image URI and build revision for the separately
-authorized owner publisher. The publisher can call admission on the exact
-stable tag before copying the manifest.
-
-Gateway's OCI successor workflow uses the immutable published baseline and the
-existing build qualification before comparing both runtime images. It executes
-their OpenAPI exports without networking or deployment credentials. The next
-minor must preserve the published OpenAPI document apart from its version. The
-full byte contract still identifies the exact tested runtime. Other components
-continue to use the generic package compatibility policy.
+Spanopticon pulls the candidate by version tag and verifies the recorded
+manifest digest before reading OpenAPI from the local image with networking
+disabled. For a successor, it also verifies the accepted image by tag and
+checks that the OpenAPI contract is preserved apart from its reported version.
+When Gateway first appears in the inventory, admission validates the candidate
+runtime contract. Gateway publishes its tag through its own CI.
 
 ## Render a validated bundle
 
@@ -136,8 +106,8 @@ python3 scripts/render_release.py \
   --output /path/to/new-output-directory
 ```
 
-The renderer rejects incompatible bundles before writing files, pins container
-images to validated digests and copies the digest-checked contracts. Package
+The renderer rejects incompatible bundles before writing files, selects container
+images by their explicit tags and copies the digest-checked contracts. Package
 artifacts remain in the lock manifest but do not create deployments. The output
 must not exist. A final `release.json` is written only after all files are written.
 No registry login, cluster operation, image pull or deployment occurs. Add reviewed
@@ -146,96 +116,26 @@ applying; generated services do not automatically gain access to one another.
 
 A bundle has `schema_version: 1`, a `line` (`MAJOR.MINOR`) and a nonempty
 `components` object. Each component names `version`, relative `contract`, raw-file
-`contract_sha256` and `artifact` (`kind`, `uri`, `sha256`). Container URIs must carry
-the identical digest. `kind: package` supports non-container library artifacts;
+`contract_sha256` and `artifact` (`kind`, `uri`, `sha256`). Container URIs carry an explicit tag. Historical release records can record an
+OCI digest URI, which the renderer reads as provenance and maps to the component’s
+version tag. `kind: package` supports non-container library artifacts;
 its digest/provenance must be verified by the artifact-producing workflow.
 See the synthetic [example bundles](../examples/releases/README.md).
 
 
-## Reuse the CI gate
+## Component repository ownership
 
-Call `.github/workflows/release-policy.yml` from the private repository that owns
-the assembled bundle. Pin the reusable workflow to its reviewed full commit SHA.
-Supply `baseline-ref` as the full immutable commit of the **last accepted release**
-in that repository, plus optional `baseline-manifest` and `candidate-manifest`
-paths. The default paths are `releases/accepted/release.json` and
-`releases/candidate/release.json`. The baseline and candidate need not have the
-same path. Select the accepted commit from recorded successful release evidence,
-independently of candidate input; a caller-controlled SHA alone is not acceptance.
+The initial coordinated line is **0.24.x**. Component owners retain their
+package versions and control their own publication. A component never calls,
+pins or imports its consumer's workflows or code. Spanopticon consumes the
+component's published version-tagged image in its own admission and qualification.
+Spanopticon maintains its release manifests and contract snapshots here. The
+owner image pipeline publishes a version tag using its own repository format.
 
-The workflow reads only the caller repository and pinned public policy code. It
-accepts no secrets, runs on hosted Ubuntu and never executes scripts from the
-candidate bundle. Require its `compatibility` job together with artifact and
-consumer tests as automated publication dependencies. Do not publish a release
-merely because these metadata checks pass. No human approval is required by this
-pipeline.
-
-The public CI also calls this reusable workflow against the synthetic example
-bundles and checks that its pinned policy code matches the reviewed source. When
-changing policy code, update its immutable checkout pin in the same review; do
-not leave reusable callers executing an older checker.
-
-## Component repository rollout
-
-The initial coordinated line is **0.24.x**. Earlier libraries already used minor
-versions through 0.23, so 0.2 would be a downgrade. Do not rewrite existing package
-versions or dependency pins merely to make the configuration check green.
-
-Each owner keeps `release-policy.json` with `schema_version: 1`, its exact
-`repository` and `component` name, `line: "0.24"`, and a nonempty `version_files`
-list of its owning `pyproject.toml` or `package.json` files. Its caller workflow
-pins `component-release.yml` by full SHA and passes the agreed line. Repository
-variable `SPANOPTICON_RELEASE_BASELINE_SHA` must point to an immutable
-commit containing `releases/accepted/release.json` and its real contracts/artifact
-metadata. Submit the actual next bundle at `releases/candidate/release.json`.
-
-A configuration-only PR check does not approve a release. A package version change
-or candidate bundle submission requires full admission. Tag and manual release
-requests always require admission and must match the candidate version. Missing
-baselines fail closed. The candidate must contain exactly the owning component,
-use the coordinated line and match every configured package version. The full
-bundle policy still checks immutable artifacts, patch contracts and minor/major
-compatibility. Artifact provenance and owning consumer tests remain separate
-required checks; this workflow never publishes artifacts or deploys anything.
-
-Publication must depend on successful automated compatibility, artifact and
-consumer checks for the exact release. This is pipeline validation, not a GitHub
-merge restriction or human approval prerequisite. Do not add required reviewers,
-branch protections, approval rulesets, environment approvals, CODEOWNERS approval
-requirements, or release/deployment approval gates unless the user explicitly
-requests that specific change. This applies to production releases too. Advisory
-reviews and automated tests remain welcome.
-
-A workflow cannot prevent an authorized person from publishing outside that
-workflow; describe enforcement as applying to the configured pipeline. GitHub
-plan upgrades and branch protection are not adoption prerequisites. Real accepted
-baselines and automated artifact/consumer qualification remain necessary.
-
-### First stable package publication
-
-An owner without a stable release may use initial declaration admission instead
-of inventing an accepted baseline. With an empty baseline ref, the component
-workflow validates the explicit candidate, package versions, contract digests and
-requested tag, and checks every page of live GitHub release history. Any stable
-release, draft stable release, unknown classification or unavailable history
-blocks this path. Test prereleases remain qualification evidence only. This path
-currently supports package distributions, not OCI runtime deployment.
-
-Initial admission is a separate job, not a claim of backward compatibility. The
-updated package publisher must recognize that job, verify the exact successful
-main Actions artifact, bind the candidate digest to those bytes, independently
-rerun policy, and recheck stable history before publication. It atomically creates
-`refs/heads/release/initial-stable` at the admitted source. This durable claim
-prevents competing source revisions from both publishing a first stable release;
-the same source may retry. It adds no reviewer, branch protection or repository
-approval setting. A failed attempt that leaves a draft or needs a different source
-requires explicit repair of that unpublished attempt; never move a claim past a
-published release.
-
-After successful publication, record actual immutable stable provenance and
-select its baseline commit. Subsequent releases use normal compatibility
-admission. An older publisher rejects the new initial-admission job, so deploy
-the publisher and owning workflow updates together before making a first tag.
+Package-only components publish and verify their own distribution using their
+owner workflows. A coordinated bundle records package provenance and contracts
+alongside its container entries. The component-image workflow verifies container
+entries and compares the full bundle's contracts.
 
 ### Offline preparation input checks
 

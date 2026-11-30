@@ -12,6 +12,8 @@ from deployment.qualify import PORTAL_IMAGE, inputs, assemble_input, qualify
 from deployment.publish import admitted,QUALIFIER
 from runtime_fixture import runtime_fixture,ASSURANCE
 
+MANIFEST_DIGEST = 'sha256:' + 'a' * 64
+
 
 class QualifyTests(unittest.TestCase):
     def setUp(self):
@@ -19,6 +21,7 @@ class QualifyTests(unittest.TestCase):
         self.root=Path(self.temp.name);self.source=self.root/'inputs';self.source.mkdir()
         self.fixture,self.compose,self.items=runtime_fixture(self.root/'fixture')
         self.declaration={'schema':1,'components':self.fixture.bundle['components'],'assurance':ASSURANCE}
+        self.declaration['components']['api']['image_digest'] = MANIFEST_DIGEST
         (self.source/'test.json').write_text(json.dumps(self.declaration))
         for key,name in [('compose','compose.json'),('helm','chart.tgz')]:
             (self.source/name).write_bytes(self.fixture.path(self.fixture.bundle['deployment_assets'][key]).read_bytes())
@@ -32,12 +35,14 @@ class QualifyTests(unittest.TestCase):
         self.helm_template=self.render.start();self.addCleanup(self.render.stop)
     def execute(self,args):
         self.calls.append(args)
+        if 'pull' in args:
+            return f'Digest: {MANIFEST_DIGEST}\n'.encode()
         if 'exec' in args:
             return self.portal_html
 
     def add_portal_component(self, repo=PORTAL_IMAGE):
-        image=repo+'@sha256:'+'e'*64
-        portal={'image':image,'version':'0.1.0','source_revision':'1'*40}
+        image=repo+':test'
+        portal={'image':image,'version':'0.1.0','source_revision':'1'*40,'image_digest':MANIFEST_DIGEST}
         self.declaration['components']['portal']=portal
         self.compose['services']['portal']={'image':image,'healthcheck':{'test':['CMD','node','--version']}}
         item=deepcopy(next(item for item in self.items if item['kind']=='Deployment'))
@@ -68,6 +73,13 @@ class QualifyTests(unittest.TestCase):
     def test_binds_same_bytes_and_both_engines_then_cleans_without_volume_deletion(self):
         record=self.run_qualification()
         self.assertEqual([e for e,_,_ in self.applies],['compose','helm','helm'])
+        self.assertTrue(all(options['preloaded_images'] for _, _, options in self.applies))
+        image = self.declaration['components']['api']['image']
+        self.assertEqual(self.calls[:2], [
+            ['docker', '--context', 'default', 'pull', image],
+            ['kind', 'load', 'docker-image', image, '--name', 'spanopticon-fleet-test'],
+        ])
+        self.assertIn('namespace', self.calls[2])
         self.assertEqual(admitted(self.output,self.env)['bundle_reference'],record['bundle_reference'])
         self.assertTrue(any(c[-1]=='down' for c in self.calls));self.assertFalse(any('-v' in c for c in self.calls))
         self.assertTrue(any('delete' in c and 'namespace' in c for c in self.calls))
@@ -109,7 +121,7 @@ class QualifyTests(unittest.TestCase):
     def test_failed_cleanup_never_emits_success_or_leaves_secret_environment(self):
         def fail(args):
             if args[-1]=='down':raise ValueError('cleanup failed')
-            self.calls.append(args)
+            return self.execute(args)
         with self.assertRaises(ValueError):qualify(self.source,self.output,self.env,kube_context='kind-spanopticon-fleet-test',apply=self.apply,execute=fail)
         self.assertFalse((self.output/'qualification.json').exists())
         self.assertTrue(any('delete' in c for c in self.calls))
@@ -118,6 +130,25 @@ class QualifyTests(unittest.TestCase):
         self.env['FLEET_TEST_CREDENTIALS']='{}'
         with self.assertRaises(ValueError):self.run_qualification()
         self.assertFalse(self.calls);self.assertFalse(self.applies)
+    def test_missing_reviewed_digest_prevents_pulls_and_credential_mounts(self):
+        del self.declaration['components']['api']['image_digest']
+        (self.source/'test.json').write_text(json.dumps(self.declaration))
+        with self.assertRaisesRegex(ValueError, 'reviewed qualification image digest required'):
+            self.run_qualification()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.applies, [])
+
+    def test_tag_mismatch_stops_before_loading_images_or_creating_credentials(self):
+        def execute(args):
+            self.calls.append(args)
+            return f'Digest: sha256:{"b" * 64}\n'.encode()
+
+        with self.assertRaisesRegex(ValueError, 'pulled manifest digest differs'):
+            qualify(self.source, self.output, self.env, kube_context='kind-spanopticon-fleet-test',
+                    apply=self.apply, execute=execute)
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn('pull', self.calls[0])
+        self.assertEqual(self.applies, [])
     def test_untrusted_event_or_context_fails_before_any_runtime_or_output(self):
         for changes,context in [({'GITHUB_EVENT_NAME':'pull_request'},'kind-spanopticon-fleet-test'),({},'production')]:
             with self.assertRaises(ValueError):qualify(self.source,self.output,{**self.env,**changes},kube_context=context,apply=self.apply,execute=self.execute)

@@ -43,10 +43,7 @@ def prepare(metadata,runtime,assurance):
     b.require(isinstance(runtime,dict) and set(runtime)==set(components),'Runtime settings must cover exactly the declared components')
     compose={'services':{},'secrets':{}};items=[]
     for name,component in components.items():
-        b.keys(component,('image','version','source_revision'),'component')
-        b.require(b.matches(b.REPOSITORY+'@'+b.DIGEST,component['image']),'Expected pinned GHCR image')
-        b.require(b.matches(r'[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}',component['version'])
-                  and b.matches(r'[0-9a-f]{40}',component['source_revision']),'Invalid component identity')
+        b.validate_component(component)
         b.keys(runtime[name],('healthcheck',),'component runtime')
         check=runtime[name]['healthcheck']
         b.require(isinstance(check,list) and 2<=len(check)<=32 and check[0]=='CMD'

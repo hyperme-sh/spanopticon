@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from uuid import uuid4
 
 import yaml
 from deployment import bundle as b
@@ -186,16 +187,21 @@ def helm_check(raw,lock,assurance,namespace):
     return items
 
 
-def bind_helm_bundle_tag(items, tag):
+def bind_helm_bundle_tag(items, tag, rollout=None, *, preloaded_images=False):
     for item in items:
         if item['kind'] == 'Deployment':
-            container = item['spec']['template']['spec']['containers'][0]
+            template = item['spec']['template']
+            if rollout:
+                template.setdefault('metadata', {}).setdefault('annotations', {})['spanopticon.io/rollout'] = rollout
+            container = template['spec']['containers'][0]
+            if preloaded_images:
+                container['imagePullPolicy'] = 'Never'
             env = [entry for entry in container.get('env', []) if entry['name'] != BUNDLE_TAG_ENV]
             container['env'] = [*env, {'name': BUNDLE_TAG_ENV, 'value': tag}]
     return b''.join(b'---\n' + canonical(item) + b'\n' for item in items)
 
 
-def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeout=180):
+def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeout=180,preloaded_images=False):
     b.require(engine in ('compose','helm') and b.matches(NAME,name),'Invalid deployment engine or test name')
     b.require(type(timeout) is int and 1<=timeout<=900,'Timeout must be 1..900 seconds')
     root,receipt,lock=selection(layout)
@@ -229,7 +235,8 @@ def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeou
         if apply:
             # Dollar escaping avoids environment re-expansion in frozen service commands/settings.
             frozen.write_text(json.dumps(normalized).replace('$','$$'))
-            command(prefix+['up','--detach','--no-build','--pull','always','--wait','--wait-timeout',str(timeout)],env=env,timeout=timeout+120)
+            pull = 'never' if preloaded_images else 'always'
+            command(prefix+['up','--detach','--no-build','--pull',pull,'--wait','--wait-timeout',str(timeout)],env=env,timeout=timeout+120)
             observed=command(prefix+['ps','--format','json'],env=env)
         else:observed=b''
         rendered=canonical(normalized)
@@ -240,9 +247,11 @@ def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeou
         expected=hashlib.sha256(canonical(items)).hexdigest()
         gate=destination/'helm-post-renderer'
         script=Path(__file__).resolve().parents[1]/'scripts/helm_bundle_gate.py'
-        gate.write_text('#!/bin/sh\nexec '+shlex.quote(sys.executable)+' '+shlex.quote(str(script))+' '+shlex.quote(expected)+' '+shlex.quote(lock['candidate'])+'\n')
+        rollout = uuid4().hex if apply else ''
+        args = [sys.executable, str(script), expected, lock['candidate'], rollout, str(preloaded_images)]
+        gate.write_text('#!/bin/sh\nexec '+shlex.join(args)+'\n')
         gate.chmod(0o700)
-        rendered=bind_helm_bundle_tag(items,lock['candidate'])
+        rendered=bind_helm_bundle_tag(items,lock['candidate'],rollout,preloaded_images=preloaded_images)
         if apply:
             command(['helm','upgrade','--install',name,str(chart),'--namespace',name,'--kube-context',context,
                      '--create-namespace','--no-hooks','--skip-crds','--wait','--timeout',str(timeout)+'s','--post-renderer',str(gate)],env=env,timeout=timeout+120)

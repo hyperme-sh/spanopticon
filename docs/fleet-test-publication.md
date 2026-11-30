@@ -102,7 +102,11 @@ are made here.
 See [fleet inputs](../fleet/README.md) for the reviewed input contract. PR validation
 checks the component/asset inventory and Helm render without accessing credentials
 or applying workloads. Only main pushes run qualification with test-only assurance
-credentials, a disposable kind context and the job Docker daemon. Success records
+credentials, a disposable kind context and the job Docker daemon. The reviewed
+fleet inputs record each component's `image_digest`. Qualification pulls each
+component by tag, checks the pulled manifest digest, and preloads the same tagged
+image into kind before creating credentials. Compose and Helm use those local
+images during qualification. Success records
 are written only after both runtime consumers, Helm upgrade and cleanup succeed.
 Cleanup removes the task-owned namespace and Compose resources without deleting
 application volumes. Credentials and expanded runtime files stay outside the

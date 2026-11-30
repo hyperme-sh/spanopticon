@@ -47,7 +47,7 @@ if [[ $ENGINE == compose ]]; then
   "${compose[@]}" up --no-build --pull never -d --wait --wait-timeout 180
 else
   cluster_created=true
-  kind create cluster --name "$project" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
+  kind create cluster --name "$project" --image kindest/node:v1.37.0 --wait 120s
   kubectl create secret generic registry-read --type=kubernetes.io/dockerconfigjson \
     --from-file=".dockerconfigjson=$DOCKER_CONFIG/config.json"
   kubectl patch serviceaccount default -p '{"imagePullSecrets":[{"name":"registry-read"}]}'

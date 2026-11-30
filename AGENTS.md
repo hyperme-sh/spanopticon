@@ -14,14 +14,15 @@ issues.
 
 The owner has not authorized the services' 0.24.0 release. Service packages
 retain their recorded pre-0.24.0 versions. Host and visor have a separate release
-cycle. No agent may advance package versions or release lines without the
-owner's explicit authorization for that exact change. CI failures, compatibility
-rules, review comments, merges and requests to continue do not grant authority.
+cycle. Changes to package versions and release lines by agents require explicit
+owner authorization for the exact change. CI failures, compatibility rules,
+review comments, merges and requests to continue do not grant that authority.
 
-Never create, change, move or delete version tags, or create, publish, promote,
-replace or delete releases, without explicit owner approval for that specific
-action. Prepare code, tests, artifacts and PRs first; ask before the tag/release
-action. Existing workflows and historical approvals do not authorize a new version.
+Each component's CI may create the next patch version tag in its current release
+line on each merge to its default branch. This standing approval covers automated
+creation of a new patch tag. Manual tag operations, changes to existing tags,
+minor and major tags, channel moves, stable release publication and production
+promotion require explicit owner approval for the specific action and target.
 
 Development qualification must work without a prior release. Use immutable
 source revisions, fresh artifacts and consistent locks. Compare compatibility
@@ -88,3 +89,8 @@ Use exact versions and digests for downloadable bundles and to record or verify 
 - Before adding any new Azure or cloud resource type, new service, new repository, new registry, Key Vault, database server, workspace or environment, or a second copy of anything that already exists, open a design note issue that says what it is, why the existing one can't be used, and its cost. Wait until Chris approves it in that issue.
 - The PR that implements it must link the approved design note. PRs that add such resources without one will be closed.
 - All cloud resources are declared in Terraform in FyberLabs/infra. Never create, change or delete cloud resources by hand (CLI, portal, SDK or scripts).
+
+## Component dependencies
+
+Components never call, pin or import workflows or code from their
+parent/consumer repo. The parent pulls the component's version-tagged artifact.

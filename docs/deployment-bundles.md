@@ -28,7 +28,7 @@ digest, then pass the exact reference here.
 The verifier checks the raw manifest hash, supported media types, config bytes,
 all layer sizes and hashes, and agreement between the bundle metadata and actual
 Compose/Helm layer descriptors. It refuses malformed metadata, duplicate JSON
-keys, floating component image tags, unexpected layers, symlink blob paths and
+keys, untagged or digest-selected component images, unexpected layers, symlink blob paths and
 oversized content. Output creation is exclusive; existing files and symlinks are
 not replaced. Validation failures do not create a lock. I/O failures during the
 final write may leave a partial file for inspection.
@@ -54,13 +54,13 @@ Metadata is a JSON object with exactly these fields:
 | `schema` | Integer `1` |
 | `candidate` | Original `MAJOR.MINOR.PATCH-test.N` identity, preserved on promotion |
 | `source_revision` | Full 40-character lowercase source commit |
-| `components` | Nonempty mapping of DNS-label names to `image`, `version`, `source_revision` |
+| `components` | Nonempty mapping of DNS-label names to `image`, `version`, `source_revision`, and optional `image_digest` |
 | `deployment_assets` | Exactly `compose` and `helm` descriptors matching the corresponding OCI layers |
 
-Components use `ghcr.io/owner/image@sha256:<digest>`, including when the digest
-identifies a multi-platform index. Embedded package versions remain unchanged;
-they need not equal the bundle label. The component revision and version are
-producer declarations, not independently verified source/build provenance.
+Components use explicit tags such as `ghcr.io/owner/image:0.2` or `:test`.
+Compose and Helm use the `image` field directly. Producers may record a resolved
+manifest or index digest as `image_digest` for provenance. Embedded package
+versions and source revisions remain producer declarations.
 
 Layer media types:
 
@@ -73,8 +73,7 @@ Layer media types:
 Metadata is limited to 1 MiB, layers total 256 MiB, and components to 128.
 Deployment asset bytes are hashed without extraction or execution. The verifier
 does not parse Compose semantics or inspect a Helm archive: a matching digest is
-content integrity, not a runnable or safe deployment. Component images are pinned
-but are not downloaded or verified by this command.
+content integrity, not a runnable or safe deployment. The command records tagged component references without pulling them.
 
 ## Test and production selection
 

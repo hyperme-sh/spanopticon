@@ -1,12 +1,13 @@
 {{- $image := required "image is required" .Values.image -}}
-{{- if not (regexMatch "^[^@[:space:]]+@sha256:[a-f0-9]{64}$" $image) -}}
-{{- fail "image must be digest-pinned" -}}
+{{- $tagged := "^[a-z0-9._-]+(:[0-9]+)?(/[a-z0-9._-]+)*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$" -}}
+{{- if not (regexMatch $tagged $image) -}}
+{{- fail "image must use an explicit version or channel tag" -}}
 {{- end }}
 {{- $delivery := .Values.delivery }}
 {{- if not (has $delivery.mode (list "local" "operator")) }}{{ fail "unknown delivery mode" }}{{ end }}
 {{- $operator := eq $delivery.mode "operator" }}
 {{- if $operator }}
-{{- if not (regexMatch "^[^@[:space:]]+@sha256:[a-f0-9]{64}$" $delivery.adapterImage) }}{{ fail "adapterImage must be digest-pinned" }}{{ end }}
+{{- if not (regexMatch $tagged $delivery.adapterImage) }}{{ fail "adapterImage must use an explicit version or channel tag" }}{{ end }}
 {{- if empty $delivery.startupCommand }}{{ fail "provide adapter startupCommand" }}{{ end }}
 {{- if and $delivery.existingAdapterSecret (eq $delivery.existingAdapterSecret .Values.existingSecret) }}{{ fail "use a separate adapter secret" }}{{ end }}
 {{- range $name := list "subject" "recipient" "operator" }}
@@ -34,6 +35,8 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+      annotations:
+        spanopticon.io/release-revision: {{ .Release.Revision | quote }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -45,6 +48,7 @@ spec:
       initContainers:
         - name: migrate
           image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           command: [python, -m, verification.store]
           securityContext: &restricted
             allowPrivilegeEscalation: false
@@ -58,6 +62,7 @@ spec:
         - name: adapter
           restartPolicy: Always
           image: {{ $delivery.adapterImage | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           securityContext: *restricted
           startupProbe:
             exec: {command: {{ $delivery.startupCommand | toJson }}}
@@ -74,6 +79,7 @@ spec:
       containers:
         - name: api
           image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           command: [uvicorn, verification.service:app, --host, 0.0.0.0]
           securityContext: *restricted
           readinessProbe:
@@ -97,6 +103,7 @@ spec:
             - {name: api-keys, mountPath: /config, readOnly: true}
         - name: worker
           image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           securityContext: *restricted
           command: [python, -m, verification.worker]
           env:
