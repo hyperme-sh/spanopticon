@@ -9,8 +9,6 @@ on:
         type: string
         required: true
     outputs:
-      image:
-        value: ${{ jobs.initial.outputs.image }}
       image-reference:
         value: ${{ jobs.initial.outputs.image-reference }}
       image-digest:
@@ -26,7 +24,6 @@ jobs:
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
-      image: ${{ steps.admit.outputs.image }}
       image-reference: ${{ steps.admit.outputs.image-reference }}
       image-digest: ${{ steps.admit.outputs.image-digest }}
       source-revision: ${{ steps.admit.outputs.source-revision }}

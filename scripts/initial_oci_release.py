@@ -140,7 +140,7 @@ def main():
         parser.exit(1, f'OCI release admission rejected: {error}\n')
     if output := os.environ.get('GITHUB_OUTPUT'):
         with open(output, 'a', encoding='utf-8') as stream:
-            stream.write(f'image={IMAGE_REPOSITORY}@{digest}\nimage-reference={image}\nimage-digest={digest}\nsource-revision={source}\n')
+            stream.write(f'image-reference={image}\nimage-digest={digest}\nsource-revision={source}\n')
     print(f'{tag}: {image} qualified at {source}')
 
 

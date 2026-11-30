@@ -1,15 +1,18 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from component_release import admit_initial
+import gateway_oci_successor
 import initial_oci_release as policy
 
 
@@ -156,6 +159,40 @@ class InitialOciReleaseTest(unittest.TestCase):
 
 
 class ReleaseWorkflowTest(unittest.TestCase):
+    def test_oci_admission_commands_output_the_source_tag_and_digest_separately(self):
+        source = 'a' * 40
+        image = f'{policy.IMAGE_REPOSITORY}:sha-{source}'
+        digest = 'sha256:' + 'b' * 64
+        common_args = ['--repository-root', '.', '--repository', policy.OWNER, '--line', '0.1',
+                       '--requested-version', 'v0.1.0', '--revision', source, '--ref', 'refs/heads/main']
+        for command, extra_args in (
+            (policy, []),
+            (gateway_oci_successor, ['--baseline-root', 'baseline', '--baseline-revision', 'c' * 40]),
+        ):
+            with self.subTest(command=command.__name__), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'output'
+                with (patch.object(sys, 'argv', [command.__name__, *common_args, *extra_args]),
+                      patch.object(command, 'admit', return_value=('v0.1.0', image, source, digest)),
+                      patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), patch('builtins.print')):
+                    command.main()
+                self.assertEqual(output.read_text().splitlines(), [
+                    f'image-reference={image}', f'image-digest={digest}', f'source-revision={source}',
+                ])
+
+    def test_oci_admission_workflows_expose_only_the_tag_and_provenance_outputs(self):
+        workflows = Path(__file__).resolve().parents[1] / '.github/workflows'
+        outputs = ('image-reference', 'image-digest', 'source-revision')
+        for name, job, step in (('initial-oci-release.yml', 'initial', 'admit'),
+                                ('gateway-oci-successor.yml', 'admit', 'verify')):
+            with self.subTest(workflow=name):
+                document = yaml.load((workflows / name).read_text(), Loader=yaml.BaseLoader)
+                self.assertEqual(document['on']['workflow_call']['outputs'], {
+                    key: {'value': f'${{{{ jobs.{job}.outputs.{key} }}}}'} for key in outputs
+                })
+                self.assertEqual(document['jobs'][job]['outputs'], {
+                    key: f'${{{{ steps.{step}.outputs.{key} }}}}' for key in outputs
+                })
+
     def test_reusable_workflows_load_policy_from_their_own_reviewed_commit(self):
         workflows = Path(__file__).resolve().parents[1] / '.github/workflows'
         for name, permission in (('component-release.yml', {'contents': 'read'}),

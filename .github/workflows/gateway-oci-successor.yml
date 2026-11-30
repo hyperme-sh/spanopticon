@@ -13,8 +13,6 @@ on:
         type: string
         required: true
     outputs:
-      image:
-        value: ${{ jobs.admit.outputs.image }}
       image-reference:
         value: ${{ jobs.admit.outputs.image-reference }}
       image-digest:
@@ -33,7 +31,6 @@ jobs:
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted", "linux", "x64", "debrunner"]') || 'ubuntu-24.04' }}
     timeout-minutes: 12
     outputs:
-      image: ${{ steps.verify.outputs.image }}
       image-reference: ${{ steps.verify.outputs.image-reference }}
       image-digest: ${{ steps.verify.outputs.image-digest }}
       source-revision: ${{ steps.verify.outputs.source-revision }}

@@ -116,9 +116,13 @@ checkout must descend from the build revision and differ only in the allowed
 release files. Existing stable releases or earlier stable tags require an
 accepted baseline.
 
-Admission returns the qualified source tag, manifest digest and build revision for the separately
-authorized owner publisher. The publisher can call admission on the exact
-stable tag before copying the manifest.
+Both first-release and successor admission return `image-reference` (the qualified
+Gateway source image tag), `image-digest` (the resolved manifest digest for
+verification and provenance), and `source-revision` (the qualified build commit).
+When updating the workflow reference, use `image-reference` to select the source
+image and `image-digest` to verify the resolved manifest. The separately
+authorized owner publisher can call admission on the exact stable tag before
+copying the manifest.
 
 Gateway's OCI successor workflow uses the immutable published baseline and the
 existing build qualification before comparing both runtime images. It executes
