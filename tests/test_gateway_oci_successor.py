@@ -2,6 +2,7 @@ import copy
 import json
 from pathlib import Path
 import shutil
+from subprocess import CalledProcessError
 from types import SimpleNamespace
 import sys
 import tempfile
@@ -47,13 +48,11 @@ class GatewayOciSuccessorTest(unittest.TestCase):
         image = policy.IMAGE_REPOSITORY + ':v0.1.0'
         digest = 'sha256:' + 'a' * 64
         with patch.object(policy.subprocess, 'run', side_effect=[
-            SimpleNamespace(stdout=b''),
-            SimpleNamespace(stdout=json.dumps([policy.IMAGE_REPOSITORY + '@' + digest]).encode()),
+            SimpleNamespace(stdout=f'Digest: {digest}\n'.encode()),
             SimpleNamespace(stdout=json.dumps(self.before).encode()),
         ]) as command:
             self.assertEqual(policy.read_openapi(image, digest), self.before)
-        pull, inspect, run = (call.args[0] for call in command.call_args_list)
-        self.assertEqual(inspect[-1], image)
+        pull, run = (call.args[0] for call in command.call_args_list)
         self.assertEqual(pull[-1], image)
         self.assertIn(image, run)
         for flag in ('--network=none', '--cap-drop=ALL', '--pull=never', '--read-only'):
@@ -66,13 +65,25 @@ class GatewayOciSuccessorTest(unittest.TestCase):
     def test_wrong_manifest_stops_before_running_the_image(self):
         image = policy.IMAGE_REPOSITORY + ':v0.1.0'
         digest = 'sha256:' + 'a' * 64
-        with patch.object(policy.subprocess, 'run', side_effect=[
-            SimpleNamespace(stdout=b''),
-            SimpleNamespace(stdout=b'[]'),
-        ]) as command:
+        with patch.object(policy.subprocess, 'run', return_value=SimpleNamespace(stdout=b'Digest: wrong')) as command:
             with self.assertRaisesRegex(ValueError, 'recorded manifest digest'):
                 policy.read_openapi(image, digest)
-        self.assertEqual(command.call_count, 2)
+        command.assert_called_once()
+
+    def test_pull_access_denial_and_runtime_export_failure_are_distinct(self):
+        image = policy.IMAGE_REPOSITORY + ':v0.1.0'
+        digest = 'sha256:' + 'a' * 64
+        denied = CalledProcessError(1, ['docker', 'pull'], stderr=b'denied: sensitive registry response')
+        runtime_failure = CalledProcessError(1, ['docker', 'run'], stderr=b'sensitive runtime output')
+        for effects, expected in (
+            ([denied], 'Registry read access denied'),
+            ([SimpleNamespace(stdout=f'Digest: {digest}\n'.encode()), runtime_failure],
+             'Unable to export the runtime OpenAPI from verified image'),
+        ):
+            with patch.object(policy.subprocess, 'run', side_effect=effects):
+                with self.assertRaisesRegex(ValueError, expected) as error:
+                    policy.read_openapi(image, digest)
+            self.assertNotIn('sensitive', str(error.exception))
 
     def test_candidate_and_accepted_tags_come_from_spanopticon_inventory(self):
         accepted = load_bundle(ACCEPTED)[0]['components'][policy.COMPONENT]
