@@ -6,10 +6,12 @@ provenance. Test publication is already authorized; missing runtime inputs are
 not a human approval requirement.
 
 A reviewed PR supplies `test.json`, `compose.json` and `chart.tgz` here.
-`test.json` has exactly `schema` (integer 1), `components` (the bundle's digest,
-embedded-version and source-revision map), and `assurance` (the existing provider
-configuration). Compose/chart assets must implement the selected adapter contract,
-match every image, preserve fail-closed behavior and contain no credentials.
+`test.json` has exactly `schema` (integer 1), `components` (the bundle's
+image-tag, embedded-version and source-revision map), and `assurance` (the
+existing provider configuration). Each qualification component records its
+reviewed manifest digest as `image_digest`. Compose and chart assets must
+implement the selected adapter contract, match every image, preserve fail-closed
+behavior and contain no credentials.
 Use the existing asset preparation commands when the images implement that profile;
 arbitrary service images are not automatically compatible.
 
@@ -18,8 +20,9 @@ bytes and embedded versions. PRs validate structure and rendered manifests only.
 Main runs require `FLEET_TEST_CREDENTIALS`, a secret JSON object mapping each
 selected assurance secret name to its test-only credential. Values are written
 only to a temporary directory and the task-owned Kubernetes namespace, never the
-uploaded bundle. Public images must be pullable from Docker and kind; private
-image-pull credential integration remains separate work.
+uploaded bundle. The job Docker daemon pulls the declared tags and checks their
+manifest digests before loading the images into kind and creating the secrets.
+Private image-pull credential integration remains separate work.
 
 Before adding this inventory, record owner source/build provenance and dependency
 qualification evidence for every image. This workflow checks immutable byte and

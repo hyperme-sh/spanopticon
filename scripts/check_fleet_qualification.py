@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests'))
 from deployment.qualify import qualify
 from deployment.publish import QUALIFIER
+from deployment.runtime import command
 from runtime_fixture import runtime_fixture,ASSURANCE
 from check_deployment_runtime import IMAGE
 
@@ -20,6 +21,8 @@ def main():
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='fleet-producer-fixture-') as directory:
         root=Path(directory);fixture,_,_=runtime_fixture(root/'fixture',IMAGE)
+        digest=command(['docker','buildx','imagetools','inspect','--format','{{.Manifest.Digest}}',IMAGE]).decode().strip()
+        fixture.bundle['components']['api']['image_digest']=digest
         source=root/'inputs';source.mkdir()
         (source/'test.json').write_text(json.dumps({'schema':1,'components':fixture.bundle['components'],'assurance':ASSURANCE}))
         for kind,name in [('compose','compose.json'),('helm','chart.tgz')]:

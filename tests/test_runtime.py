@@ -89,14 +89,19 @@ class RuntimeTests(unittest.TestCase):
         expected=hashlib.sha256(r.canonical(r.kube_documents(raw))).hexdigest()
         script=Path(__file__).resolve().parents[1]/'scripts/helm_bundle_gate.py'
         command=[sys.executable,str(script),expected,self.lock['candidate'],'upgrade-id']
-        ok=subprocess.run(command,input=raw,capture_output=True)
-        self.assertEqual(ok.returncode,0,ok.stderr)
-        deployment=next(i for i in r.kube_documents(ok.stdout) if i['kind']=='Deployment')
-        self.assertEqual(deployment['spec']['template']['metadata']['annotations']['spanopticon.io/rollout'], 'upgrade-id')
-        env=deployment['spec']['template']['spec']['containers'][0]['env']
-        self.assertEqual([entry['value'] for entry in env if entry['name']==r.BUNDLE_TAG_ENV],
-                         [self.lock['candidate']])
-        bad=subprocess.run(command,input=raw.replace(b'ghcr.io/example/api',b'ghcr.io/evil/api'),capture_output=True)
+        for preloaded in (False, True):
+            with self.subTest(preloaded=preloaded):
+                ok=subprocess.run([*command, str(preloaded)],input=raw,capture_output=True)
+                self.assertEqual(ok.returncode,0,ok.stderr)
+                deployment=next(i for i in r.kube_documents(ok.stdout) if i['kind']=='Deployment')
+                template=deployment['spec']['template']
+                self.assertEqual(template['metadata']['annotations']['spanopticon.io/rollout'], 'upgrade-id')
+                container=template['spec']['containers'][0]
+                self.assertEqual([entry['value'] for entry in container['env'] if entry['name']==r.BUNDLE_TAG_ENV],
+                                 [self.lock['candidate']])
+                self.assertEqual(container.get('imagePullPolicy') == 'Never', preloaded)
+                self.assertEqual(container['image'],self.lock['components']['api']['image'])
+        bad=subprocess.run([*command, 'True'],input=raw.replace(b'ghcr.io/example/api',b'ghcr.io/evil/api'),capture_output=True)
         self.assertNotEqual(bad.returncode,0);self.assertEqual(bad.stdout,b'')
 
     def test_yaml_alias_duplicate_and_unsafe_objects_rejected(self):
@@ -147,3 +152,14 @@ class RuntimeTests(unittest.TestCase):
         with patch.object(r,'command',return_value=encode(rendered)) as run,self.assertRaises(ValueError):
             r.deploy(self.layout,'compose','test-plane',ASSURANCE,self.output,context='default',apply=True)
         self.assertEqual(run.call_count,1);self.assertFalse((self.output/'receipt.json').exists())
+
+    def test_compose_qualification_uses_the_preloaded_tag_without_pulling_again(self):
+        resolved = copy.deepcopy(self.compose)
+        resolved['services']['api']['environment'][r.BUNDLE_TAG_ENV] = self.lock['candidate']
+        with patch.object(r, 'command', side_effect=[encode(self.compose), encode(resolved), b'', b'[]']) as run:
+            r.deploy(self.layout, 'compose', 'test-plane', ASSURANCE, self.output,
+                     context='default', apply=True, preloaded_images=True)
+        up = run.call_args_list[2].args[0]
+        self.assertEqual(up[up.index('--pull') + 1], 'never')
+        frozen = json.loads((self.output/'compose.resolved.json').read_text())
+        self.assertEqual(frozen['services']['api']['image'], self.lock['components']['api']['image'])

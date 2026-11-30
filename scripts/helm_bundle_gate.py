@@ -11,7 +11,7 @@ try:
     items=kube_documents(data)
     if hashlib.sha256(canonical(items)).hexdigest()!=sys.argv[1]:
         raise ValueError('Helm render differs from verified plan')
-    data=bind_helm_bundle_tag(items,sys.argv[2],sys.argv[3])
+    data=bind_helm_bundle_tag(items,sys.argv[2],sys.argv[3],preloaded_images=sys.argv[4]=='True')
 except Exception:
     print('Helm render rejected; no deployment output emitted',file=sys.stderr)
     sys.exit(1)

@@ -73,6 +73,18 @@ def read(path):
     return b.document(raw)
 
 
+def qualification_image_digests(components):
+    b.require(isinstance(components, dict) and components, 'Expected a fleet component inventory')
+    images = {}
+    for name, component in components.items():
+        b.validate_component(component)
+        image = component['image']
+        expected = component.get('image_digest')
+        b.require(b.matches(b.DIGEST, expected), f'{name}: reviewed qualification image digest required')
+        b.require(images.setdefault(image, expected) == expected, f'{image}: conflicting image digests')
+    return images
+
+
 def inputs(root):
     root=Path(root)
     b.require(not root.is_symlink() and not (root/'test.json').is_symlink(),'Symlinked fleet inputs are unsupported')
@@ -80,6 +92,7 @@ def inputs(root):
     b.keys(declaration,('schema','components','assurance'),'fleet inputs')
     b.require(type(declaration['schema']) is int and declaration['schema']==1,'Unsupported fleet schema')
     settings(declaration['assurance'])
+    qualification_image_digests(declaration['components'])
     for name in ('compose.json','chart.tgz'):
         path=root/name
         b.require(path.is_file() and not path.is_symlink(),'Missing regular fleet deployment asset')
@@ -112,6 +125,15 @@ def native(args):
     return command(args,timeout=240)
 
 
+def preload_fleet_images(components, docker_context, kube_context, execute):
+    images = qualification_image_digests(components)
+    for image, expected in images.items():
+        pulled = execute(['docker', '--context', docker_context, 'pull', image])
+        digests = [line for line in pulled.splitlines() if line.startswith(b'Digest: ')]
+        b.require(digests == [f'Digest: {expected}'.encode()], f'{image}: pulled manifest digest differs')
+    execute(['kind', 'load', 'docker-image', *images, '--name', kube_context.removeprefix('kind-')])
+
+
 def qualify(root,output,env=None,*,docker_context='default',kube_context=None,apply=deploy,execute=native):
     env=dict(os.environ) if env is None else env
     b.require(env.get('GITHUB_REPOSITORY')=='hyperme-sh/spanopticon'
@@ -130,6 +152,7 @@ def qualify(root,output,env=None,*,docker_context='default',kube_context=None,ap
     except (ValueError,TypeError):raise ValueError('Invalid fleet qualification credentials') from None
     b.require(set(credentials)==set(secret_names) and all(isinstance(v,str) and 0<len(v)<=65536 for v in credentials.values()),
               'Supply exactly the selected assurance credentials')
+    preload_fleet_images(declaration['components'], docker_context, kube_context, execute)
     name='sp-fleet-'+uuid.uuid4().hex[:12]
     receipts={};created=False;compose_attempted=False;saved={}
     with tempfile.TemporaryDirectory(prefix='fleet-qualification-') as directory:
@@ -145,13 +168,16 @@ def qualify(root,output,env=None,*,docker_context='default',kube_context=None,ap
                 saved[variable]=os.environ.get(variable);os.environ[variable]=str(path)
                 execute(['kubectl','--context',kube_context,'-n',name,'create','secret','generic',secret,'--from-file=token='+str(path)])
             compose_attempted=True
-            receipts['compose']=apply(output/'oci','compose',name,assurance,scratch/'compose',apply=True,context=docker_context)
+            receipts['compose']=apply(output/'oci','compose',name,assurance,scratch/'compose',
+                                      apply=True,context=docker_context,preloaded_images=True)
             candidate=receipts['compose']['candidate']
             probe_portal(execute,[*compose_command,'exec','-T','portal'],candidate,portal)
-            receipts['helm']=apply(output/'oci','helm',name,assurance,scratch/'helm',apply=True,context=kube_context)
+            receipts['helm']=apply(output/'oci','helm',name,assurance,scratch/'helm',
+                                   apply=True,context=kube_context,preloaded_images=True)
             # Exercise an upgrade with the same immutable assets as well as first install.
             probe_portal(execute,helm_portal,candidate,portal)
-            apply(output/'oci','helm',name,assurance,scratch/'upgrade',apply=True,context=kube_context)
+            apply(output/'oci','helm',name,assurance,scratch/'upgrade',
+                  apply=True,context=kube_context,preloaded_images=True)
             probe_portal(execute,helm_portal,candidate,portal)
         finally:
             try:
