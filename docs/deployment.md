@@ -154,3 +154,6 @@ Each service owner builds, qualifies, and publishes its image. Library releases
 trigger rebuilds through the declared library-to-service dependencies. The
 enterprise generator reads the configured tags and leaves the component release
 workflows independent.
+
+Bundle-backed Helm upgrades replace the deployment pods and pull the configured
+tag again. OCI config bundle digests verify the downloaded configuration files.

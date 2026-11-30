@@ -98,7 +98,7 @@ def assemble_input(root,output,env):
     layout,_,lock=selection(output)
     portal=lock['components'].get('portal')
     if portal is not None:
-        b.require(portal['image'].split('@',1)[0] == PORTAL_IMAGE, 'Unexpected Portal owner image repository')
+        b.require(portal['image'].rpartition(':')[0] == PORTAL_IMAGE, 'Unexpected Portal owner image repository')
     payload=assets(layout,lock)
     compose_check(b.document(payload['compose']),lock,declaration['assurance'])
     # Rendering is validated without applying or creating credentials in PR runs.

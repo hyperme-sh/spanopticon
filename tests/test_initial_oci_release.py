@@ -85,7 +85,7 @@ class InitialOciReleaseTest(unittest.TestCase):
         return policy.admit(self.root, repository, '0.1', 'v0.1.0', self.revision, ref, fetch=self.fetch)
 
     def test_qualified_image_is_admitted_from_main_and_its_exact_tag(self):
-        expected = ('v0.1.0', f'{policy.IMAGE_REPOSITORY}@sha256:{self.digest}', self.source)
+        expected = ('v0.1.0', f'{policy.IMAGE_REPOSITORY}:sha-{self.source}', self.source, f'sha256:{self.digest}')
         self.assertEqual(self.admit(), expected)
         self.git('tag', '-a', '-m', 'fixture release', 'v0.1.0')
         self.assertEqual(self.admit(ref='refs/tags/v0.1.0'), expected)
@@ -124,7 +124,7 @@ class InitialOciReleaseTest(unittest.TestCase):
             self.admit()
         self.write_candidate(self.contract, 'ghcr.io/example/gateway', self.digest)
         self.revision = self.commit()
-        with self.assertRaisesRegex(ValueError, 'immutable owner OCI image'):
+        with self.assertRaisesRegex(ValueError, 'owner OCI image'):
             self.admit()
 
     def test_owner_build_is_bound_to_workflow_revision_and_attempt(self):

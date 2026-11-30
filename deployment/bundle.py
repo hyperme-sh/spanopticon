@@ -11,6 +11,7 @@ ASSETS = {'compose': 'application/vnd.spanopticon.compose.v1+json',
           'helm': 'application/vnd.cncf.helm.chart.content.v1.tar+gzip'}
 DIGEST = r'sha256:[0-9a-f]{64}'
 REPOSITORY = r'ghcr\.io/[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+'
+TAGGED_IMAGE = REPOSITORY + r':[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}'
 VERSION = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 MAX_METADATA = 1024 * 1024
 MAX_TOTAL = 256 * 1024 * 1024
@@ -71,9 +72,20 @@ def blob(root, digest, limit, expected_size=None, retain=True):
     return b''.join(chunks)
 
 
+def validate_component(component):
+    require(isinstance(component, dict), 'Expected a component object')
+    expected = {'image', 'version', 'source_revision'}
+    require(expected <= component.keys() <= expected | {'image_digest'}, 'Invalid component fields')
+    require(matches(TAGGED_IMAGE, component['image']), 'Component image must use an explicit GHCR tag')
+    require(matches(r'[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}', component['version']), 'Invalid embedded component version')
+    require(matches(r'[0-9a-f]{40}', component['source_revision']), 'Expected component source commit')
+    if 'image_digest' in component:
+        require(matches(DIGEST, component['image_digest']), 'Invalid optional image provenance digest')
+
+
 def verify(layout, reference):
     """Check local bytes only. The expected reference must come from a trusted resolver."""
-    require(matches(REPOSITORY + '@' + DIGEST, reference), 'Expected a digest-pinned GHCR bundle reference')
+    require(matches(REPOSITORY + '@' + DIGEST, reference), 'Expected a GHCR OCI configuration bundle content address')
     root = Path(layout).resolve()
     manifest_digest = reference.rsplit('@', 1)[1]
     manifest = document(blob(root, manifest_digest, MAX_METADATA))
@@ -101,10 +113,7 @@ def verify(layout, reference):
     require(isinstance(components, dict) and 0 < len(components) <= 128, 'Expected bounded nonempty component set')
     for name, component in components.items():
         require(matches(r'[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?', name), 'Invalid component name')
-        keys(component, ('image', 'version', 'source_revision'), 'component')
-        require(matches(REPOSITORY + '@' + DIGEST, component['image']), 'Component image must be pinned to a GHCR digest')
-        require(matches(r'[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}', component['version']), 'Invalid embedded component version')
-        require(matches(r'[0-9a-f]{40}', component['source_revision']), 'Expected component source commit')
+        validate_component(component)
     keys(bundle['deployment_assets'], ASSETS, 'deployment assets')
     for name, media_type in ASSETS.items():
         declared = bundle['deployment_assets'][name]

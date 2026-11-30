@@ -10,7 +10,7 @@ import subprocess
 
 from component_release import initial_component, require_no_stable_releases
 from release.accepted import SHA, github_json
-from release.policy import PolicyError, contract_path, json_document, require, version
+from release.policy import PolicyError, container_reference, contract_path, json_document, require, version
 
 
 OWNER = 'hyperme-sh/gateway'
@@ -87,8 +87,9 @@ def verify_build(run_id, attempt, source, digest, fetch):
 def verify_candidate_image(root, component, revision, ref, fetch, previous=None):
     artifact = component['artifact']
     digest = artifact['sha256']
-    require(artifact['kind'] == 'container' and artifact['uri'] == f'{IMAGE_REPOSITORY}@sha256:{digest}',
-            'Gateway release requires the immutable owner OCI image')
+    require(artifact['kind'] == 'container', 'Gateway release requires the owner OCI image')
+    declared = container_reference(artifact, component['version'])
+    require(declared.rpartition(':')[0] == IMAGE_REPOSITORY, 'Gateway release requires the owner OCI image')
     require(component['contract'] == 'contract.json', 'Expected the declared Gateway contract path')
     provenance = json_document(contract_path(root, 'releases/candidate/oci-source.json'))
     require(isinstance(provenance, dict) and set(provenance) == {'source_revision', 'run_id', 'run_attempt'},
@@ -100,7 +101,7 @@ def verify_candidate_image(root, component, revision, ref, fetch, previous=None)
     tag = 'v' + component['version']
     verify_checkout(root, revision, source, component['contract_sha256'], tag, ref, previous)
     verify_build(run_id, attempt, source, digest, fetch)
-    return tag, artifact['uri'], source
+    return tag, f'{IMAGE_REPOSITORY}:sha-{source}', source, f'sha256:{digest}'
 
 
 def admit(root, repository, line, requested, revision, ref, *, fetch=github_json):
@@ -118,13 +119,13 @@ def main():
         parser.add_argument(f'--{argument}', required=True)
     args = parser.parse_args()
     try:
-        tag, image, source = admit(args.repository_root, args.repository, args.line, args.requested_version,
+        tag, image, source, digest = admit(args.repository_root, args.repository, args.line, args.requested_version,
                                    args.revision, args.ref)
     except (PolicyError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f'OCI release admission rejected: {error}\n')
     if output := os.environ.get('GITHUB_OUTPUT'):
         with open(output, 'a', encoding='utf-8') as stream:
-            stream.write(f'image={image}\nsource-revision={source}\n')
+            stream.write(f'image={IMAGE_REPOSITORY}@{digest}\nimage-reference={image}\nimage-digest={digest}\nsource-revision={source}\n')
     print(f'{tag}: {image} qualified at {source}')
 
 

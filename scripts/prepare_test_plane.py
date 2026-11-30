@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare Compose and Helm assets for digest-pinned HTTP plane adapters."""
+"""Prepare Compose and Helm assets for tagged HTTP plane adapters."""
 import argparse
 from pathlib import Path
 import sys

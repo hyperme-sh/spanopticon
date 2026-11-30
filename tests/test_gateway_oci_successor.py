@@ -35,16 +35,21 @@ class GatewayOciSuccessorTest(unittest.TestCase):
             policy.compare_api(self.before, self.after, '0.1.0', '0.2.0')
 
     def test_contract_export_pulls_only_the_exact_owner_image_and_runs_offline(self):
-        image = policy.IMAGE_REPOSITORY + '@sha256:' + 'a' * 64
-        with patch.object(policy.subprocess, 'run', return_value=SimpleNamespace(
-                stdout=json.dumps(self.before).encode())) as command:
-            self.assertEqual(policy.read_openapi(image), self.before)
-        pull, run = (call.args[0] for call in command.call_args_list)
+        image = policy.IMAGE_REPOSITORY + ':v0.1.0'
+        digest = 'sha256:' + 'a' * 64
+        with patch.object(policy.subprocess, 'run', side_effect=[
+            SimpleNamespace(stdout=b''),
+            SimpleNamespace(stdout=json.dumps([policy.IMAGE_REPOSITORY + '@' + digest]).encode()),
+            SimpleNamespace(stdout=json.dumps(self.before).encode()),
+        ]) as command:
+            self.assertEqual(policy.read_openapi(image, digest), self.before)
+        pull, inspect, run = (call.args[0] for call in command.call_args_list)
+        self.assertEqual(inspect[-1], image)
         self.assertEqual(pull[-1], image)
         self.assertIn(image, run)
         for flag in ('--network=none', '--cap-drop=ALL', '--pull=never', '--read-only'):
             self.assertIn(flag, run)
         with patch.object(policy.subprocess, 'run') as command:
-            with self.assertRaisesRegex(ValueError, 'immutable Gateway'):
-                policy.read_openapi(policy.IMAGE_REPOSITORY + ':test')
+            with self.assertRaisesRegex(ValueError, 'Gateway owner image'):
+                policy.read_openapi(policy.IMAGE_REPOSITORY + ':test', digest)
         command.assert_not_called()

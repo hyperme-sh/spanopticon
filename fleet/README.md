@@ -22,7 +22,7 @@ before the retained owner artifact expires; a missing or expired artifact fails
 closed. Publication requires the job token to read the public owner's Actions
 artifact and write the destination GHCR package.
 
-The gateway Compose file and Helm chart pin the same manifest digest. They use
+The gateway Compose file and Helm chart both accept the configured runtime tag. They use
 port 8000 and `/api/v1/health/`, matching this service rather than the generic
 adapter contract. After publication, authenticate Docker/Kubernetes for GHCR as
 needed, then run:

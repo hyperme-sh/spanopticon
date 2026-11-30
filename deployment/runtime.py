@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from uuid import uuid4
 
 import yaml
 from deployment import bundle as b
@@ -186,10 +187,13 @@ def helm_check(raw,lock,assurance,namespace):
     return items
 
 
-def bind_helm_bundle_tag(items, tag):
+def bind_helm_bundle_tag(items, tag, rollout=None):
     for item in items:
         if item['kind'] == 'Deployment':
-            container = item['spec']['template']['spec']['containers'][0]
+            template = item['spec']['template']
+            if rollout:
+                template.setdefault('metadata', {}).setdefault('annotations', {})['spanopticon.io/rollout'] = rollout
+            container = template['spec']['containers'][0]
             env = [entry for entry in container.get('env', []) if entry['name'] != BUNDLE_TAG_ENV]
             container['env'] = [*env, {'name': BUNDLE_TAG_ENV, 'value': tag}]
     return b''.join(b'---\n' + canonical(item) + b'\n' for item in items)
@@ -240,9 +244,10 @@ def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeou
         expected=hashlib.sha256(canonical(items)).hexdigest()
         gate=destination/'helm-post-renderer'
         script=Path(__file__).resolve().parents[1]/'scripts/helm_bundle_gate.py'
-        gate.write_text('#!/bin/sh\nexec '+shlex.quote(sys.executable)+' '+shlex.quote(str(script))+' '+shlex.quote(expected)+' '+shlex.quote(lock['candidate'])+'\n')
+        rollout = uuid4().hex if apply else ''
+        gate.write_text('#!/bin/sh\nexec '+shlex.quote(sys.executable)+' '+shlex.quote(str(script))+' '+shlex.quote(expected)+' '+shlex.quote(lock['candidate'])+' '+shlex.quote(rollout)+'\n')
         gate.chmod(0o700)
-        rendered=bind_helm_bundle_tag(items,lock['candidate'])
+        rendered=bind_helm_bundle_tag(items,lock['candidate'],rollout)
         if apply:
             command(['helm','upgrade','--install',name,str(chart),'--namespace',name,'--kube-context',context,
                      '--create-namespace','--no-hooks','--skip-crds','--wait','--timeout',str(timeout)+'s','--post-renderer',str(gate)],env=env,timeout=timeout+120)

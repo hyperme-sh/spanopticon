@@ -44,7 +44,7 @@ def main():
         else:
             env={**os.environ,'KUBECONFIG':str(scratch/'kubeconfig')};forward=None
             try:
-                run(['kind','create','cluster','--name',project,'--image','kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5','--wait','120s'],env=env)
+                run(['kind','create','cluster','--name',project,'--image','kindest/node:v1.37.0','--wait','120s'],env=env)
                 run(['kind','load','image-archive',str(args.directory/'image.tar'),'--name',project],env=env)
                 run(['docker','exec',project+'-control-plane','ctr','-n','k8s.io','images','tag','docker.io/library/qualified-owner:ci',pin['destination']+':qualification'])
                 secret={'apiVersion':'v1','kind':'Secret','metadata':{'name':'plane-test'},'stringData':{'postgres-password':password,'ticket-key':key,'database-url':f'postgresql+psycopg://plane_test:{password}@{project}-postgres:5432/plane_test'}}

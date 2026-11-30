@@ -11,7 +11,6 @@ from assurance import load, settings
 from service_channels import reference
 
 NAME = re.compile(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
-IMAGE = re.compile(r"[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}\Z")
 
 
 def manifests(name, image, assurance=None, *, repository="ghcr.io/hyperme-sh/spanopticon/runtime"):
@@ -23,10 +22,9 @@ def manifests(name, image, assurance=None, *, repository="ghcr.io/hyperme-sh/spa
 
 
 def artifact_manifests(name, image, assurance=None):
-    """Historical bundle qualification only; not the service configuration CLI."""
-    if not isinstance(image, str) or not IMAGE.fullmatch(image):
-        raise ValueError("artifact image requires a lowercase SHA-256 digest")
-    return _manifests(name, image, assurance)
+    """Render a tagged image for an isolated qualification bundle."""
+    repository = image.rpartition(":")[0] if isinstance(image, str) else ""
+    return manifests(name, image, assurance, repository=repository)
 
 
 def _manifests(name, image, assurance=None):

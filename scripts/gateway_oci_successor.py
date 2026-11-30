@@ -10,7 +10,7 @@ import subprocess
 from component_release import candidate_component
 from initial_oci_release import IMAGE_REPOSITORY, OWNER, git, verify_candidate_image
 from release.accepted import SHA, github_json, verify_accepted_record
-from release.policy import PolicyError, contract_path, load_bundle, require, same_json, version
+from release.policy import PolicyError, container_reference, contract_path, load_bundle, require, same_json, version
 
 
 COMPONENT = 'hypermesh-gateway'
@@ -18,12 +18,20 @@ OPENAPI = ('import json, sys; from hypermesh_gateway_service.app import app; '
            'json.dump(app.openapi(), sys.stdout, sort_keys=True)')
 
 
-def read_openapi(image):
-    require(re.fullmatch(re.escape(IMAGE_REPOSITORY) + r'@sha256:[0-9a-f]{64}', image),
-            'Expected an immutable Gateway OCI image')
+def read_openapi(image, digest):
+    tag = image.removeprefix(IMAGE_REPOSITORY + ':')
+    require(image == f'{IMAGE_REPOSITORY}:{tag}'
+            and re.fullmatch(r'(?:sha-[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)', tag),
+            'Expected a version or qualified source tag on the Gateway owner image')
     try:
         subprocess.run(['docker', 'pull', '--quiet', '--platform', 'linux/amd64', image],
                        capture_output=True, check=True, timeout=90)
+        resolved = subprocess.run(
+            ['docker', 'image', 'inspect', '--format', '{{json .RepoDigests}}', image],
+            check=True, capture_output=True, timeout=20,
+        )
+        require(f'{IMAGE_REPOSITORY}@{digest}' in json.loads(resolved.stdout),
+                'Gateway version tag differs from its recorded manifest digest')
         result = subprocess.run(
             ['docker', 'run', '--rm', '--pull=never', '--platform', 'linux/amd64', '--network=none',
              '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only', '--tmpfs',
@@ -69,13 +77,15 @@ def admit(current, baseline, baseline_revision, repository, line, requested, rev
     old = accepted['components'][COMPONENT]
     prior_artifact = old['artifact']
     require(prior_artifact['kind'] == 'container'
-            and prior_artifact['uri'] == f"{IMAGE_REPOSITORY}@sha256:{prior_artifact['sha256']}",
-            'The accepted baseline must be the immutable Gateway OCI runtime')
+            and container_reference(prior_artifact, previous).rpartition(':')[0] == IMAGE_REPOSITORY,
+            'The accepted baseline must be the Gateway owner OCI runtime')
     candidate = candidate_component(current, repository, line, requested)
     require_successor(previous, candidate['version'])
-    tag, image, source = verify_candidate_image(current, candidate, revision, ref, fetch, previous=previous)
-    compare_api(export(prior_artifact['uri']), export(image), previous, candidate['version'])
-    return tag, image, source
+    tag, image, source, digest = verify_candidate_image(current, candidate, revision, ref, fetch, previous=previous)
+    baseline_image = f'{IMAGE_REPOSITORY}:v{previous}'
+    compare_api(export(baseline_image, f"sha256:{prior_artifact['sha256']}"), export(image, digest),
+                previous, candidate['version'])
+    return tag, image, source, digest
 
 
 def main():
@@ -85,13 +95,13 @@ def main():
         parser.add_argument(f'--{argument}', required=True)
     args = parser.parse_args()
     try:
-        tag, image, source = admit(args.repository_root, args.baseline_root, args.baseline_revision,
+        tag, image, source, digest = admit(args.repository_root, args.baseline_root, args.baseline_revision,
                                    args.repository, args.line, args.requested_version, args.revision, args.ref)
     except (PolicyError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f'Gateway OCI successor admission rejected: {error}\n')
     if output := os.environ.get('GITHUB_OUTPUT'):
         with open(output, 'a', encoding='utf-8') as stream:
-            stream.write(f'image={image}\nsource-revision={source}\n')
+            stream.write(f'image={IMAGE_REPOSITORY}@{digest}\nimage-reference={image}\nimage-digest={digest}\nsource-revision={source}\n')
     print(f'{tag}: {image} qualified at {source} with the published Gateway API preserved')
 
 

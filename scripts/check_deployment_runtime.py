@@ -15,7 +15,7 @@ from deployment.runtime import deploy
 from runtime_fixture import ASSURANCE,runtime_fixture
 from test_registry import FakeRegistry
 
-IMAGE='ghcr.io/astral-sh/uv@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58'
+IMAGE='ghcr.io/astral-sh/uv:python3.13-bookworm-slim'
 
 
 def main():

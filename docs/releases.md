@@ -108,7 +108,7 @@ The workflow uses read-only Actions and contents access. Other components
 continue to use the package admission workflow.
 
 The Gateway candidate declares `artifact.kind` as `container` and uses its
-qualified GHCR runtime URI with an immutable digest. Its `contract.json` must
+qualified GHCR runtime and its recorded manifest digest. Its `contract.json` must
 match the contract from the build revision. Set `source_revision`, `run_id` and
 `run_attempt` in `releases/candidate/oci-source.json` to identify the successful
 Gateway main package run that qualified and published that digest. The release
@@ -116,7 +116,7 @@ checkout must descend from the build revision and differ only in the allowed
 release files. Existing stable releases or earlier stable tags require an
 accepted baseline.
 
-Admission returns the qualified image URI and build revision for the separately
+Admission returns the qualified source tag, manifest digest and build revision for the separately
 authorized owner publisher. The publisher can call admission on the exact
 stable tag before copying the manifest.
 
@@ -136,8 +136,8 @@ python3 scripts/render_release.py \
   --output /path/to/new-output-directory
 ```
 
-The renderer rejects incompatible bundles before writing files, pins container
-images to validated digests and copies the digest-checked contracts. Package
+The renderer rejects incompatible bundles before writing files, selects container
+images by their explicit tags and copies the digest-checked contracts. Package
 artifacts remain in the lock manifest but do not create deployments. The output
 must not exist. A final `release.json` is written only after all files are written.
 No registry login, cluster operation, image pull or deployment occurs. Add reviewed
@@ -146,8 +146,9 @@ applying; generated services do not automatically gain access to one another.
 
 A bundle has `schema_version: 1`, a `line` (`MAJOR.MINOR`) and a nonempty
 `components` object. Each component names `version`, relative `contract`, raw-file
-`contract_sha256` and `artifact` (`kind`, `uri`, `sha256`). Container URIs must carry
-the identical digest. `kind: package` supports non-container library artifacts;
+`contract_sha256` and `artifact` (`kind`, `uri`, `sha256`). Container URIs carry an explicit tag. Historical release records can record an
+OCI digest URI, which the renderer reads as provenance and maps to the component’s
+version tag. `kind: package` supports non-container library artifacts;
 its digest/provenance must be verified by the artifact-producing workflow.
 See the synthetic [example bundles](../examples/releases/README.md).
 

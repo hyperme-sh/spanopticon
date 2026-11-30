@@ -88,10 +88,11 @@ class RuntimeTests(unittest.TestCase):
         raw=self.render()
         expected=hashlib.sha256(r.canonical(r.kube_documents(raw))).hexdigest()
         script=Path(__file__).resolve().parents[1]/'scripts/helm_bundle_gate.py'
-        command=[sys.executable,str(script),expected,self.lock['candidate']]
+        command=[sys.executable,str(script),expected,self.lock['candidate'],'upgrade-id']
         ok=subprocess.run(command,input=raw,capture_output=True)
         self.assertEqual(ok.returncode,0,ok.stderr)
         deployment=next(i for i in r.kube_documents(ok.stdout) if i['kind']=='Deployment')
+        self.assertEqual(deployment['spec']['template']['metadata']['annotations']['spanopticon.io/rollout'], 'upgrade-id')
         env=deployment['spec']['template']['spec']['containers'][0]['env']
         self.assertEqual([entry['value'] for entry in env if entry['name']==r.BUNDLE_TAG_ENV],
                          [self.lock['candidate']])

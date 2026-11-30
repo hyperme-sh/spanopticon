@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify downloaded OCI bundle blobs and write a digest-pinned deployment lock."""
+"""Verify downloaded OCI bundle blobs and write a deployment lock with tagged component images."""
 import argparse
 from pathlib import Path
 import sys
@@ -11,7 +11,7 @@ from deployment.bundle import write_lock
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--layout', type=Path, required=True, help='Directory containing blobs/sha256/')
-    parser.add_argument('--reference', required=True, help='Expected ghcr.io/owner/bundle@sha256:...')
+    parser.add_argument('--reference', required=True, help='Expected content address of the downloaded OCI configuration bundle')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     try:

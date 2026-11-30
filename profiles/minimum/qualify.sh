@@ -40,7 +40,7 @@ case $identity_mode in
     start_keycloak() {
       keycloak_id=$(docker run -d -p "$1:8080" --mount "type=volume,src=$realm_volume,dst=/opt/keycloak/data" \
         --mount "type=bind,src=$2/realm.json,dst=/opt/keycloak/data/import/minimum.json,readonly" \
-        quay.io/keycloak/keycloak:26.5@sha256:8d44614c74798322c4e07fbe0ecb15cfbb5879d69b484628555f58ade06f0d8c start-dev --import-realm)
+        quay.io/keycloak/keycloak:26.5 start-dev --import-realm)
       issuer_endpoint=$(docker port "$keycloak_id" 8080/tcp)
       export IDENTITY_ISSUER="http://$issuer_endpoint/realms/minimum" IDENTITY_AUDIENCE=minimum-api IDENTITY_ALGORITHM=RS256
       curl -fsS --retry 36 --retry-all-errors --retry-delay 2 "$IDENTITY_ISSUER/.well-known/openid-configuration" -o "$root/discovery.json"
@@ -63,7 +63,7 @@ case $engine in
     export KUBECONFIG="$root/kubeconfig"
     image="minimum-reference:$(git rev-parse HEAD)"
     docker build -f "$profile/Dockerfile" -t "$image" .
-    kind create cluster --name "$project" --image kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5 --wait 120s
+    kind create cluster --name "$project" --image kindest/node:v1.37.0 --wait 120s
     kind load docker-image --name "$project" "$image"
     repository=docker.io/library/minimum-reference
     image="$repository:$(git rev-parse HEAD)"

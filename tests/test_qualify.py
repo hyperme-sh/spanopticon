@@ -36,7 +36,7 @@ class QualifyTests(unittest.TestCase):
             return self.portal_html
 
     def add_portal_component(self, repo=PORTAL_IMAGE):
-        image=repo+'@sha256:'+'e'*64
+        image=repo+':test'
         portal={'image':image,'version':'0.1.0','source_revision':'1'*40}
         self.declaration['components']['portal']=portal
         self.compose['services']['portal']={'image':image,'healthcheck':{'test':['CMD','node','--version']}}
