@@ -1,8 +1,10 @@
 import copy
 import json
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -93,6 +95,26 @@ class GatewayOciSuccessorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'must match the Spanopticon candidate inventory'):
             policy.admit(ACCEPTED, CANDIDATE, 'v99.0.0', verify=verify)
         verify.assert_not_called()
+
+    def test_historical_accepted_digest_is_verified_using_its_version_tag(self):
+        accepted = json.loads(ACCEPTED.read_text())
+        baseline = accepted['components'][policy.COMPONENT]
+        candidate = load_bundle(CANDIDATE)[0]['components'][policy.COMPONENT]
+        original_tag = baseline['artifact']['uri']
+        baseline_digest = 'sha256:' + baseline['artifact']['sha256']
+        baseline['artifact']['uri'] = f'{policy.IMAGE_REPOSITORY}@{baseline_digest}'
+        self.before['info']['version'] = baseline['version']
+        self.after['info']['version'] = candidate['version']
+        export = Mock(side_effect=[self.before, self.after])
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path(directory) / 'release.json'
+            previous.write_text(json.dumps(accepted))
+            shutil.copyfile(ACCEPTED.parent / baseline['contract'], previous.parent / baseline['contract'])
+            policy.admit(
+                previous, CANDIDATE, f'v{candidate["version"]}',
+                verify=lambda path, component: policy.verify_gateway(path, component, export=export),
+            )
+        self.assertEqual(export.call_args_list[0], call(original_tag, baseline_digest))
 
     def test_first_gateway_inventory_entry_requires_valid_runtime_openapi(self):
         baseline = ROOT / 'examples/releases/accepted/release.json'

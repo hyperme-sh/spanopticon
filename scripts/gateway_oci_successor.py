@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from release.policy import PolicyError, load_bundle, require, same_json, validate, version
+from release.policy import PolicyError, container_reference, load_bundle, require, same_json, validate, version
 
 
 COMPONENT = 'hypermesh-gateway'
@@ -69,10 +69,12 @@ def require_successor(previous, candidate):
             'Gateway OCI successor must be the next patch or minor from its accepted baseline')
 
 
-def image_identity(component):
+def image_identity(component, *, accepted=False):
     artifact = component['artifact']
     image = f'{IMAGE_REPOSITORY}:v{component["version"]}'
-    require(artifact['kind'] == 'container' and artifact['uri'] == image,
+    require(artifact['kind'] == 'container', 'Gateway inventory must record a container artifact')
+    reference = container_reference(artifact, component['version']) if accepted else artifact['uri']
+    require(reference == image,
             'Gateway inventory must record the owner OCI version tag')
     return image, f'sha256:{artifact["sha256"]}'
 
@@ -85,7 +87,7 @@ def verify_gateway(previous, candidate, *, export=read_openapi):
         require_openapi(export(image, digest), candidate['version'])
     else:
         require_successor(baseline['version'], candidate['version'])
-        prior_image, prior_digest = image_identity(baseline)
+        prior_image, prior_digest = image_identity(baseline, accepted=True)
         compare_api(export(prior_image, prior_digest), export(image, digest),
                     baseline['version'], candidate['version'])
     return image, digest
