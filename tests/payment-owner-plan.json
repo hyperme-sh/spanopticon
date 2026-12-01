@@ -49,9 +49,6 @@
         "PAYMENT_USD_PERSONAL_PRODUCT_ID": {
           "value": "prod_hypermesh_reserved_compute_personal"
         },
-        "PAYMENT_USD_CHECKOUT_RETURN_URL": {
-          "value": "https://portal.hyperme.sh/dashboard/hypermesh/renter/checkout/return"
-        },
         "PAYMENT_CONNECT_RETURN_URL": {
           "value": "https://portal.hyperme.sh/dashboard/hypermesh/host/payouts/return"
         },
@@ -67,13 +64,7 @@
         "STRIPE_PUBLISHABLE_KEY": {
           "value": "pk_live_51UK9ZiII1ye3hq27RtLt8fJOgujkZKBCcygsigsnX77AQvPCe5J9tg10ZyULOxXRkpjdy9V9VkLOXOLDZwc1CTZo00eH8CIgFo"
         },
-        "PAYMENT_USD_CHECKOUT_ENABLED": {
-          "value": "false"
-        },
         "PAYMENT_USD_RECONCILIATION_ENABLED": {
-          "value": "false"
-        },
-        "PAYMENT_USD_CHECKOUT_LIVEMODE": {
           "value": "false"
         },
         "PAYMENT_CONNECT_ENABLED": {
@@ -284,13 +275,7 @@
         }
       },
       "env": {
-        "PAYMENT_USD_CHECKOUT_ENABLED": {
-          "value": "false"
-        },
         "PAYMENT_USD_RECONCILIATION_ENABLED": {
-          "value": "false"
-        },
-        "PAYMENT_USD_CHECKOUT_LIVEMODE": {
           "value": "false"
         },
         "PAYMENT_CONNECT_ENABLED": {
@@ -322,9 +307,6 @@
         },
         "PAYMENT_USD_PERSONAL_PRODUCT_ID": {
           "value": "prod_hypermesh_reserved_compute_personal"
-        },
-        "PAYMENT_USD_CHECKOUT_RETURN_URL": {
-          "value": "https://portal.hyperme.sh/dashboard/hypermesh/renter/checkout/return"
         },
         "PAYMENT_CONNECT_RETURN_URL": {
           "value": "https://portal.hyperme.sh/dashboard/hypermesh/host/payouts/return"
