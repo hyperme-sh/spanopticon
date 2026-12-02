@@ -25,6 +25,7 @@ services:
     image: ghcr.io/hyperme-sh/user-service/runtime:v0.1.1
     port: 8000
     configMap: user-config
+    scopedUserAuthority: true
     secret: user-secrets
   acl:
     enabled: true

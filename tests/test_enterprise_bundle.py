@@ -158,8 +158,9 @@ class EnterprisePresetRender(TestCase):
             compose["services"]["portal"]["environment"]["PORTAL_INTERNAL_PLANE_URL"], "https://plane.example",
         )
         self.assertIn({"configMapRef": {"name": "portal-config"}}, containers["portal"]["envFrom"])
-        self.assertEqual(compose["services"]["plane"]["environment"]["USER_SCOPED_AUTHORITY_REQUIRED"], "1")
-        self.assertIn({"name": "USER_SCOPED_AUTHORITY_REQUIRED", "value": "1"}, containers["plane"]["env"])
+        for service in ("plane", "user"):
+            self.assertEqual(compose["services"][service]["environment"]["USER_SCOPED_AUTHORITY_REQUIRED"], "1")
+            self.assertIn({"name": "USER_SCOPED_AUTHORITY_REQUIRED", "value": "1"}, containers[service]["env"])
         for name, container in containers.items():
             self.assertRegex(container["image"], r"^ghcr\.io/hyperme-sh/[^@]+:v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
             if name == "plane":

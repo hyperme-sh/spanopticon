@@ -58,8 +58,11 @@ docker compose -p spanopticon -f compose.opensource.yaml up -d
 helm upgrade --install spanopticon ./helm -f helm/values.opensource.yaml -n spanopticon
 ```
 
-Choose one install command. Portal starts in internal-quota mode. Plane stores
-operator-granted quota units in PostgreSQL. The units track lease usage and carry
+Choose one install command. Portal starts in internal-quota mode. Provision an
+active tenant and an organization membership with lease purchase permission in
+User. The preset enables User's scoped authority and makes Plane verify it on
+quota reads and lease reservations. Plane stores operator-granted quota units
+in PostgreSQL. The units track lease usage and carry
 no monetary value. Provision quota through Plane's
 `POST /api/v1/hypermesh/accounting/grants` operator API. The open-source files
 exclude Payment, Billing, Verification, the hosted Plane runtime and the

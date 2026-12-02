@@ -34,6 +34,8 @@ services:
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/user.env
+    environment:
+      USER_SCOPED_AUTHORITY_REQUIRED: "1"
   acl:
     <<: *runtime
     image: ghcr.io/hyperme-sh/acl-service/runtime:v0.1.1
