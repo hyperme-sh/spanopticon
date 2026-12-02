@@ -60,8 +60,16 @@ spec:
                 name: {{ . | quote }}
             {{- end }}
           {{- end }}
-          {{- if or $service.accountingBackend $configureTrust }}
+          {{- if or $service.accountingBackend $configureTrust $service.portalInstallMode $service.scopedUserAuthority }}
           env:
+            {{- with $service.portalInstallMode }}
+            - name: NEXT_PUBLIC_PORTAL_INSTALL_MODE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $service.scopedUserAuthority }}
+            - name: USER_SCOPED_AUTHORITY_REQUIRED
+              value: "1"
+            {{- end }}
             {{- if $service.accountingBackend }}
             - name: ACCOUNTING_BACKEND
               valueFrom:

@@ -17,6 +17,59 @@ environment. Follow the Verification deployment instructions when enabling it.
 - [Payment service](https://github.com/hyperme-sh/payment-service)
 - [Verification deployment](https://github.com/hyperme-sh/spanopticon/tree/main/verification)
 
+## Open-source install
+
+The Spanopticon bundle includes `compose.opensource.yaml` and
+`helm/values.opensource.yaml`. Both start Portal, Edge, Auth, User, ACL, Storage,
+Gateway and Plane Core using the versioned public images listed in those files.
+The separately documented TEST templates continue to track their moving channels.
+
+Provision PostgreSQL and an OIDC issuer you operate. Supply the owner services'
+database URLs, authentication settings and upstream endpoints in their
+`<service>.env` files for Compose or the chart's existing ConfigMaps and Secrets
+for Helm. Follow each service's public configuration guide.
+
+| Image | Source and build |
+| --- | --- |
+| Portal | [Portal Dockerfile and operator settings](https://github.com/hyperme-sh/controlplane-portal/blob/v0.1.2/docs/public-preparation.md#operator-managed-installation) |
+| Edge | [Edge source](https://github.com/hyperme-sh/controlplane-edge) |
+| Auth | [Auth source](https://github.com/hyperme-sh/auth-service) |
+| User | [User source](https://github.com/hyperme-sh/user-service) |
+| ACL | [ACL source](https://github.com/hyperme-sh/acl-service) |
+| Storage | [Control Plane Core source](https://github.com/hyperme-sh/controlplane-core) |
+| Gateway | [Gateway source](https://github.com/hyperme-sh/gateway) |
+| Plane Core | Prebuilt public Core image. The Plane source repository is private. |
+
+Set Portal's `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID` for
+your issuer's Portal client. Register its Portal callback URL
+`https://<portal-host>/api/auth/callback/keycloak`. Set
+`NEXT_PUBLIC_CPEDGE_URL` and `NEXT_PUBLIC_HYPERMESH_GATEWAY_URL` to the
+browser-reachable HTTPS endpoints. Set Plane's `USER_AUTHORITY_URL` and
+Portal's `NEXT_PUBLIC_USER_SERVICE_URL` to the HTTPS User authority or to the
+Edge HTTPS origin that serves its authority routes. Set Portal's
+`PORTAL_INTERNAL_PLANE_URL` to your HTTPS Plane Core origin. Portal uses this
+origin for authenticated quota reads. Use the [HAProxy instructions](#haproxy-tls-edge)
+with `compose.opensource.yaml` or `helm/values.opensource.yaml`, or connect the
+internal services to your own ingress.
+
+```sh
+export SPANOPTICON_CONFIG_DIR=/secure/spanopticon
+docker compose -p spanopticon -f compose.opensource.yaml up -d
+helm upgrade --install spanopticon ./helm -f helm/values.opensource.yaml -n spanopticon
+```
+
+Choose one install command. Portal starts in internal-quota mode. Provision an
+active tenant and an organization membership with lease purchase permission in
+User. The preset enables User's scoped authority and makes Plane verify it on
+quota reads and lease reservations. Plane stores operator-granted quota units
+in PostgreSQL. The units track lease usage and carry
+no monetary value. Provision quota through Plane's
+`POST /api/v1/hypermesh/accounting/grants` operator API. The open-source files
+exclude Payment, Billing, Verification, the hosted Plane runtime and the
+branded Hyperme web app. They supply no Stripe Connect settings. For hosted
+opt-ins, use the separately documented templates and obtain the owner registry,
+service credentials and integration settings for each private service.
+
 ## Accounting
 
 Enterprise and self-hosted bundles use the internal quota ledger by default for
@@ -92,7 +145,7 @@ docker compose -p s3rch -f compose.s3rch.yaml -f compose.spanopticon.yaml --prof
 
 ## Helm
 
-Use the same chart with one of the three named values files. Create the ConfigMaps
+Use the same chart with the values file for the selected preset. Create the ConfigMaps
 and Secrets referenced by the enabled services in the release namespace. Set
 `imagePullSecrets` for private images. Set `services.hyperme-web.image` to your
 registry's tagged image if you run a copy of the Hyperme.sh web app. For s3r.ch, supply a persistent claim named
