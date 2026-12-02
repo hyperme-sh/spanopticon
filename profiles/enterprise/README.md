@@ -38,7 +38,7 @@ for Helm. Follow each service's public configuration guide.
 | ACL | [ACL source](https://github.com/hyperme-sh/acl-service) |
 | Storage | [Control Plane Core source](https://github.com/hyperme-sh/controlplane-core) |
 | Gateway | [Gateway source](https://github.com/hyperme-sh/gateway) |
-| Plane Core | [Public Core build and service documentation](https://github.com/hyperme-sh/plane/tree/core/v0.2.3/products/hypermesh) |
+| Plane Core | Prebuilt public Core image. The Plane source repository is private. |
 
 Set Portal's `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID` for
 your issuer's Portal client. Register its Portal callback URL
