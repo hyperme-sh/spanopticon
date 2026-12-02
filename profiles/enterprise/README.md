@@ -46,8 +46,9 @@ your issuer's Portal client. Register its Portal callback URL
 `NEXT_PUBLIC_CPEDGE_URL` and `NEXT_PUBLIC_HYPERMESH_GATEWAY_URL` to the
 browser-reachable HTTPS endpoints. Set Plane's `USER_AUTHORITY_URL` and
 Portal's `NEXT_PUBLIC_USER_SERVICE_URL` to the HTTPS User authority or to the
-Edge HTTPS origin that serves its authority routes. The preset connects Portal
-to Plane Core over the deployment network. Use the [HAProxy instructions](#haproxy-tls-edge)
+Edge HTTPS origin that serves its authority routes. Set Portal's
+`PORTAL_INTERNAL_PLANE_URL` to your HTTPS Plane Core origin. Portal uses this
+origin for authenticated quota reads. Use the [HAProxy instructions](#haproxy-tls-edge)
 with `compose.opensource.yaml` or `helm/values.opensource.yaml`, or connect the
 internal services to your own ingress.
 

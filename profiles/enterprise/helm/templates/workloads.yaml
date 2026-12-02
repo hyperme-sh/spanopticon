@@ -65,10 +65,6 @@ spec:
             {{- with $service.portalInstallMode }}
             - name: NEXT_PUBLIC_PORTAL_INSTALL_MODE
               value: {{ . | quote }}
-            {{- if eq . "internal" }}
-            - name: PORTAL_INTERNAL_PLANE_URL
-              value: {{ printf "http://%s-plane:8000" $.Release.Name | quote }}
-            {{- end }}
             {{- end }}
             {{- if $service.scopedUserAuthority }}
             - name: USER_SCOPED_AUTHORITY_REQUIRED

@@ -94,6 +94,7 @@ class EnterprisePresetRender(TestCase):
         self.config = Path(scratch.name)
         for name in ("s3rch-web", "payment", *self.PLATFORM_SERVICES):
             (self.config / f"{name}.env").touch()
+        (self.config / "portal.env").write_text("PORTAL_INTERNAL_PLANE_URL=https://plane.example\n")
         (self.config / "plane.env").write_text(
             f"ACCOUNTING_DATABASE_URL={self.DATABASE_URL}\nACCOUNTING_BACKEND=none\n"
         )
@@ -154,10 +155,9 @@ class EnterprisePresetRender(TestCase):
         self.assertIn({"name": "NEXT_PUBLIC_PORTAL_INSTALL_MODE", "value": "internal"},
                       containers["portal"]["env"])
         self.assertEqual(
-            compose["services"]["portal"]["environment"]["PORTAL_INTERNAL_PLANE_URL"], "http://plane:8000",
+            compose["services"]["portal"]["environment"]["PORTAL_INTERNAL_PLANE_URL"], "https://plane.example",
         )
-        self.assertIn({"name": "PORTAL_INTERNAL_PLANE_URL", "value": "http://enterprise-plane:8000"},
-                      containers["portal"]["env"])
+        self.assertIn({"configMapRef": {"name": "portal-config"}}, containers["portal"]["envFrom"])
         self.assertEqual(compose["services"]["plane"]["environment"]["USER_SCOPED_AUTHORITY_REQUIRED"], "1")
         self.assertIn({"name": "USER_SCOPED_AUTHORITY_REQUIRED", "value": "1"}, containers["plane"]["env"])
         for name, container in containers.items():
