@@ -10,6 +10,7 @@ services:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/portal.env
     environment:
       NEXT_PUBLIC_PORTAL_INSTALL_MODE: internal
+      PORTAL_INTERNAL_PLANE_URL: http://plane:8000
     expose: ["8080"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/signed-out').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -60,3 +61,4 @@ services:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
     environment:
       ACCOUNTING_BACKEND: internal
+      USER_SCOPED_AUTHORITY_REQUIRED: "1"

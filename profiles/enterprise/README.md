@@ -44,7 +44,10 @@ Set Portal's `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` and `AUTH_KEYCLOAK_ID` for
 your issuer's Portal client. Register its Portal callback URL
 `https://<portal-host>/api/auth/callback/keycloak`. Set
 `NEXT_PUBLIC_CPEDGE_URL` and `NEXT_PUBLIC_HYPERMESH_GATEWAY_URL` to the
-browser-reachable HTTPS endpoints. Use the [HAProxy instructions](#haproxy-tls-edge)
+browser-reachable HTTPS endpoints. Set Plane's `USER_AUTHORITY_URL` and
+Portal's `NEXT_PUBLIC_USER_SERVICE_URL` to the HTTPS User authority or to the
+Edge HTTPS origin that serves its authority routes. The preset connects Portal
+to Plane Core over the deployment network. Use the [HAProxy instructions](#haproxy-tls-edge)
 with `compose.opensource.yaml` or `helm/values.opensource.yaml`, or connect the
 internal services to your own ingress.
 

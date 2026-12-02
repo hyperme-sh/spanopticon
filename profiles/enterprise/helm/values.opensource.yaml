@@ -52,3 +52,4 @@ services:
     configMap: plane-config
     secret: plane-secrets
     accountingBackend: internal
+    scopedUserAuthority: true

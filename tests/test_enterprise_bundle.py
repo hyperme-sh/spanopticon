@@ -153,6 +153,13 @@ class EnterprisePresetRender(TestCase):
         )
         self.assertIn({"name": "NEXT_PUBLIC_PORTAL_INSTALL_MODE", "value": "internal"},
                       containers["portal"]["env"])
+        self.assertEqual(
+            compose["services"]["portal"]["environment"]["PORTAL_INTERNAL_PLANE_URL"], "http://plane:8000",
+        )
+        self.assertIn({"name": "PORTAL_INTERNAL_PLANE_URL", "value": "http://enterprise-plane:8000"},
+                      containers["portal"]["env"])
+        self.assertEqual(compose["services"]["plane"]["environment"]["USER_SCOPED_AUTHORITY_REQUIRED"], "1")
+        self.assertIn({"name": "USER_SCOPED_AUTHORITY_REQUIRED", "value": "1"}, containers["plane"]["env"])
         for name, container in containers.items():
             self.assertRegex(container["image"], r"^ghcr\.io/hyperme-sh/[^@]+:v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
             if name == "plane":
