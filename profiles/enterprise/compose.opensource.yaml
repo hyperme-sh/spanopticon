@@ -1,0 +1,62 @@
+x-runtime: &runtime
+  pull_policy: always
+  restart: unless-stopped
+
+services:
+  portal:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/controlplane-portal/runtime:v0.1.2
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/portal.env
+    environment:
+      NEXT_PUBLIC_PORTAL_INSTALL_MODE: internal
+    expose: ["8080"]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/signed-out').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+  edge:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/controlplane-edge/runtime:v0.2.1
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/edge.env
+  auth:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/auth-service/runtime:v0.2.4
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/auth.env
+  user:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/user-service/runtime:v0.1.1
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/user.env
+  acl:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/acl-service/runtime:v0.1.1
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/acl.env
+  storage:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/controlplane-core/storage:v0.1.1
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/storage.env
+  gateway:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/hypermesh-gateway/runtime:v0.2.1
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/gateway.env
+  plane:
+    <<: *runtime
+    image: ghcr.io/hyperme-sh/hypermesh-plane/core:v0.2.3
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
+    environment:
+      ACCOUNTING_BACKEND: internal

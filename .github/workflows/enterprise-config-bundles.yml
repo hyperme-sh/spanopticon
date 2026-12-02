@@ -39,8 +39,39 @@ jobs:
           fi
           "$RUNNER_TEMP/enterprise-validate/bin/python" -m unittest discover -s tests -p test_fleet_inventory.py
           "$RUNNER_TEMP/enterprise-validate/bin/python" -m unittest discover -s tests -p test_enterprise_bundle.py
+  public-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Resolve the open-source image tags without registry credentials
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/spano-anonymous.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' '{"auths":{"ghcr.io":{}}}' > "$DOCKER_CONFIG/config.json"
+          mapfile -t images < <(python3 - <<'PYTHON'
+          from pathlib import Path
+
+          for line in Path("profiles/enterprise/helm/values.opensource.yaml").read_text().splitlines():
+              key, _, value = line.strip().partition(": ")
+              if key == "image":
+                  print(value)
+          PYTHON
+          )
+          test "${#images[@]}" -eq 8
+          failed=0
+          for image in "${images[@]}"; do
+            if ! docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'; then
+              echo "Anonymous image resolution failed: $image" >&2
+              failed=1
+            fi
+          done
+          exit "$failed"
   publish:
-    needs: configuration
+    needs: [configuration, public-images]
     if: github.repository == 'hyperme-sh/spanopticon' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -46,6 +46,8 @@ def package(root, profile, candidate, revision, output):
              f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml",
              "render_compose_haproxy.py", "helm/files/haproxy-image",
              "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml"]
+    if profile == "spanopticon":
+        files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
     entries = {name: (root / name).read_bytes() for name in files}
     values = yaml.safe_load(entries[f"helm/values.{profile}.yaml"])
     images = {name: reference(row["image"], row["image"].rsplit(":", 1)[0])

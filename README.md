@@ -65,3 +65,8 @@ The default-off [human feedback intake](intake/README.md) provides machine-authe
 tenant-scoped PostgreSQL submission, consent, review, retention and privacy-request
 APIs. GitHub forwarding requires an explicit human disposition and separately
 configured installation credentials; client controls remain with Hypermesh #79.
+
+## Open-source install
+
+Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
+to install Portal with the public owner services and Plane Core's internal quota ledger.

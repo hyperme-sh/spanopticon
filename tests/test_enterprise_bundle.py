@@ -48,12 +48,15 @@ class EnterpriseBundles(TestCase):
                 manifest = json.loads(client.read(client.manifest))
                 data = client.read(manifest["layers"][1]["digest"])
                 with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-                    self.assertCountEqual(archive.getnames(), [
+                    expected = [
                         "README.md", f"compose.{profile}.yaml", "helm/Chart.yaml", "helm/values.yaml",
                         f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml",
                         "render_compose_haproxy.py", "helm/files/haproxy-image",
                         "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml",
-                    ])
+                    ]
+                    if profile == "spanopticon":
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+                    self.assertCountEqual(archive.getnames(), expected)
                 selected = bundle.resolve(profile, "test", client)
                 self.assertEqual(selected["candidate"], TAG)
                 self.assertEqual(selected["bundle_reference"], first)
@@ -139,6 +142,22 @@ class EnterprisePresetRender(TestCase):
         self.assertEqual(config_map["data"], {"ACCOUNTING_BACKEND": backend})
         self.assertIn({"secretRef": {"name": "plane-secrets"}}, plane["envFrom"])
         self.assertFalse(any(item["kind"] == "Secret" for item in helm))
+
+    def test_open_source_install_uses_portal_and_the_internal_quota_ledger(self):
+        compose, helm = self.render("opensource")
+        expected = ("portal", "edge", "auth", "user", "acl", "storage", "gateway", "plane")
+        containers = self.assert_services_match(compose, helm, expected)
+        self.assert_plane_accounting(compose, helm, containers["plane"], "internal")
+        self.assertEqual(
+            compose["services"]["portal"]["environment"]["NEXT_PUBLIC_PORTAL_INSTALL_MODE"], "internal",
+        )
+        self.assertIn({"name": "NEXT_PUBLIC_PORTAL_INSTALL_MODE", "value": "internal"},
+                      containers["portal"]["env"])
+        for name, container in containers.items():
+            self.assertRegex(container["image"], r"^ghcr\.io/hyperme-sh/[^@]+:v[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
+            if name == "plane":
+                self.assertTrue(container["image"].startswith("ghcr.io/hyperme-sh/hypermesh-plane/core:"))
+        self.assertNotRegex(json.dumps([compose, helm]), self.FORBIDDEN + r"|verification|hyperme-web|imagePullSecrets")
 
     def test_base_presets_exclude_payment_crypto_and_non_postgres_dependencies(self):
         for preset, expected in (("s3rch", ("s3rch-web",)), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):

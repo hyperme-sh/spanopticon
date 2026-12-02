@@ -1,0 +1,54 @@
+# Open-source Spanopticon with Portal and the internal quota ledger.
+services:
+  portal:
+    enabled: true
+    image: ghcr.io/hyperme-sh/controlplane-portal/runtime:v0.1.2
+    portalInstallMode: internal
+    port: 8080
+    configMap: portal-config
+    secret: portal-secrets
+    healthPath: /signed-out
+  edge:
+    enabled: true
+    image: ghcr.io/hyperme-sh/controlplane-edge/runtime:v0.2.1
+    port: 8000
+    configMap: edge-config
+    secret: edge-secrets
+  auth:
+    enabled: true
+    image: ghcr.io/hyperme-sh/auth-service/runtime:v0.2.4
+    port: 8000
+    configMap: auth-config
+    secret: auth-secrets
+  user:
+    enabled: true
+    image: ghcr.io/hyperme-sh/user-service/runtime:v0.1.1
+    port: 8000
+    configMap: user-config
+    secret: user-secrets
+  acl:
+    enabled: true
+    image: ghcr.io/hyperme-sh/acl-service/runtime:v0.1.1
+    port: 8000
+    configMap: acl-config
+    secret: acl-secrets
+  storage:
+    enabled: true
+    image: ghcr.io/hyperme-sh/controlplane-core/storage:v0.1.1
+    port: 8000
+    configMap: storage-config
+    secret: storage-secrets
+  gateway:
+    enabled: true
+    image: ghcr.io/hyperme-sh/hypermesh-gateway/runtime:v0.2.1
+    port: 8000
+    configMap: gateway-config
+    secret: gateway-secrets
+    healthPath: /api/v1/health/
+  plane:
+    enabled: true
+    image: ghcr.io/hyperme-sh/hypermesh-plane/core:v0.2.3
+    port: 8000
+    configMap: plane-config
+    secret: plane-secrets
+    accountingBackend: internal
