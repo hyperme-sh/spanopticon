@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from intake.admin import migrate, members
 from intake.store import Store, Principal, Refusal
@@ -20,10 +22,14 @@ class PostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.admin = os.environ["INTAKE_CONTRACT_ADMIN_DSN"]
+        runtime_dsn = os.environ["INTAKE_CONTRACT_DSN"]
+        password = conninfo_to_dict(runtime_dsn)["password"]
         with psycopg.connect(cls.admin, row_factory=dict_row) as db:
             migrate(db)
             db.execute(
-                "CREATE ROLE intake_contract LOGIN PASSWORD 'intake-contract-only' NOSUPERUSER NOBYPASSRLS"
+                sql.SQL(
+                    "CREATE ROLE intake_contract LOGIN PASSWORD {} NOSUPERUSER NOBYPASSRLS"
+                ).format(sql.Literal(password))
             )
             db.execute("GRANT USAGE ON SCHEMA feedback TO intake_contract")
             db.execute(
@@ -32,7 +38,7 @@ class PostgresTests(unittest.TestCase):
             db.execute(
                 "GRANT SELECT,INSERT,UPDATE,DELETE ON feedback.consent,feedback.consent_history,feedback.report,feedback.decision,feedback.erasure TO intake_contract"
             )
-        cls.store = Store(os.environ["INTAKE_CONTRACT_DSN"])
+        cls.store = Store(runtime_dsn)
         cls.store.ready()
 
     def setUp(self):

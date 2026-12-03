@@ -11,15 +11,6 @@ jobs:
   contracts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: intake-contract-admin
-          POSTGRES_DB: intake_contract
-        ports: ['5432/tcp']
-        options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,9 +20,31 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install --require-hashes -r intake/requirements.lock
       - name: Offline API and PostgreSQL storage contracts
-        env:
-          INTAKE_CONTRACT_ADMIN_DSN: postgresql://postgres:intake-contract-admin@127.0.0.1:${{ job.services.postgres.ports[5432] }}/intake_contract
-          INTAKE_CONTRACT_DSN: postgresql://intake_contract:intake-contract-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/intake_contract
-        run: python -m unittest discover -s intake/tests -v
+        shell: bash
+        run: |
+          set -euo pipefail
+          admin_password=$(python -c 'import secrets; print(secrets.token_hex(24))')
+          app_password=$(python -c 'import secrets; print(secrets.token_hex(24))')
+          printf '::add-mask::%s\n' "$admin_password" "$app_password"
+          database=$(POSTGRES_PASSWORD="$admin_password" docker run --detach --rm \
+            --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD \
+            --env POSTGRES_DB=intake_contract postgres:16)
+          trap 'docker rm --force "$database" >/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if docker exec "$database" pg_isready -h 127.0.0.1 -d intake_contract >/dev/null; then
+              break
+            fi
+            if (( attempt == 30 )); then
+              echo 'Intake fixture database did not become ready' >&2
+              exit 1
+            fi
+            sleep 2
+          done
+
+          binding=$(docker port "$database" 5432/tcp)
+          INTAKE_CONTRACT_ADMIN_DSN="postgresql://postgres:${admin_password}@${binding}/intake_contract" \
+          INTAKE_CONTRACT_DSN="postgresql://intake_contract:${app_password}@${binding}/intake_contract" \
+            python -m unittest discover -s intake/tests -v
       - name: Build service artifact without publication
         run: docker build -f intake/Dockerfile -t feedback-intake-contract .
