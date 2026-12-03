@@ -150,5 +150,5 @@ def write_lock(layout, reference, output):
     content = (json.dumps(lock, sort_keys=True, indent=2) + '\n').encode()
     # Invalid input never creates output; an existing file or symlink is not replaced.
     with open_directory(output.parent.resolve(strict=True)) as parent:
-        write_new(parent, output.name, content, mode=0o644)
+        write_new(parent, output.name, content)
     return lock

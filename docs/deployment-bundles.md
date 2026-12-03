@@ -29,7 +29,8 @@ The verifier checks the raw manifest hash, supported media types, config bytes,
 all layer sizes and hashes, and agreement between the bundle metadata and actual
 Compose/Helm layer descriptors. It refuses malformed metadata, duplicate JSON
 keys, untagged or digest-selected component images, unexpected layers, symlink blob paths and
-oversized content. Output creation is exclusive; existing files and symlinks are
+oversized content. The lock is created with owner-only permissions. Creation is
+exclusive; existing files and symlinks are
 not replaced. Validation failures do not create a lock. I/O failures during the
 final write may leave a partial file for inspection.
 
