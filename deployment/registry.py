@@ -2,13 +2,13 @@
 import base64
 import hashlib
 import json
-from pathlib import Path
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
 from deployment import bundle as b
+from deployment.artifact_files import blob_directory, new_output, write_new
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -94,13 +94,13 @@ def fetch_test(repository, selector, next_version, output, client=None):
     b.require(b.matches(b.VERSION, next_version), 'Expected next MAJOR.MINOR.PATCH')
     b.require(selector == 'test' or b.matches(re.escape(next_version)+r'-test\.(0|[1-9][0-9]*)', selector),
               'Only test or an exact test candidate on the declared next version is accepted')
-    output = Path(output)
-    # Reserve exclusively before writing. Failed downloads remain inspectable without a selection receipt.
-    output.mkdir(mode=0o700)
-    blobs = output/'blobs/sha256'
-    blobs.mkdir(parents=True)
     client = client or GHCR(repository)
     b.require(client.repository == repository, 'Registry client repository mismatch')
+    with new_output(output) as layout, blob_directory(layout, create=True) as blobs:
+        return fetch_layout(client, repository, selector, next_version, layout, blobs)
+
+
+def fetch_layout(client, repository, selector, next_version, layout, blobs):
     raw, headers = client.get('manifests', selector, b.MAX_METADATA)
     digest = 'sha256:' + hashlib.sha256(raw).hexdigest()
     b.require(headers.get('Docker-Content-Digest') == digest, 'Registry manifest digest header mismatch')
@@ -116,25 +116,21 @@ def fetch_test(repository, selector, next_version, output, client=None):
         b.require(isinstance(layer,dict) and layer.get('mediaType') in (b.BUNDLE,*b.ASSETS.values()), 'Unexpected layer')
         b.descriptor(layer,layer['mediaType']); types.append(layer['mediaType'])
     b.require(len(set(types)) == 3 and sum(x['size'] for x in layers) <= b.MAX_TOTAL, 'Invalid layer inventory or total size')
-    (blobs/digest.split(':')[1]).write_bytes(raw)
+    b.write_blob(blobs, digest, raw)
     for item in [manifest['config'],*layers]:
         limit = b.MAX_METADATA if item['mediaType'] in (b.EMPTY,b.BUNDLE) else b.MAX_TOTAL
         b.require(item['size'] <= limit, 'Metadata size exceeds limit')
         data, _ = client.get('blobs', item['digest'], item['size'])
         b.require(len(data) == item['size'] and 'sha256:'+hashlib.sha256(data).hexdigest() == item['digest'], 'Downloaded blob size or digest mismatch')
-        target = blobs/item['digest'].split(':')[1]
-        if target.exists():
-            b.require(target.read_bytes() == data, 'Conflicting blob')
-        else:
-            target.write_bytes(data)
+        b.write_blob(blobs, item['digest'], data)
     reference = repository+'@'+digest
-    lock = b.verify(output, reference)
+    lock = b.verify_blobs(blobs, reference)
     b.require(lock['candidate'].startswith(next_version+'-test.'), 'Resolved test belongs to another next version')
     b.require(selector == 'test' or selector == lock['candidate'], 'Selected test tag and bundle candidate differ')
-    (output/'deployment.lock.json').write_text(json.dumps(lock,sort_keys=True,indent=2)+'\n')
-    (output/'oci-layout').write_text('{"imageLayoutVersion":"1.0.0"}\n')
+    write_new(layout, 'deployment.lock.json', (json.dumps(lock, sort_keys=True, indent=2) + '\n').encode())
+    write_new(layout, 'oci-layout', b'{"imageLayoutVersion":"1.0.0"}\n')
     # Written last: consumers refuse partial downloads. This is transport identity, not production admission.
-    receipt = {'schema':1,'channel':'test','selector':selector,'next':next_version,
-               'bundle_reference':reference,'candidate':lock['candidate']}
-    (output/'selection.json').write_text(json.dumps(receipt,sort_keys=True,indent=2)+'\n')
-    return receipt
+    selection = {'schema':1,'channel':'test','selector':selector,'next':next_version,
+                 'bundle_reference':reference,'candidate':lock['candidate']}
+    write_new(layout, 'selection.json', (json.dumps(selection, sort_keys=True, indent=2) + '\n').encode())
+    return selection
