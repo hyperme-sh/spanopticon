@@ -118,7 +118,8 @@ Challenge deletion also ends lookup by the old challenge ID and idempotency key,
 
 Stop all verification API and worker replicas and finish any in-flight provider
 request. On the operator host, record the exact token issuer, tenant UUID and
-case-sensitive subject against the authoritative verification key file.
+case-sensitive subject against the authoritative verification key file. Keep
+the writable authority file in an operator-owned, mode-0700 directory.
 
 ```sh
 python3 -m verification.erasure record --authority "$authority" \

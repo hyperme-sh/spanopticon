@@ -20,7 +20,10 @@ def qualify(root, account, container):
     name = f"cold/verification-{stamp}-{uuid4().hex}.tar"
     upload = ["az", "storage", "blob", "upload", "--account-name", account, "--container-name", container,
               "--name", name, "--auth-mode", "login", "--only-show-errors", "--output", "json"]
-    state, inbox, secret = (root / n for n in ("state.db", "mailbox.db", "authority"))
+    state, inbox = (root / n for n in ("state.db", "mailbox.db"))
+    authority_dir = root / "authority"
+    authority_dir.mkdir(mode=0o700)
+    secret = authority_dir / "key"
     secret.write_bytes(os.urandom(32))
     with patch.dict(os.environ, VERIFICATION_DB=str(state), VERIFICATION_MAILBOX=str(inbox),
                     VERIFICATION_KEY_FILE=str(secret), VERIFICATION_DELIVERY_MODE="local"):
