@@ -91,3 +91,14 @@ class StartupTests(unittest.TestCase):
             self.execute()
         self.assertEqual(self.calls, [])
         self.assertEqual(list(separate.iterdir()), [])
+
+    def test_missing_state_under_linked_parent_creates_nothing(self):
+        target = Path(self.temp.name) / 'outside'
+        target.mkdir(mode=0o700)
+        linked = Path(self.temp.name) / 'linked'
+        linked.symlink_to(target, target_is_directory=True)
+        self.directory = linked / 'state'
+        with self.assertRaisesRegex(ValueError, 'real directory path'):
+            self.execute()
+        self.assertEqual(self.calls, [])
+        self.assertFalse((target / 'state').exists())

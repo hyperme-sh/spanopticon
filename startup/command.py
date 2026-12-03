@@ -99,18 +99,28 @@ class Owners:
             return json.loads(completed.stdout)
 
 
-def main(argv=None):
+def configured_path(value, supplied):
+    selected = Path(value).absolute()
+    if supplied is not None and supplied.absolute() != selected:
+        raise ValueError('Startup path differs from deployment configuration')
+    return selected
+
+
+def main(argv=None, *, environment=None):
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config',type=Path,required=True)
-    parser.add_argument('--state-dir',type=Path,required=True)
+    parser.add_argument('--config', type=Path, help='Confirm STARTUP_IDENTITY_CONFIG_FILE')
+    parser.add_argument('--state-dir', type=Path, help='Confirm STARTUP_STATE_DIRECTORY')
     args=parser.parse_args(argv)
+    environment = os.environ if environment is None else environment
     try:
-        if os.environ.get('STARTUP_IDENTITY_ENABLED')!='1':raise ValueError('Disabled')
-        config=load(args.config)
-        owners=Owners(os.environ,args.config)
+        if environment.get('STARTUP_IDENTITY_ENABLED')!='1':raise ValueError('Disabled')
+        config_path = configured_path(environment['STARTUP_IDENTITY_CONFIG_FILE'], args.config)
+        state_dir = configured_path(environment['STARTUP_STATE_DIRECTORY'], args.state_dir)
+        config=load(config_path)
+        owners=Owners(environment,config_path)
         from .contract import validate
-        result=run(config,args.state_dir,owners,validate=validate,fingerprint=fingerprint)
+        result=run(config,state_dir,owners,validate=validate,fingerprint=fingerprint)
     except (ValueError,OSError,KeyError,subprocess.SubprocessError):
         print('Startup reconciliation refused; check private configuration and owner status.',file=sys.stderr)
         return 1

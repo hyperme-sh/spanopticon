@@ -51,6 +51,16 @@ def private_directory(path):
 
 
 @contextmanager
+def state_directory(path):
+    selected = Path(path).absolute()
+    if selected.parent.resolve() != selected.parent:
+        raise ValueError('Startup state must use a real directory path')
+    selected.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with private_directory(selected) as descriptor:
+        yield descriptor
+
+
+@contextmanager
 def state_lock(directory):
     flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
     descriptor = os.open('lock', flags, 0o600, dir_fd=directory)
@@ -103,9 +113,7 @@ def result(step,value,stamp,person_id):
 def run(config, state_dir, call, *, validate, fingerprint):
     # Validate every binding before opening the state directory or calling peers.
     config=validate(config);stamp=fingerprint(config)
-    directory=Path(state_dir)
-    directory.mkdir(mode=0o700,parents=True,exist_ok=True)
-    with private_directory(directory) as state_fd, state_lock(state_fd):
+    with state_directory(state_dir) as state_fd, state_lock(state_fd):
         try:
             descriptor = os.open('state.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=state_fd)
             state = json.loads(read_private_descriptor(descriptor))
