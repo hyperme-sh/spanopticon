@@ -37,7 +37,7 @@ jobs:
       - name: Check and render a synthetic coordinated release
         run: |
           python3 scripts/check_release.py --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json
-          python3 scripts/render_release.py --artifact-qualification-only --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json --assurance-config examples/assurance/kyc.json --output "$RUNNER_TEMP/release-example"
+          RELEASE_RENDER_OUTPUT="$RUNNER_TEMP/release-example" python3 scripts/render_release.py --artifact-qualification-only --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json --assurance-config examples/assurance/kyc.json
           SPANOPTICON_SECRET_KYC_CLIENT_FILE=/dev/null docker compose -f "$RUNNER_TEMP/release-example/api/compose.yaml" config --quiet
           SPANOPTICON_SECRET_KYC_CLIENT_FILE=/dev/null docker compose -f "$RUNNER_TEMP/release-example/worker/compose.yaml" config --quiet
       - name: Validate enterprise configurations
