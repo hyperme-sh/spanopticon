@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -68,6 +69,14 @@ class DeploymentBundleTests(unittest.TestCase):
         for key in ('candidate','source_revision','components','deployment_assets'):
             self.assertEqual(lock[key],self.fixture.bundle[key])
         self.assertNotIn('channel',lock)
+
+    def test_lock_is_writable_only_by_owner_with_a_permissive_umask(self):
+        previous_umask = os.umask(0)
+        try:
+            b.write_lock(self.root, self.fixture.reference, self.output)
+        finally:
+            os.umask(previous_umask)
+        self.assertEqual(self.output.stat().st_mode & 0o777, 0o644)
 
     def test_cli_works_without_registry_or_cluster(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/lock_deployment.py'),
