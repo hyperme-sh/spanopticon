@@ -1,8 +1,10 @@
 """Verify owner-qualified OCI image archives before a byte-preserving test copy."""
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import tarfile
 import zipfile
 from deployment import bundle as b
@@ -20,8 +22,23 @@ INDEX='application/vnd.oci.image.index.v1+json'
 CONFIG='application/vnd.oci.image.config.v1+json'
 
 
+def _open_regular(path, flags):
+    descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise ValueError('Owner image input must be a regular file')
+    return descriptor
+
+
+def _digest(stream):
+    digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    stream.seek(0)
+    return 'sha256:' + digest
+
+
 def sha(path):
-    with Path(path).open('rb') as stream:return 'sha256:'+hashlib.file_digest(stream,'sha256').hexdigest()
+    with open(path, 'rb', opener=_open_regular) as stream:
+        return _digest(stream)
 
 
 def pin(value):
@@ -62,29 +79,50 @@ def provenance(value,run,artifact):
               and linked.get('head_repository_id')==run['repository']['id'],'Artifact provenance mismatch')
 
 
-def unpack(value,archive,output):
-    value=pin(value);b.require(sha(archive)==value['artifact_digest'],'Owner artifact ZIP digest mismatch')
-    output=Path(output);output.mkdir(mode=0o700)
-    with zipfile.ZipFile(archive) as zipped:
-        names=zipped.namelist()
-        b.require(len(names)==len(set(names)) and set(names) in (
-            {'image.tar','image.sha256','image.ref'},
-            {'image.tar','image.sha256','image.ref','runtime-inputs.json'}),'Unexpected runtime artifact contents')
-        for item in zipped.infolist():
-            b.require(item.file_size<=(LIMIT if item.filename=='image.tar' else b.MAX_METADATA),'Artifact member too large')
-            b.require((item.external_attr>>16)&0o170000 not in (0o120000,),'Artifact symlink refused')
-            with zipped.open(item) as source,(output/item.filename).open('xb') as target:shutil.copyfileobj(source,target)
-    b.require((output/'image.sha256').read_text().strip()==value['archive_digest'].removeprefix('sha256:'),
-              'Owner checksum differs from pinned archive')
-    return verify(value,output/'image.tar')
+def unpack(value, archive, output):
+    value = pin(value)
+    with open(archive, 'rb', opener=_open_regular) as source:
+        b.require(_digest(source) == value['artifact_digest'], 'Owner artifact ZIP digest mismatch')
+        with zipfile.ZipFile(source) as zipped:
+            files = ('image.tar', 'image.sha256', 'image.ref')
+            if 'runtime-inputs.json' in zipped.namelist():
+                files += ('runtime-inputs.json',)
+            b.require(sorted(zipped.namelist()) == sorted(files), 'Unexpected runtime artifact contents')
+            for name in files:
+                item = zipped.getinfo(name)
+                limit = LIMIT if name == 'image.tar' else b.MAX_METADATA
+                b.require(item.file_size <= limit, 'Artifact member too large')
+                b.require(stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG),
+                          'Artifact member must be a regular file')
+            checksum = zipped.read('image.sha256').decode().strip()
+            b.require(checksum == value['archive_digest'].removeprefix('sha256:'),
+                      'Owner checksum differs from pinned archive')
+
+            output = Path(output)
+            output.mkdir(mode=0o700)
+            with zipped.open('image.tar') as member, (output / 'image.tar').open('x+b') as target:
+                shutil.copyfileobj(member, target)
+                target.seek(0)
+                validated = _verify_archive(value, target)
+            for name in files[1:]:
+                with zipped.open(name) as member, (output / name).open('xb') as target:
+                    shutil.copyfileobj(member, target)
+    return validated
 
 
-def verify(value,path):
-    value=pin(value);path=Path(path)
-    b.require(path.stat().st_size<=LIMIT and (value['schema']==2 or sha(path)==value['archive_digest']),'Image archive digest mismatch')
+def verify(value, path):
+    value = pin(value)
+    with open(path, 'rb', opener=_open_regular) as stream:
+        return _verify_archive(value, stream)
+
+
+def _verify_archive(value, stream):
+    b.require(os.fstat(stream.fileno()).st_size <= LIMIT
+              and (value['schema'] == 2 or _digest(stream) == value['archive_digest']),
+              'Image archive digest mismatch')
     verified={}
     runtime_configs=set()
-    with tarfile.open(path,mode='r:') as archive:
+    with tarfile.open(fileobj=stream,mode='r:') as archive:
         members={}
         for item in archive:
             b.require(len(members)<4096 and item.name not in members and
