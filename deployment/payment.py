@@ -90,7 +90,8 @@ def render(plan):
         service = {'image': image, 'restart': 'unless-stopped', 'profiles': ['production-payment'],
                    'environment': env, 'read_only': True, 'cap_drop': ['ALL'],
                    'security_opt': ['no-new-privileges:true'], 'user': '65532:65532',
-                   'tmpfs': ['/tmp:rw,nosuid,noexec,size=33554432'], 'secrets': compose_secrets}
+                   'tmpfs': ['/tmp:rw,nosuid,noexec,nodev,size=33554432,mode=0700,uid=65532,gid=65532'],
+                   'secrets': compose_secrets}
         container = {'name': role, 'image': image, 'env': kube_env, 'volumeMounts': mounts,
                      'securityContext': {'runAsNonRoot': True, 'runAsUser': 65532, 'runAsGroup': 65532,
                                          'readOnlyRootFilesystem': True, 'allowPrivilegeEscalation': False,
@@ -117,6 +118,7 @@ def render(plan):
         require(re.fullmatch(r'[0-9]+(?:\.[0-9]+)?Gi', memory), 'Expected Gi memory')
         service['mem_limit'] = int(float(memory[:-2]) * 1024**3)
         compose['services'][role] = service
+        # Each role has its own pod and scratch volume. The worker writes its health file here.
         container['volumeMounts'].append({'name': 'tmp', 'mountPath': '/tmp'})
         volumes.append({'name': 'tmp', 'emptyDir': {'medium': 'Memory', 'sizeLimit': '32Mi'}})
         items.append({'apiVersion': 'apps/v1', 'kind': 'Deployment', 'metadata': {'name': role},

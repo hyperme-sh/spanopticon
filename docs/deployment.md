@@ -22,6 +22,8 @@ needed. The image is private only if its registry enforces that; configure
 registry login separately. Compose does not supply HTTP readiness probes because
 minimal images may contain neither a shell nor an HTTP client. Verify both health
 endpoints externally before sending traffic.
+The container's `/tmp` uses a memory-backed mount owned by UID and GID 65532
+with mode `0700` and execution, device files, and setuid disabled.
 
 ## Kubernetes
 
@@ -30,6 +32,8 @@ default-deny NetworkPolicy scoped to the generated application pods. It creates 
 credentials, storage, workload identity or cloud resources. The pod disables
 automatic service-account token mounting, drops capabilities and uses the runtime
 default seccomp profile.
+Each generated pod has a single workload container and its own bounded,
+memory-backed `emptyDir` at `/tmp`.
 
 Before applying, add narrowly scoped network policies for authorized callers,
 DNS and required dependencies, plus reviewed credential/image-pull-secret and
