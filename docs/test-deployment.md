@@ -84,14 +84,13 @@ means setting `SPANOPTICON_SECRET_KYC_CLIENT_FILE` to the operator-owned
 file; use the corresponding variable for your configured credential name.
 
 ```sh
-TEST_DEPLOY_CONTEXT=your-test-docker-context python scripts/deploy_test_bundle.py \
-  --bundle ./candidate --engine compose --name example-test \
-  --assurance-config examples/assurance/kyc.json --output ./compose-plan
+TEST_DEPLOY_NAME=example-test TEST_DEPLOY_CONTEXT=your-test-docker-context \
+  python scripts/deploy_test_bundle.py --bundle ./candidate --engine compose \
+  --assurance-config examples/assurance/kyc.json
 
-TEST_DEPLOY_CONTEXT=your-test-docker-context python scripts/deploy_test_bundle.py \
-  --bundle ./candidate --engine compose --name example-test \
-  --assurance-config examples/assurance/kyc.json --output ./compose-apply \
-  --apply --timeout 180
+TEST_DEPLOY_NAME=example-test TEST_DEPLOY_CONTEXT=your-test-docker-context \
+  python scripts/deploy_test_bundle.py --bundle ./candidate --engine compose \
+  --assurance-config examples/assurance/kyc.json --apply --timeout 180
 ```
 
 Plans run Compose normalization and validate the exact component/image inventory,
@@ -99,8 +98,10 @@ healthchecks and assurance secret source/target mapping. Ambient Compose overrid
 and `.env` discovery are disabled. Application uses the frozen normalized content,
 without builds, and waits for health using
 [`docker compose up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/).
-Set `TEST_DEPLOY_CONTEXT` to the intended test target. Use `--context` to
-confirm the configured value.
+Set `TEST_DEPLOY_CONTEXT` and `TEST_DEPLOY_NAME` to the intended test target and
+name. Output defaults to `compose-plan` or `compose-apply` for Compose and
+`helm-plan` or `helm-apply` for Helm. Set `TEST_DEPLOY_OUTPUT` to override that
+path. The `--context`, `--name`, and `--output` flags confirm the configured values.
 
 ## Helm plan and apply
 
@@ -109,14 +110,13 @@ selected assurance Secrets (each with a `token` key) in that namespace before
 apply, and any image-pull credentials required by the chart.
 
 ```sh
-TEST_DEPLOY_CONTEXT=your-test-kube-context python scripts/deploy_test_bundle.py \
-  --bundle ./candidate --engine helm --name example-test \
-  --assurance-config examples/assurance/kyc.json --output ./helm-plan
+TEST_DEPLOY_NAME=example-test TEST_DEPLOY_CONTEXT=your-test-kube-context \
+  python scripts/deploy_test_bundle.py --bundle ./candidate --engine helm \
+  --assurance-config examples/assurance/kyc.json
 
-TEST_DEPLOY_CONTEXT=your-test-kube-context python scripts/deploy_test_bundle.py \
-  --bundle ./candidate --engine helm --name example-test \
-  --assurance-config examples/assurance/kyc.json --output ./helm-apply \
-  --apply --timeout 180
+TEST_DEPLOY_NAME=example-test TEST_DEPLOY_CONTEXT=your-test-kube-context \
+  python scripts/deploy_test_bundle.py --bundle ./candidate --engine helm \
+  --assurance-config examples/assurance/kyc.json --apply --timeout 180
 ```
 
 Helm plans render the verified chart locally. Apply uses

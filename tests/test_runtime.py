@@ -34,17 +34,23 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(set(data),{'compose','helm'})
         self.assertFalse((self.layout/'fixture').exists())
 
-    def test_deploy_command_uses_only_the_configured_test_context(self):
-        args = ['--bundle', str(self.layout), '--engine', 'helm', '--name', 'example-test',
-                '--assurance-config', 'examples/assurance/kyc.json', '--output', str(self.output)]
-        with (patch.dict(os.environ, TEST_DEPLOY_CONTEXT='kind-approved'),
+    def test_deploy_command_uses_only_the_configured_test_target(self):
+        args = ['--bundle', str(self.layout), '--engine', 'helm',
+                '--assurance-config', 'examples/assurance/kyc.json']
+        environment = {'TEST_DEPLOY_CONTEXT': 'kind-approved', 'TEST_DEPLOY_NAME': 'example-test',
+                       'TEST_DEPLOY_OUTPUT': str(self.output)}
+        with (patch.dict(os.environ, environment),
               patch('scripts.deploy_test_bundle.deploy', return_value={'result': 'validated-plan'}) as deploy,
               patch('sys.stderr'), patch('sys.stdout')):
-            with self.assertRaises(SystemExit):
-                deploy_command([*args, '--context', 'another-context'])
+            for flag, other in [('--context', 'another-context'), ('--name', 'other-test'),
+                                ('--output', str(self.root / 'other'))]:
+                with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                    deploy_command([*args, flag, other])
             deploy.assert_not_called()
-            deploy_command([*args, '--context', 'kind-approved'])
+            deploy_command([*args, '--context', 'kind-approved', '--name', 'example-test', '--output', str(self.output)])
             self.assertEqual(deploy.call_args.kwargs['context'], 'kind-approved')
+            self.assertEqual(deploy.call_args.args[2], 'example-test')
+            self.assertEqual(deploy.call_args.args[4], self.output)
 
     def test_chart_expansion_and_unsafe_members_rejected(self):
         payloads=[gzip.compress(b'x'*(r.LIMIT+1))]
