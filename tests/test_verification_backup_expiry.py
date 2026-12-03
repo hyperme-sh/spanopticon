@@ -28,3 +28,10 @@ class BackupExpiry(unittest.TestCase):
             self.assertEqual(expire(root, 1, apply=True, now=now)["eligible_archives"], 1)
             self.assertFalse(boundary.exists())
             self.assertEqual(len(list(root.iterdir())), 5)
+
+    def test_expiry_refuses_a_shared_directory(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root.chmod(0o750)
+            with self.assertRaisesRegex(ValueError, "owner-only"):
+                expire(root, 1, apply=True)
