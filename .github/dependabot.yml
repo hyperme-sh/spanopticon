@@ -1,0 +1,46 @@
+version: 2
+updates:
+  - package-ecosystem: "docker"
+    directories:
+      - "/examples/operator"
+      - "/examples/settlement"
+      - "/intake"
+      - "/profiles/minimum"
+      - "/startup"
+      - "/verification"
+      - "/verification/fixtures/backup"
+      - "/verification/fixtures/operator"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      docker-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      github-actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: "pip"
+    directories:
+      - "/"
+      - "/examples/operator"
+      - "/examples/settlement"
+      - "/intake"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      pip-minor-and-patch:
+        update-types:
+          - minor
+          - patch
