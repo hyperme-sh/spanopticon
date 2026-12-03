@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 import yaml
 from deployment import owner_image as image
 
@@ -57,6 +58,28 @@ class OwnerImageTests(unittest.TestCase):
         with self.archive.open('ab') as stream:stream.write(b'x')
         with self.assertRaisesRegex(ValueError,'archive digest'):image.verify(self.value,self.archive)
 
+    def test_legacy_archive_hashing_and_unpack_use_the_same_open_file(self):
+        path = self.root / 'artifact.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.write(self.archive, 'image.tar')
+            archive.writestr('image.sha256', self.value['archive_digest'].removeprefix('sha256:') + '\n')
+            archive.writestr('image.ref', 'fixture-image')
+            archive.writestr('runtime-inputs.json', '{}')
+        value = {**self.value, 'artifact_digest': image.sha(path)}
+        output = self.root / 'qualified'
+
+        with patch.object(image, 'open', create=True, wraps=open) as opened:
+            self.assertEqual(image.unpack(value, path, output), image.verify(value, self.archive))
+        self.assertEqual([call.args[0] for call in opened.call_args_list], [path, self.archive])
+        self.assertEqual((output / 'image.tar').read_bytes(), self.archive.read_bytes())
+        self.assertEqual((output / 'runtime-inputs.json').read_text(), '{}')
+
+    def test_linked_image_input_is_refused(self):
+        link = self.root / 'linked.tar'
+        link.symlink_to(self.archive)
+        with self.assertRaises(OSError):
+            image.verify(self.value, link)
+
     def test_owner_provenance_binds_the_original_repository_id(self):
         repo = {'id': 1439103692, 'full_name': 'hyperme-sh/gateway'}
         run = dict(id=1, head_sha='a'*40, head_branch='main', event='push',
@@ -85,6 +108,17 @@ class OwnerImageTests(unittest.TestCase):
         with patch.object(cli,'command') as execute:
             with self.assertRaisesRegex(ValueError,'Only the main'):cli.publish(self.value,self.archive,{})
             execute.assert_not_called()
+
+    def test_cli_selects_owner_pins_and_the_job_temporary_directory(self):
+        spec = importlib.util.spec_from_file_location('owner_cli', Path(__file__).parents[1] / 'scripts/owner_image.py')
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        owner = 'hypermesh-gateway'
+        env = {'RUNNER_TEMP': str(self.root), 'GITHUB_RUN_ID': '27', 'GITHUB_RUN_ATTEMPT': '2'}
+        self.assertEqual(cli.read_owner_pin(owner)['owner'], owner)
+        self.assertEqual(cli.owner_directory(owner, env), self.root.resolve() / 'owner-image-27-2-hypermesh-gateway')
+        with self.assertRaisesRegex(ValueError, 'Invalid owner image job identity'):
+            cli.owner_directory(owner, {**env, 'GITHUB_RUN_ID': 'unknown'})
 
     def test_pinned_oras_missing_manifest_diagnostic(self):
         spec=importlib.util.spec_from_file_location('owner_cli',Path(__file__).parents[1]/'scripts/owner_image.py')

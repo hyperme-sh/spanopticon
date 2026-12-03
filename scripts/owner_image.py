@@ -12,6 +12,25 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from deployment import bundle as b
 from deployment import owner_image as image
 
+PIN_DIRECTORY = Path(__file__).resolve().parents[1] / 'fleet/owner-images'
+PIN_FILES = {owner: PIN_DIRECTORY / (owner + '.json') for owner in image.OWNERS}
+
+
+def read_owner_pin(owner):
+    value = image.pin(b.document(PIN_FILES[owner].read_bytes()))
+    b.require(value['owner'] == owner, 'Selected image pin does not match the requested owner')
+    return value
+
+
+def owner_directory(owner, env):
+    run = env.get('GITHUB_RUN_ID', '')
+    attempt = env.get('GITHUB_RUN_ATTEMPT', '')
+    b.require(owner in PIN_FILES and b.matches(r'[1-9][0-9]*', run)
+              and b.matches(r'[1-9][0-9]*', attempt), 'Invalid owner image job identity')
+    scratch = Path(env['RUNNER_TEMP']).resolve(strict=True)
+    b.require(scratch.is_dir(), 'Expected the job temporary directory')
+    return scratch / f'owner-image-{run}-{attempt}-{owner}'
+
 
 def command(args, **kwargs):
     result=subprocess.run(args,stderr=subprocess.PIPE,timeout=1200,**kwargs)
@@ -108,16 +127,17 @@ def publish(value,archive,env):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('action',choices=['download','publish'])
-    parser.add_argument('--pin',type=Path,required=True);parser.add_argument('--directory',type=Path,required=True)
+    parser.add_argument('--owner', choices=PIN_FILES, required=True)
     parser.add_argument('--require-owner-token-scope',action='store_true')
-    args=parser.parse_args();value=image.pin(b.document(args.pin.read_bytes()))
+    args=parser.parse_args();value=read_owner_pin(args.owner)
+    directory = owner_directory(args.owner, os.environ)
     if args.action=='download':
         if args.require_owner_token_scope and value['owner']=='hypermesh-plane':
             owner_token_scope(value,b.document(command(['gh','api','installation/repositories?per_page=100'],stdout=subprocess.PIPE)))
-        download(value,args.directory)
+        download(value,directory)
     else:
-        receipt=publish(value,args.directory/'image.tar',os.environ)
-        (args.directory/'publication.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        report=publish(value,directory/'image.tar',os.environ)
+        (directory/'publication.json').write_text(json.dumps(report,indent=2)+'\n')
 
 
 if __name__=='__main__':main()

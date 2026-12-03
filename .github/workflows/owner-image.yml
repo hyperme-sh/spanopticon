@@ -34,7 +34,7 @@ jobs:
           export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry.XXXXXX")
           echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          python3 scripts/owner_image.py download --pin "fleet/owner-images/$OWNER.json" --directory "$RUNNER_TEMP/owner-image-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$OWNER"
+          python3 scripts/owner_image.py download --owner "$OWNER"
       - name: Exercise the real gateway Compose runtime
         if: inputs.owner == 'hypermesh-gateway'
         run: python3 scripts/check_owner_image_runtime.py --directory "$RUNNER_TEMP/owner-image-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$OWNER"
@@ -83,12 +83,12 @@ jobs:
           export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry.XXXXXX")
           echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          python3 scripts/owner_image.py download --pin "fleet/owner-images/$OWNER.json" --directory "$RUNNER_TEMP/owner-image-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$OWNER"
+          python3 scripts/owner_image.py download --owner "$OWNER"
       - name: Copy and read back exact test image bytes
         env:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
-        run: python3 scripts/owner_image.py publish --pin "fleet/owner-images/$OWNER.json" --directory "$RUNNER_TEMP/owner-image-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$OWNER"
+        run: python3 scripts/owner_image.py publish --owner "$OWNER"
       - name: Record registry publication
         run: cat "$RUNNER_TEMP/owner-image-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$OWNER/publication.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Clean job-owned image files and credentials
