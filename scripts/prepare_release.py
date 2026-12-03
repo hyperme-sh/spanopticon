@@ -2,6 +2,7 @@
 """Verify local first-build inputs without inventing a stable release baseline."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,15 +11,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from release.preparation import prepare
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('candidate', 'provenance', 'source-root'):
+    for name in ('candidate', 'source-root'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--provenance', type=Path, help='Confirm RELEASE_PREPARATION_FILE')
     parser.add_argument('--baseline-root', type=Path)
     parser.add_argument('--repository')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    provenance = Path(os.environ.get('RELEASE_PREPARATION_FILE', 'preparation.json')).absolute()
+    if args.provenance is not None and args.provenance.absolute() != provenance:
+        parser.error('Preparation file must match RELEASE_PREPARATION_FILE')
     try:
-        result = prepare(args.candidate, args.provenance, args.source_root,
+        result = prepare(args.candidate, provenance, args.source_root,
                          baseline_root=args.baseline_root, repository=args.repository)
     except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError):
         parser.exit(1, 'Preparation rejected: invalid source, lock, contract or artifact inputs\n')

@@ -1,11 +1,15 @@
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from release.preparation import prepare
+from scripts.prepare_release import main
 
 
 class PreparationTest(unittest.TestCase):
@@ -50,6 +54,23 @@ class PreparationTest(unittest.TestCase):
         self.assertFalse(result['publication_authorized'])
         self.assertEqual(result['components'], ['package'])
         self.assertEqual(result['purpose'], 'preparation-inputs-only')
+
+    def test_cli_reads_only_the_configured_preparation_file(self):
+        self.provenance.write_text(json.dumps(self.record))
+        args = ['--candidate', str(self.candidate), '--source-root', str(self.source)]
+        with (patch.dict(os.environ, RELEASE_PREPARATION_FILE=str(self.provenance)),
+              patch('sys.stdout', io.StringIO()) as stdout, patch('sys.stderr', io.StringIO())):
+            with self.assertRaises(SystemExit):
+                main([*args, '--provenance', str(self.output / 'other.json')])
+            main([*args, '--provenance', str(self.provenance)])
+        self.assertEqual(json.loads(stdout.getvalue())['source_revision'], self.record['source_revision'])
+
+    def test_refuses_a_linked_preparation_file(self):
+        target = self.output / 'actual.json'
+        target.write_text(json.dumps(self.record))
+        self.provenance.symlink_to(target)
+        with self.assertRaises(OSError):
+            prepare(self.candidate, self.provenance, self.source)
 
     def test_missing_source_or_lock_provenance_is_rejected(self):
         for field in ('source_revision', 'locks', 'artifacts'):

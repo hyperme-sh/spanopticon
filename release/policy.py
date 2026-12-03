@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 
+from deployment.artifact_files import open_regular
 from scripts.service_channels import REPOSITORY, TAG
 
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
@@ -54,8 +55,9 @@ def json_document(path):
         return result
     def invalid(value):
         raise PolicyError(f"Non-finite JSON number: {value}")
-    return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique,
-                      parse_constant=invalid)
+    with open_regular(path) as source:
+        return json.loads(source.read().decode('utf-8'), object_pairs_hook=unique,
+                          parse_constant=invalid)
 
 
 def contract_path(root, value):
