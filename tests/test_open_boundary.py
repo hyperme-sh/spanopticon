@@ -24,6 +24,30 @@ class BoundaryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scanner.violations([Path(scratch)/'missing'])
 
+    def test_checkout_paths_reject_paths_outside_the_checkout(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            parent = Path(scratch).resolve()
+            checkout = parent / 'checkout'
+            checkout.mkdir()
+            selected = checkout / 'package'
+            selected.mkdir()
+            self.assertEqual(scanner.checkout_paths(checkout, [selected]), [selected])
+            for path in (parent / 'outside.py', checkout / '..' / 'outside.py'):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'within the checkout'):
+                    scanner.checkout_paths(checkout, [path])
+
+    def test_symbolic_links_fail_the_scan(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            checkout = Path(scratch).resolve()
+            source = checkout / 'client.py'
+            source.write_text('processor_reference: str\n')
+            linked = checkout / 'linked.py'
+            linked.symlink_to(source)
+            with self.assertRaisesRegex(ValueError, 'real path within the checkout'):
+                scanner.checkout_paths(checkout, [linked])
+            with self.assertRaisesRegex(ValueError, 'symbolic link in open surface'):
+                scanner.violations([checkout])
+
     def test_generic_port_passes(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
