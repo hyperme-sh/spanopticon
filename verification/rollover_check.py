@@ -1,9 +1,9 @@
 """Exercise the verifier's single-key trust cutover in the disposable Helm realm."""
+import argparse
 import base64
 import json
 import os
 from pathlib import Path
-import sys
 import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -59,5 +59,14 @@ def main(stage, cfg, issuer, api):
         raise ValueError("Unknown rollover stage")
 
 
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("rotate", "verify"))
+    parser.add_argument("issuer")
+    parser.add_argument("api")
+    args = parser.parse_args(argv)
+    main(args.stage, Path.cwd(), args.issuer, args.api)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+    cli()

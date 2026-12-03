@@ -1,9 +1,9 @@
 """Cold-restore the local chart into a fresh PVC in the disposable kind cluster."""
+import argparse
 import base64
 import json
 from pathlib import Path
 import subprocess
-import sys
 from uuid import UUID, uuid4
 
 from verification import authority, store
@@ -80,9 +80,16 @@ def verify(cfg, issuer, api):
             key=str(uuid4()), expected=403)
 
 
-if __name__ == "__main__":
-    cfg, issuer = Path(sys.argv[1]), sys.argv[2]
-    if len(sys.argv) == 3:
-        drill(cfg, issuer)
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("issuer")
+    parser.add_argument("api", nargs="?")
+    args = parser.parse_args(argv)
+    if args.api is None:
+        drill(Path.cwd(), args.issuer)
     else:
-        verify(cfg, issuer, sys.argv[3])
+        verify(Path.cwd(), args.issuer, args.api)
+
+
+if __name__ == "__main__":
+    cli()

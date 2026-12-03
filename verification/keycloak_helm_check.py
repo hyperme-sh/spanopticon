@@ -1,8 +1,8 @@
 """Exercise the installed API with disposable Keycloak service-account tokens."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
-import sys
 import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -66,5 +66,14 @@ def main(cfg, issuer, api, restored=False):
 
 
 
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("issuer")
+    parser.add_argument("api")
+    parser.add_argument("--restored", action="store_true")
+    args = parser.parse_args(argv)
+    main(Path.cwd(), args.issuer, args.api, args.restored)
+
+
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4:] == ["--restored"])
+    cli()

@@ -1,10 +1,10 @@
 """Qualify human PKCE login and logout in the disposable local Helm realm."""
+import argparse
 import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import secrets
-import sys
 import time
 from pathlib import Path
 from threading import Thread
@@ -119,8 +119,20 @@ def check(cfg, issuer, api, retry=False):
     request(api + "/v1/evidence", token=token, expected=401)
 
 
-if __name__ == "__main__":
-    if sys.argv[1] == "prepare":
-        prepare(Path(sys.argv[2]))
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("prepare")
+    for action in ("check", "retry"):
+        command = actions.add_parser(action)
+        command.add_argument("issuer")
+        command.add_argument("api")
+    args = parser.parse_args(argv)
+    if args.action == "prepare":
+        prepare(Path.cwd())
     else:
-        check(Path(sys.argv[2]), sys.argv[3], sys.argv[4], retry=sys.argv[1] == "retry")
+        check(Path.cwd(), args.issuer, args.api, retry=args.action == "retry")
+
+
+if __name__ == "__main__":
+    cli()
