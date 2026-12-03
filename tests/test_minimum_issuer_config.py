@@ -37,7 +37,7 @@ class MinimumIssuerConfigTests(unittest.TestCase):
             root = Path(directory)
             accounts = root / 'accounts.json'
             accounts.write_text(json.dumps({'owner': {'tenant_id': 'tenant', 'subject': 'subject', 'password_hash': 'a' * 64}}))
-            accounts.chmod(0o444)
+            accounts.chmod(0o400)
             clients = root / 'clients.json'
             clients.write_text(json.dumps({'owner': {'tenant_id': 'tenant', 'password': 'original test credential'}}))
             previous_clients = clients.read_bytes()
@@ -47,7 +47,7 @@ class MinimumIssuerConfigTests(unittest.TestCase):
             self.assertEqual(account['subject'], 'subject')
             self.assertEqual(account['tenant_id'], 'tenant')
             self.assertTrue(verify_password('original test credential', account['password_hash']))
-            self.assertEqual(accounts.stat().st_mode & 0o777, 0o444)
+            self.assertEqual(accounts.stat().st_mode & 0o777, 0o400)
             self.assertEqual(clients.read_bytes(), previous_clients)
 
     def test_profile_rejects_other_or_linked_config_files(self):

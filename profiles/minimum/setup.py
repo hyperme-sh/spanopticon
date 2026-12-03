@@ -35,8 +35,8 @@ def setup(root):
 
 
 def upgrade_password_hashes(root):
-    accounts = read_config(root, 'accounts.json')
-    clients = read_config(root, 'clients.json')
+    accounts, mode = read_config(root, 'accounts.json')
+    clients, _ = read_config(root, 'clients.json')
     if accounts.keys() != clients.keys():
         raise ValueError('Client credentials differ from the configured accounts')
     for name, account in accounts.items():
@@ -49,7 +49,8 @@ def upgrade_password_hashes(root):
         try:
             json.dump(accounts, target)
             target.flush()
-            os.fchmod(target.fileno(), 0o444)
+            # Keep the access used by existing read-only mounts without adding permissions.
+            os.fchmod(target.fileno(), mode & 0o444)
             os.fsync(target.fileno())
             staged.replace(root / 'accounts.json')
         finally:

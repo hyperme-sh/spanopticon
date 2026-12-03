@@ -28,6 +28,6 @@ def read_config(directory, name):
             content = source.read(65537)
             if len(content) > 65536:
                 raise ValueError('Configuration exceeds its size limit')
-            return json.loads(content)
+            return json.loads(content), stat.S_IMODE(info.st_mode)
     finally:
         os.close(parent)

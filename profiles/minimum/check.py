@@ -37,7 +37,7 @@ def main(argv=None):
         directory = config_directory()
         if args.accounts is not None and args.accounts.absolute() != directory / 'clients.json':
             raise ValueError('Use clients.json under MINIMUM_CONFIG')
-        accounts = read_config(directory, 'clients.json')
+        accounts, _ = read_config(directory, 'clients.json')
     except (KeyError, OSError, ValueError):
         parser.error('Check MINIMUM_CONFIG and its private clients.json file')
     check(args.api, args.issuer, accounts)
