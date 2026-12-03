@@ -4,14 +4,16 @@ Render the inactive plan from FyberLabs/infra `scripts/owner-apps/contracts.py`,
 including `payment_worker` and `payment_events`, then use the same plan here:
 
 ```
-python3 -m deployment.payment --plan /private/owners.json \
-  --chart-version <existing-chart-version> --output /private/payment-output
+PAYMENT_PLAN_FILE=/private/owners.json PAYMENT_RENDER_OUTPUT=/private/payment-output \
+  python3 -m deployment.payment --chart-version "$chart_version"
 ```
 
 This writes `compose.yaml`, `chart.tgz`, and `bindings.json`. It does not install,
 publish, create secrets, or change any version. Supply the existing chart metadata
 version. The generator rejects enabled billing. This is separate from the generic
 TEST bundle installer and does not change its moving channel policy.
+The plan and output default to `owners.json` and `payment-output` in the working
+directory. `--plan` and `--output` confirm the configured paths.
 
 The output includes Payment HTTP, its worker, paid and archive relays, and the
 Plane/User consumers. Images, public variables, commands, relay filters, file

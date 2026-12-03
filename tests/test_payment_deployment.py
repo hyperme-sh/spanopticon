@@ -1,8 +1,11 @@
 import copy
 import json
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
-from deployment.payment import FLAGS, render
+from unittest.mock import patch
+from deployment.payment import FLAGS, main, render
 
 
 class PaymentDeployment(unittest.TestCase):
@@ -63,6 +66,22 @@ class PaymentDeployment(unittest.TestCase):
         self.plan['apps']['payment']['env']['EXAMPLE'] = {'value': '${SECRET}'}
         compose, _, _ = render(self.plan)
         self.assertEqual('$${SECRET}', compose['services']['payment']['environment']['EXAMPLE'])
+
+    def test_cli_confines_plan_and_output_to_configured_paths(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan = root / 'owners.json'
+            plan.write_text(json.dumps(self.plan))
+            output = root / 'nested/payment-output'
+            args = ['--chart-version', '1.0.0']
+            with patch.dict(os.environ, PAYMENT_PLAN_FILE=str(plan), PAYMENT_RENDER_OUTPUT=str(output)), patch('sys.stderr'):
+                for flag in ('--plan', '--output'):
+                    with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                        main([*args, flag, str(root / 'other')])
+                self.assertFalse(output.parent.exists())
+                main([*args, '--plan', str(plan), '--output', str(output)])
+            self.assertEqual({file.name for file in output.iterdir()}, {'compose.yaml', 'chart.tgz', 'bindings.json'})
+            self.assertEqual((output / 'bindings.json').stat().st_mode & 0o777, 0o600)
 
 
 if __name__ == '__main__': unittest.main()

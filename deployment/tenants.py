@@ -3,11 +3,13 @@ import argparse
 import base64
 import json
 import ipaddress
+import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from deployment.artifact_files import new_output, open_directory, open_regular, write_new
 from deployment.product_overlay import validate_tenant_version
 
 
@@ -160,15 +162,26 @@ def render(catalog):
     return outputs
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("catalog", type=Path)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    artifacts = render(json.loads(args.catalog.read_text()))
-    args.output.mkdir(exist_ok=False)
-    for uid, files in artifacts.items():
-        directory = args.output / uid
-        directory.mkdir()
-        for filename, value in files.items():
-            (directory / filename).write_text(json.dumps(value, indent=2) + "\n")
+    parser.add_argument("catalog", nargs="?", type=Path, help="Confirm TENANT_CATALOG_FILE")
+    parser.add_argument("output", nargs="?", type=Path, help="Confirm TENANT_RENDER_OUTPUT")
+    args = parser.parse_args(argv)
+    catalog = Path(os.environ.get('TENANT_CATALOG_FILE', 'catalog.json')).absolute()
+    output = Path(os.environ.get('TENANT_RENDER_OUTPUT', 'tenant-deployment')).absolute()
+    if args.catalog is not None and args.catalog.absolute() != catalog:
+        parser.error('Catalog must match TENANT_CATALOG_FILE')
+    if args.output is not None and args.output.absolute() != output:
+        parser.error('Output must match TENANT_RENDER_OUTPUT')
+    with open_regular(catalog) as source:
+        artifacts = render(json.loads(source.read().decode('utf-8')))
+    with new_output(output) as root:
+        for uid, files in artifacts.items():
+            os.mkdir(uid, mode=0o700, dir_fd=root)
+            with open_directory(uid, dir_fd=root) as directory:
+                for filename, value in files.items():
+                    write_new(directory, filename, (json.dumps(value, indent=2) + '\n').encode())
+
+
+if __name__ == "__main__":
+    main()
