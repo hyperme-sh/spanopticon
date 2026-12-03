@@ -11,9 +11,10 @@ from uuid import uuid4
 from verification.qualify import request
 
 
-def service_tokens(cfg, issuer):
+def service_tokens(issuer):
     tokens = {}
-    for name, secret in json.loads((cfg / "credentials.json").read_text()).items():
+    credentials = json.loads(Path("credentials.json").read_text())
+    for name, secret in credentials.items():
         form = urlencode({"grant_type": "client_credentials", "client_id": "minimum-" + name,
                           "client_secret": secret}).encode()
         with urlopen(issuer + "/protocol/openid-connect/token", data=form, timeout=10) as response:
@@ -36,7 +37,7 @@ def mailbox_code(cid):
 
 
 def main(cfg, issuer, api, restored=False):
-    tokens = service_tokens(cfg, issuer)
+    tokens = service_tokens(issuer)
     if restored:
         cid = (cfg / "restore-challenge-id").read_text()
         assert request(api + "/v1/evidence", token=tokens["owner"])["verified"]

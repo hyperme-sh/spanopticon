@@ -48,7 +48,6 @@ openssl rand 32 > "$cfg/secret"
 image="local-contact:$(git rev-parse HEAD)"
 docker build -f verification/Dockerfile -t "$image" .
 kind create cluster --name "$cluster" --image kindest/node:v1.37.0 --wait 120s
-node="$cluster-control-plane"
 kind load docker-image --name "$cluster" "$image"
 mode=${1:-local}
 adapter_options=()
@@ -74,12 +73,11 @@ start_forward() {
   done
   endpoint_port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+).*/\1/p' "$root/forward.log" | head -1)
   [[ -n $endpoint_port ]]
-  endpoint="127.0.0.1:$endpoint_port"
   api_url="http://127.0.0.1:$endpoint_port"
 }
 start_forward
 if [[ $mode == operator ]]; then
-  python3 -m verification.operator_helm_check "$cfg" "$issuer" "http://$endpoint" "$node"
+  run_verification verification.operator_helm_check "$issuer" "$api_url"
 else
   run_verification verification.keycloak_helm_check "$issuer" "$api_url"
   kill "$forward"
