@@ -32,7 +32,7 @@ def maintenance(spec, claim):
 
 
 def drill(cfg, issuer):
-    token = service_tokens(cfg, issuer)["owner"]
+    token = service_tokens(issuer)["owner"]
     payload = token.split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     scope = store.principal_scope(issuer, str(UUID(claims["tenant_id"])), claims["sub"])
@@ -72,8 +72,8 @@ else:
     kube("rollout", "status", "deploy/contact", "--timeout=90s")
 
 
-def verify(cfg, issuer, api):
-    tokens = service_tokens(cfg, issuer)
+def verify(issuer, api):
+    tokens = service_tokens(issuer)
     assert not request(api + "/v1/evidence", token=tokens["owner"])["verified"]
     assert request(api + "/v1/evidence", token=tokens["other"])["verified"]
     request(api + "/v1/challenges", token=tokens["owner"], body={"address": "operator@example.test"},
@@ -88,7 +88,7 @@ def cli(argv=None):
     if args.api is None:
         drill(Path.cwd(), args.issuer)
     else:
-        verify(Path.cwd(), args.issuer, args.api)
+        verify(args.issuer, args.api)
 
 
 if __name__ == "__main__":

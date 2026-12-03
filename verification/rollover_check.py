@@ -39,17 +39,17 @@ def main(stage, cfg, issuer, api):
     evidence = api + "/v1/evidence"
     old_path = cfg / "rollover-old.jwt"
     if stage == "rotate":
-        old = service_tokens(cfg, issuer)["other"]
+        old = service_tokens(issuer)["other"]
         assert request(evidence, token=old)["verified"]
         old_path.write_text(old)
         rotate(issuer)
-        new = service_tokens(cfg, issuer)["other"]
+        new = service_tokens(issuer)["other"]
         assert token_field(old, 0, "kid") != token_field(new, 0, "kid")
         request(evidence, token=new, expected=401)
         assert request(evidence, token=old)["verified"]
     elif stage == "verify":
         old = old_path.read_text()
-        tokens = service_tokens(cfg, issuer)
+        tokens = service_tokens(issuer)
         assert request(evidence, token=tokens["other"])["verified"]
         request(evidence, token=tokens["wrong-audience"], expected=401)
         request(evidence, token=old, expected=401)

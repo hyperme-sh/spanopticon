@@ -63,7 +63,7 @@ def check(cfg, issuer, api, retry=False):
     state = secrets.token_urlsafe(24)
     fields = {"client_id": CLIENT, "redirect_uri": CALLBACK, "response_type": "code", "scope": "openid",
               "code_challenge_method": "S256", "code_challenge": challenge, "state": state}
-    peers = service_tokens(cfg, issuer)
+    peers = service_tokens(issuer)
     with ThreadingHTTPServer(("127.0.0.1", 8765), Callback) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(channel="chrome")
