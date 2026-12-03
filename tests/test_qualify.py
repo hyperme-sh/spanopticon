@@ -10,6 +10,7 @@ from deployment import bundle as b
 from deployment.generate import chart_bytes
 from deployment.qualify import PORTAL_IMAGE, inputs, assemble_input, qualify
 from deployment.publish import admitted,QUALIFIER
+from scripts.qualify_fleet import main as qualification_command
 from runtime_fixture import runtime_fixture,ASSURANCE
 
 MANIFEST_DIGEST = 'sha256:' + 'a' * 64
@@ -163,6 +164,21 @@ class QualifyTests(unittest.TestCase):
         self.assertEqual(declaration,self.declaration)
         self.assertEqual(b.verify(self.output,reference)['candidate'],'0.24.0-test.7')
         self.assertFalse((self.output/'qualification.json').exists());self.assertFalse(self.calls)
+
+    def test_runtime_command_uses_only_the_runner_bundle_directory(self):
+        context = 'kind-spanopticon-fleet-test'
+        args = ['--inputs', str(self.source), '--kube-context', context]
+        expected = self.root / 'fleet-test-bundle'
+        with patch.dict(os.environ, RUNNER_TEMP=str(self.root)), patch('scripts.qualify_fleet.qualify') as run:
+            with patch('sys.stderr'), self.assertRaises(SystemExit):
+                qualification_command([*args, '--output', str(self.output)])
+            run.assert_not_called()
+            with patch('sys.stdout'):
+                qualification_command(args)
+                qualification_command([*args, '--output', str(expected)])
+            self.assertEqual(run.call_count, 2)
+            run.assert_called_with(self.source, expected, kube_context=context)
+
     def test_missing_inventory_is_not_a_fixture_fallback(self):
         (self.source/'test.json').unlink()
         with self.assertRaises(FileNotFoundError):inputs(self.source)
