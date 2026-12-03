@@ -65,11 +65,12 @@ selected images. This does not make a malicious repository trustworthy.
 Use the same registry selector to produce a tarball or ZIP. For example:
 
 ```sh
-python scripts/fetch_test_bundle.py --repository ghcr.io/hyperme-sh/spanopticon-fleet-test \
-  --selector test --next 0.24.0 --archive ./fleet.tar.gz
+TEST_BUNDLE_ARCHIVE_OUTPUT=./fleet.tar.gz python scripts/fetch_test_bundle.py \
+  --repository ghcr.io/hyperme-sh/spanopticon-fleet-test --selector test --next 0.24.0 --export-archive
 ```
 
-Use a `.zip` suffix for ZIP. Extract into an empty directory and use that
+Use a `.zip` suffix for ZIP. `--archive` requests an export and confirms the path
+configured by `TEST_BUNDLE_ARCHIVE_OUTPUT`. Extract into an empty directory and use that
 directory with the Compose or Helm commands below. The archive contains the
 verified registry blobs, deployment lock and selection receipt. The receipt
 identifies the selected GHCR manifest. Component image layers are pulled from
@@ -83,14 +84,12 @@ means setting `SPANOPTICON_SECRET_KYC_CLIENT_FILE` to the operator-owned
 file; use the corresponding variable for your configured credential name.
 
 ```sh
-python scripts/deploy_test_bundle.py \
+TEST_DEPLOY_CONTEXT=your-test-docker-context python scripts/deploy_test_bundle.py \
   --bundle ./candidate --engine compose --name example-test \
-  --context your-test-docker-context \
   --assurance-config examples/assurance/kyc.json --output ./compose-plan
 
-python scripts/deploy_test_bundle.py \
+TEST_DEPLOY_CONTEXT=your-test-docker-context python scripts/deploy_test_bundle.py \
   --bundle ./candidate --engine compose --name example-test \
-  --context your-test-docker-context \
   --assurance-config examples/assurance/kyc.json --output ./compose-apply \
   --apply --timeout 180
 ```
@@ -100,8 +99,8 @@ healthchecks and assurance secret source/target mapping. Ambient Compose overrid
 and `.env` discovery are disabled. Application uses the frozen normalized content,
 without builds, and waits for health using
 [`docker compose up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/).
-The CLI requires an explicit context; operators must ensure it is their intended
-test target. Context names themselves are not an environment authorization system.
+Set `TEST_DEPLOY_CONTEXT` to the intended test target. Use `--context` to
+confirm the configured value.
 
 ## Helm plan and apply
 
@@ -110,14 +109,12 @@ selected assurance Secrets (each with a `token` key) in that namespace before
 apply, and any image-pull credentials required by the chart.
 
 ```sh
-python scripts/deploy_test_bundle.py \
+TEST_DEPLOY_CONTEXT=your-test-kube-context python scripts/deploy_test_bundle.py \
   --bundle ./candidate --engine helm --name example-test \
-  --context your-test-kube-context \
   --assurance-config examples/assurance/kyc.json --output ./helm-plan
 
-python scripts/deploy_test_bundle.py \
+TEST_DEPLOY_CONTEXT=your-test-kube-context python scripts/deploy_test_bundle.py \
   --bundle ./candidate --engine helm --name example-test \
-  --context your-test-kube-context \
   --assurance-config examples/assurance/kyc.json --output ./helm-apply \
   --apply --timeout 180
 ```
