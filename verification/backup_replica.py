@@ -63,15 +63,18 @@ def transfer(directory, name, digest, *, upload, stream):
             download_archive(fd, captured, snapshot, digest, stream)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["put", "get"])
-    parser.add_argument("directory", type=Path)
+    parser.add_argument("directory", nargs="?", type=Path, help="Confirm the configured archive directory")
     parser.add_argument("name")
     parser.add_argument("sha256")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    directory = Path(os.environ.get("VERIFICATION_ARCHIVE_DIRECTORY", "archives")).absolute()
+    if args.directory is not None and args.directory.absolute() != directory:
+        parser.error("Use the configured VERIFICATION_ARCHIVE_DIRECTORY")
     upload = args.operation == "put"
-    transfer(args.directory, args.name, args.sha256, upload=upload,
+    transfer(directory, args.name, args.sha256, upload=upload,
              stream=sys.stdin.buffer if upload else sys.stdout.buffer)
 
 
