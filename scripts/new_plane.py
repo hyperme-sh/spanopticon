@@ -36,7 +36,7 @@ def _manifests(name, image, assurance=None):
         "environment": environment, "secrets": list(secrets),
         "image": image, "user": "65532:65532", "read_only": True,
         "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"],
-        "tmpfs": ["/tmp:rw,noexec,nosuid,size=64m,mode=1777"],
+        "tmpfs": ["/tmp:rw,noexec,nosuid,nodev,size=64m,mode=0700,uid=65532,gid=65532"],
         "ports": ["127.0.0.1:8080:8080"], "init": True,
         "cpus": 1.0, "mem_limit": "512m", "pids_limit": 256,
     }}}
@@ -62,6 +62,7 @@ def _manifests(name, image, assurance=None):
                                         "periodSeconds": 5},
                      "livenessProbe": {"httpGet": {"path": "/healthz", "port": "http"},
                                        "initialDelaySeconds": 10, "periodSeconds": 10},
+                     # Only this workload mounts the pod's memory-backed scratch volume.
                      "volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}]}],
                  "volumes": [{"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}}]
              }}}},

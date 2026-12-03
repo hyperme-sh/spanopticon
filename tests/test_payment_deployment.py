@@ -67,6 +67,28 @@ class PaymentDeployment(unittest.TestCase):
         compose, _, _ = render(self.plan)
         self.assertEqual('$${SECRET}', compose['services']['payment']['environment']['EXAMPLE'])
 
+    def test_each_role_has_its_own_scratch_mount(self):
+        compose, items, _ = render(self.plan)
+        deployments = [item for item in items if item['kind'] == 'Deployment']
+        self.assertEqual({item['metadata']['name'] for item in deployments}, set(compose['services']))
+        for item in deployments:
+            role = item['metadata']['name']
+            with self.subTest(role=role):
+                service = compose['services'][role]
+                self.assertEqual(service['user'], '65532:65532')
+                self.assertEqual(service['tmpfs'], ['/tmp:rw,nosuid,noexec,nodev,size=33554432,mode=0700,uid=65532,gid=65532'])
+                pod = item['spec']['template']['spec']
+                container, = pod['containers']
+                self.assertEqual(container['securityContext']['runAsUser'], 65532)
+                self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
+                self.assertNotIn('initContainers', pod)
+                self.assertNotIn('ephemeralContainers', pod)
+                self.assertEqual([mount for mount in container['volumeMounts'] if mount['mountPath'] == '/tmp'],
+                                 [{'name': 'tmp', 'mountPath': '/tmp'}])
+                self.assertEqual([volume for volume in pod['volumes'] if volume['name'] == 'tmp'],
+                                 [{'name': 'tmp', 'emptyDir': {'medium': 'Memory', 'sizeLimit': '32Mi'}}])
+                self.assertFalse(any('hostPath' in volume for volume in pod['volumes']))
+
     def test_cli_confines_plan_and_output_to_configured_paths(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

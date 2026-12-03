@@ -12,6 +12,24 @@ IMAGE = "ghcr.io/hyperme-sh/spanopticon/runtime:test"
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_scratch_is_private_to_the_workload(self):
+        documents = generator.manifests('example', IMAGE, ASSURANCE)
+        service = documents['compose.yaml']['services']['example']
+        self.assertEqual(service['tmpfs'], ['/tmp:rw,noexec,nosuid,nodev,size=64m,mode=0700,uid=65532,gid=65532'])
+        self.assertEqual(service['user'], '65532:65532')
+        deployment = next(item for item in documents['kubernetes.json']['items'] if item['kind'] == 'Deployment')
+        pod = deployment['spec']['template']['spec']
+        container, = pod['containers']
+        self.assertEqual(pod['securityContext']['runAsUser'], 65532)
+        self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
+        self.assertNotIn('initContainers', pod)
+        self.assertNotIn('ephemeralContainers', pod)
+        self.assertEqual([mount for mount in container['volumeMounts'] if mount['mountPath'] == '/tmp'],
+                         [{'name': 'tmp', 'mountPath': '/tmp'}])
+        self.assertEqual([volume for volume in pod['volumes'] if volume['name'] == 'tmp'],
+                         [{'name': 'tmp', 'emptyDir': {'medium': 'Memory', 'sizeLimit': '64Mi'}}])
+        self.assertFalse(any('hostPath' in volume for volume in pod['volumes']))
+
     def test_generated_files_are_valid_json_with_same_artifact(self):
         with tempfile.TemporaryDirectory() as temp:
             path = generator.generate("example", IMAGE, Path(temp) / "plane", ASSURANCE)

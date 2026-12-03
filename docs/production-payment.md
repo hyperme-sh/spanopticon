@@ -31,6 +31,10 @@ not a committed `.env` file. Never log resolved Compose configuration. Kubernete
 mounts use group 65532 and mode 0440. Preserve destination-specific receiver maps
 and their other authorized producers.
 
+Each role has its own memory-backed `/tmp`. Compose grants access to UID 65532
+with mode `0700`. In Kubernetes, a bounded `emptyDir` is mounted in the role's
+single-container pod. The Payment worker uses this path for its health file.
+
 Compose services use the explicit `production-payment` profile. Installing the
 chart or starting that profile is a deployment action, separate from rendering.
 Neither enables billing. Do not use the unit fixture as a deployment plan: its
