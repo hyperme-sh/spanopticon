@@ -164,7 +164,8 @@ The command scans only the specified directory and leaves symlinks, directories
 and partial archives alone.
 
 ```sh
-python3 -m verification.backup_expiry "$archive_directory" --retention-days "$retention_days"
+VERIFICATION_ARCHIVE_DIRECTORY="$archive_directory" \
+  python3 -m verification.backup_expiry --retention-days "$retention_days"
 ```
 
 Apply retention independently to replicas, object versions and storage snapshots.
@@ -188,7 +189,8 @@ A duplicate name fails without overwriting the existing copy.
 ```sh
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes verification-backup \
   python3 -m verification.backup_replica put archives "$name" "$sha256" < "$archive"
-ssh verification-backup python3 -m verification.backup_expiry archives --retention-days 30
+ssh verification-backup env VERIFICATION_ARCHIVE_DIRECTORY=archives \
+  python3 -m verification.backup_expiry --retention-days 30
 ```
 
 Choose the retention window for this host and schedule the same expiry command

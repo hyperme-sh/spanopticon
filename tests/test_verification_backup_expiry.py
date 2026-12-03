@@ -1,12 +1,27 @@
+import contextlib
 from datetime import datetime, timezone
+import io
+import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from verification.backup_expiry import expire
+from verification.backup_expiry import expire, main
 
 
 class BackupExpiry(unittest.TestCase):
+    def test_command_uses_the_configured_archive_directory(self):
+        with (
+            patch.dict(os.environ, VERIFICATION_ARCHIVE_DIRECTORY='/configured/archives'),
+            patch('verification.backup_expiry.expire', return_value={'eligible_archives': 0, 'applied': False}) as expire_command,
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+        ):
+            main(['--retention-days', '7'])
+        expire_command.assert_called_once_with(Path('/configured/archives'), 7, apply=False)
+        self.assertEqual(json.loads(stdout.getvalue()), {'eligible_archives': 0, 'applied': False})
+
     def test_cutoff_and_archive_selection(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

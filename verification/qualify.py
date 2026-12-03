@@ -131,9 +131,10 @@ def main():
                 expired.write_bytes(retained.read_bytes())
                 ssh_config = os.environ.get("VERIFICATION_CI_SSH_CONFIG")
                 if ssh_config:
-                    remote = ["ssh", "-F", ssh_config, "replica", "python3", "-m"]
-                    remote_archive = remote + ["verification.backup_replica"]
-                    remote_expiry = remote + ["verification.backup_expiry", "archives", "--retention-days", "1"]
+                    remote = ["ssh", "-F", ssh_config, "replica"]
+                    remote_archive = remote + ["python3", "-m", "verification.backup_replica"]
+                    remote_expiry = remote + ["env", "VERIFICATION_ARCHIVE_DIRECTORY=archives",
+                                              "python3", "-m", "verification.backup_expiry", "--retention-days", "1"]
                     digest = hashlib.sha256(retained.read_bytes()).hexdigest()
                     for archive in (expired, retained):
                         with archive.open("rb") as source:
