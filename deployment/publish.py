@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from urllib.error import HTTPError
 from deployment import bundle as b
+from deployment.artifact_files import open_directory, open_regular
 from deployment.registry import GHCR, fetch_test
 
 REPOSITORY = 'ghcr.io/hyperme-sh/spanopticon-fleet-test'
@@ -23,7 +24,8 @@ def admitted(root, env):
     run, attempt = env.get('GITHUB_RUN_ID', ''), env.get('GITHUB_RUN_ATTEMPT', '')
     b.require(b.matches(r'[1-9][0-9]*',run) and b.matches(r'[1-9][0-9]*',attempt), 'Invalid run identity')
     root = Path(root)
-    raw = (root/'qualification.json').read_bytes()
+    with open_directory(root) as directory, open_regular('qualification.json', dir_fd=directory) as record_file:
+        raw = record_file.read(b.MAX_METADATA + 1)
     b.require(len(raw) <= b.MAX_METADATA, 'Qualification record too large')
     record = b.document(raw)
     b.keys(record, ('schema','source_revision','run_id','run_attempt','bundle_reference','receipts'), 'qualification')
@@ -87,7 +89,7 @@ def run(args, *, input_bytes=None):
 
 def publish(root, env=None, client=None, execute=run):
     env = dict(os.environ) if env is None else env
-    root = Path(root).resolve()
+    root = Path(root).absolute()
     lock = admitted(root,env)  # No credentials, registry writes or login before admission.
     token, user = env.get('GHCR_TOKEN'),env.get('GHCR_USERNAME')
     b.require(token and user, 'GHCR credentials required')
