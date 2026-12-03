@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import stat
 
-ARCHIVE = re.compile(r"verification-(\d{8}T\d{6}Z)-[0-9a-f]{32}\.tar")
+ARCHIVE = re.compile(r"verification-(\d{8}T\d{6}Z)-([0-9a-f]{32})\.tar")
 
 
 @contextmanager
