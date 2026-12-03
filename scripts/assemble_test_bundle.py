@@ -24,6 +24,13 @@ def read_input(path, limit):
     return data
 
 
+def input_path(directory, path):
+    selected = path.absolute()
+    b.require(selected.is_relative_to(directory) and selected.resolve(strict=True) == selected,
+              'Bundle inputs must be real paths inside the working directory')
+    return selected
+
+
 def assemble_layout(metadata, compose, chart, repository, layout, blobs):
     def store(raw,media_type):
         b.require(0<len(raw)<=b.MAX_TOTAL,'Invalid input asset size')
@@ -54,8 +61,11 @@ def main():
     parser.add_argument('--repository',required=True)
     args=parser.parse_args()
     try:
-        raw = read_input(args.metadata, b.MAX_METADATA)
-        print(assemble(b.document(raw),args.compose,args.chart,args.repository,args.output))
+        directory = Path.cwd()
+        raw = read_input(input_path(directory, args.metadata), b.MAX_METADATA)
+        compose = input_path(directory, args.compose)
+        chart = input_path(directory, args.chart)
+        print(assemble(b.document(raw), compose, chart, args.repository, args.output))
     except (ValueError,OSError,TypeError,KeyError,RecursionError) as error:parser.exit(1,f'Assembly rejected: {error}\n')
 
 

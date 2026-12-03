@@ -182,7 +182,8 @@ assets and supported workload handling.
 
 ## Assemble existing artifacts locally
 
-A producer can assemble already-built Compose JSON and a Helm chart archive:
+A producer can assemble already-built Compose JSON and a Helm chart archive.
+Run the assembler from a working directory that contains all three input files.
 
 ```sh
 python scripts/assemble_test_bundle.py \

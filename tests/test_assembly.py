@@ -11,6 +11,17 @@ assembler=importlib.util.module_from_spec(spec);spec.loader.exec_module(assemble
 
 
 class AssemblyTests(unittest.TestCase):
+    def test_cli_inputs_are_confined_to_the_working_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory).resolve()
+            work = parent / 'work'
+            work.mkdir()
+            asset = work / 'compose.json'
+            asset.touch()
+            self.assertEqual(assembler.input_path(work, asset), asset)
+            with self.assertRaisesRegex(ValueError, 'inside the working directory'):
+                assembler.input_path(work, parent / 'outside.json')
+
     def test_roundtrip_preserves_existing_deployment_asset_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);fixture,_,_=runtime_fixture(root/'source')
