@@ -167,17 +167,36 @@ class QualifyTests(unittest.TestCase):
 
     def test_runtime_command_uses_only_the_runner_bundle_directory(self):
         context = 'kind-spanopticon-fleet-test'
-        args = ['--inputs', str(self.source), '--kube-context', context]
+        args = ['--kube-context', context]
         expected = self.root / 'fleet-test-bundle'
-        with patch.dict(os.environ, RUNNER_TEMP=str(self.root)), patch('scripts.qualify_fleet.qualify') as run:
-            with patch('sys.stderr'), self.assertRaises(SystemExit):
-                qualification_command([*args, '--output', str(self.output)])
+        with (patch.dict(os.environ, RUNNER_TEMP=str(self.root), FLEET_VALIDATION_INPUTS=str(self.output)),
+              patch('scripts.qualify_fleet.FLEET_INPUTS', self.source), patch('scripts.qualify_fleet.qualify') as run):
+            for flag in ('--inputs', '--output'):
+                with patch('sys.stderr'), self.assertRaises(SystemExit):
+                    qualification_command([*args, flag, str(self.output)])
             run.assert_not_called()
             with patch('sys.stdout'):
                 qualification_command(args)
-                qualification_command([*args, '--output', str(expected)])
+                qualification_command([*args, '--inputs', str(self.source), '--output', str(expected)])
             self.assertEqual(run.call_count, 2)
             run.assert_called_with(self.source, expected, kube_context=context)
+
+    def test_validation_command_uses_configured_paths(self):
+        environment = {'FLEET_VALIDATION_INPUTS': str(self.source), 'FLEET_VALIDATION_OUTPUT': str(self.output)}
+        with (patch.dict(os.environ, environment, clear=True), patch('scripts.qualify_fleet.assemble_input') as assemble,
+              patch('sys.stderr'), patch('sys.stdout')):
+            for flag in ('--inputs', '--output'):
+                with self.assertRaises(SystemExit):
+                    qualification_command(['--validate-only', flag, str(self.root / 'other')])
+            assemble.assert_not_called()
+            qualification_command(['--validate-only'])
+            assemble.assert_called_once_with(self.source, self.output, os.environ)
+
+    def test_fleet_inventory_refuses_a_symlinked_input(self):
+        destination = (self.source / 'test.json').rename(self.root / 'other.json')
+        (self.source / 'test.json').symlink_to(destination)
+        with self.assertRaises(OSError):
+            inputs(self.source)
 
     def test_missing_inventory_is_not_a_fixture_fallback(self):
         (self.source/'test.json').unlink()

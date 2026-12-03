@@ -38,7 +38,7 @@ jobs:
           python3 scripts/install_deployment_test_tools.py --output "$RUNNER_TEMP/fleet-tools"
           echo "$RUNNER_TEMP/fleet-python/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/fleet-tools" >> "$GITHUB_PATH"
-      - run: python3 scripts/qualify_fleet.py --validate-only --output "$RUNNER_TEMP/fleet-validation"
+      - run: python3 scripts/qualify_fleet.py --validate-only
   qualify:
     needs: [inventory, validate]
     if: >-
