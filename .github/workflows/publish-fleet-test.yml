@@ -35,7 +35,7 @@ jobs:
         env:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
-        run: python3 scripts/publish_fleet_test.py --artifact "$RUNNER_TEMP/fleet-test-bundle" --receipt "$RUNNER_TEMP/fleet-publication.json"
+        run: python3 scripts/publish_fleet_test.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: fleet-test-publication-${{ github.run_attempt }}

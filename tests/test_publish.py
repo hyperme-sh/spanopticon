@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from urllib.error import HTTPError
 import yaml
 from deployment import bundle as b
 from deployment.publish import admitted, publish, Registry, MissingManifest, REPOSITORY, QUALIFIER
+from scripts.publish_fleet_test import main as publish_command
 from test_deployment_bundle import BundleFixture,encode
 
 
@@ -105,6 +107,28 @@ class PublishTests(unittest.TestCase):
         self.fixture.path(self.fixture.bundle['deployment_assets']['compose']).write_bytes(b'bad')
         with self.assertRaises(ValueError):self.publish()
         self.assertFalse(self.commands)
+
+    def test_linked_qualification_record_refused_before_registry_access(self):
+        original = self.root / 'qualification.json'
+        other = original.rename(self.root / 'other.json')
+        original.symlink_to(other)
+        with self.assertRaises(OSError):
+            self.publish()
+        self.assertEqual(self.commands, [])
+        self.assertEqual(self.client.calls, [])
+
+    def test_publisher_cli_uses_only_workflow_paths(self):
+        output = self.root / 'fleet-publication.json'
+        with patch.dict(os.environ, RUNNER_TEMP=str(self.root)), patch('scripts.publish_fleet_test.publish') as publish:
+            with patch('sys.stderr'), self.assertRaises(SystemExit):
+                publish_command(['--artifact', str(self.root / 'other')])
+            publish.assert_not_called()
+            self.assertFalse(output.exists())
+            publish.return_value = {'bundle_reference': self.reference}
+            with patch('sys.stdout'):
+                publish_command([])
+            publish.assert_called_once_with(self.root / 'fleet-test-bundle')
+        self.assertEqual(json.loads(output.read_text()), {'bundle_reference': self.reference})
     def test_concurrent_channel_change_detected_before_alias_write(self):
         values=[None,None,'sha256:'+'a'*64]
         with patch.object(self.client,'optional_manifest',side_effect=values):
