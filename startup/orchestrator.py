@@ -1,39 +1,88 @@
 """Ordered owner reconciliation with private atomic per-step checkpoints."""
+from contextlib import contextmanager
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
 import stat
-import tempfile
+from uuid import uuid4
 
 STEPS=('user','auth','acl','keycloak')
+
+
+def require_private_file(descriptor):
+    info = os.fstat(descriptor)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError('Private startup file required')
+
+
+def read_private_descriptor(fd):
+    try:
+        require_private_file(fd)
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            raw = stream.read(65537)
+        if len(raw) > 65536:
+            raise ValueError('Startup file exceeds limit')
+        return raw
+    finally:
+        os.close(fd)
 
 
 def private_file(path):
     path=Path(path)
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-    try:
-        info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.getuid() or info.st_mode&0o077:
-            raise ValueError('Private startup file required')
-        raw=os.read(fd,65537)
-        if len(raw)>65536:raise ValueError('Startup file exceeds limit')
-        return raw
-    finally:os.close(fd)
+    return read_private_descriptor(fd)
 
 
-def atomic(path,value):
-    fd,name=tempfile.mkstemp(prefix='.startup-',dir=path.parent)
+@contextmanager
+def private_directory(path):
+    selected = Path(path).absolute()
+    expected = selected.lstat()
+    if not stat.S_ISDIR(expected.st_mode) or selected.resolve(strict=True) != selected:
+        raise ValueError('Startup state must use a real directory path')
+    directory = os.open(selected, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        with os.fdopen(fd,'w') as stream:
-            json.dump(value,stream,sort_keys=True);stream.flush();os.fsync(stream.fileno())
-        os.replace(name,path)
-        directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
-        try:os.fsync(directory)
-        finally:os.close(directory)
+        info = os.fstat(directory)
+        if not os.path.samestat(expected, info) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError('Private startup state directory required')
+        yield directory
     finally:
-        if os.path.exists(name):os.unlink(name)
+        os.close(directory)
+
+
+@contextmanager
+def state_lock(directory):
+    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+    descriptor = os.open('lock', flags, 0o600, dir_fd=directory)
+    try:
+        require_private_file(descriptor)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def atomic_at(directory, name, value):
+    staged = '.startup-' + uuid4().hex
+    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+    try:
+        with os.fdopen(descriptor, 'w') as stream:
+            json.dump(value, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(staged, name, src_dir_fd=directory, dst_dir_fd=directory)
+        os.fsync(directory)
+    finally:
+        try:
+            os.unlink(staged, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+
+
+def atomic(path, value):
+    path = Path(path)
+    with private_directory(path.parent) as directory:
+        atomic_at(directory, path.name, value)
 
 
 def result(step,value,stamp,person_id):
@@ -56,15 +105,14 @@ def run(config, state_dir, call, *, validate, fingerprint):
     config=validate(config);stamp=fingerprint(config)
     directory=Path(state_dir)
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
-    info=directory.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:
-        raise ValueError('Private startup state directory required')
-    descriptor=os.open(directory/'lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-    try:
-        fcntl.flock(descriptor,fcntl.LOCK_EX)
-        checkpoint=directory/'state.json'
-        state=json.loads(private_file(checkpoint)) if checkpoint.exists() or checkpoint.is_symlink() else {'mapping_sha256':stamp,'steps':{}}
-        if set(state)!={'mapping_sha256','steps'} or state['mapping_sha256']!=stamp or not isinstance(state['steps'],dict):
+    with private_directory(directory) as state_fd, state_lock(state_fd):
+        try:
+            descriptor = os.open('state.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=state_fd)
+            state = json.loads(read_private_descriptor(descriptor))
+        except FileNotFoundError:
+            state = {'mapping_sha256': stamp, 'steps': {}}
+        if (not isinstance(state, dict) or set(state) != {'mapping_sha256', 'steps'}
+                or state['mapping_sha256'] != stamp or not isinstance(state['steps'], dict)):
             raise ValueError('Stored startup mapping differs')
         if set(state['steps'])-set(STEPS):raise ValueError('Unknown stored startup step')
         person_id=None;current={}
@@ -82,6 +130,5 @@ def run(config, state_dir, call, *, validate, fingerprint):
                 if old_subject is not None and value.get('broker_subject')!=old_subject:
                     raise ValueError('Stored broker subject changed: '+step)
             person_id=value['person_id'];current[step]=value
-            state['steps'][step]=value;atomic(checkpoint,state)
+            state['steps'][step]=value;atomic_at(state_fd,'state.json',state)
         return {'status':'reconciled','mapping_sha256':stamp,'person_id':person_id,'steps':list(STEPS)}
-    finally:os.close(descriptor)

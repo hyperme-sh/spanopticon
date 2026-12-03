@@ -62,3 +62,32 @@ class StartupTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.execute()
         state.unlink();state.symlink_to(Path(self.temp.name)/'outside')
         with self.assertRaises(OSError):self.execute()
+
+    def test_nonprivate_state_lock_refuses_owner_calls(self):
+        self.directory.mkdir(mode=0o700)
+        lock = self.directory / 'lock'
+        lock.touch()
+        lock.chmod(0o640)
+        with self.assertRaisesRegex(ValueError, 'Private startup file required'):
+            self.execute()
+        self.assertEqual(self.calls, [])
+        self.assertFalse((self.directory / 'state.json').exists())
+        lock.chmod(0o600)
+        self.assertEqual(self.execute()['status'], 'reconciled')
+
+    def test_non_object_checkpoint_refuses_owner_calls(self):
+        self.execute()
+        self.calls = []
+        (self.directory / 'state.json').write_text('[]')
+        with self.assertRaisesRegex(ValueError, 'Stored startup mapping differs'):
+            self.execute()
+        self.assertEqual(self.calls, [])
+
+    def test_linked_state_directory_refuses_owner_calls(self):
+        separate = Path(self.temp.name) / 'separate'
+        separate.mkdir(mode=0o700)
+        self.directory.symlink_to(separate, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'real directory path'):
+            self.execute()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(separate.iterdir()), [])
