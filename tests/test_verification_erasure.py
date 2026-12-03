@@ -10,6 +10,36 @@ from verification import authority, erasure, store, worker
 
 
 class VerificationErasure(unittest.TestCase):
+    def test_record_command_uses_the_configured_authority(self):
+        tenant = '00000000-0000-0000-0000-000000000001'
+        with patch.dict(os.environ, VERIFICATION_KEY_FILE='/configured/authority'), patch.object(authority, 'record') as record:
+            erasure.main(['record', '--issuer', 'issuer', '--tenant', tenant, '--subject', 'subject'])
+        record.assert_called_once_with('/configured/authority', store.principal_scope('issuer', tenant, 'subject'))
+
+    def test_authority_preserves_file_mode_for_the_runtime_reader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "key"
+            key = os.urandom(32)
+            path.write_bytes(key)
+            path.chmod(0o640)
+            scope = "a" * 64
+            authority.record(path, scope)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(authority.read(path), (key, frozenset({scope})))
+
+    def test_link_is_supported_for_read_only_mounts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            regular = root / "key"
+            key = os.urandom(32)
+            regular.write_bytes(key)
+            projected = root / "projected-key"
+            projected.symlink_to(regular)
+            self.assertEqual(authority.read(projected), (key, frozenset()))
+            with self.assertRaises(OSError):
+                authority.record(projected, "a" * 64)
+            self.assertEqual(regular.read_bytes(), key)
+
     def test_restore_with_current_authority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
