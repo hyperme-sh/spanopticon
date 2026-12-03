@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 import uuid
 
+from .passwords import hash_password
+
 
 def inspect_service_image(run, service, project, revision):
     """Bind the inspected image to the exact Compose container that ran."""
@@ -57,7 +59,7 @@ def main():
         tenant, organization, other_organization, subject, stranger = [str(uuid.uuid4()) for _ in range(5)]
         passwords = {name: secrets.token_urlsafe(32) for name in ("owner", "stranger")}
         accounts = {name: {"subject": identifier, "tenant_id": tenant,
-            "password_hash": hashlib.sha256(passwords[name].encode()).hexdigest()}
+            "password_hash": hash_password(passwords[name])}
             for name, identifier in (("owner", subject), ("stranger", stranger))}
         settings = {"tenant_id": tenant, "members": {
             subject: {"organization": organization, "permissions": ["host:manage", "lease:self-use"]},

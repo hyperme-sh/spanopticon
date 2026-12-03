@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from client import get_tenant
+from .client import get_tenant
+from .config_files import config_directory, read_config
 
 
 def check(api, issuer, accounts):
@@ -26,9 +27,22 @@ def check(api, issuer, accounts):
                 raise RuntimeError("Second tenant was granted access")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser()
-    for name in ("api", "issuer", "accounts"):
+    for name in ("api", "issuer"):
         parser.add_argument("--" + name, required=True)
-    args = parser.parse_args()
-    check(args.api, args.issuer, json.loads(Path(args.accounts).read_text()))
+    parser.add_argument('--accounts', type=Path, help='Confirm clients.json under MINIMUM_CONFIG')
+    args = parser.parse_args(argv)
+    try:
+        directory = config_directory()
+        if args.accounts is not None and args.accounts.absolute() != directory / 'clients.json':
+            raise ValueError('Use clients.json under MINIMUM_CONFIG')
+        accounts, _ = read_config(directory, 'clients.json')
+    except (KeyError, OSError, ValueError):
+        parser.error('Check MINIMUM_CONFIG and its private clients.json file')
+    else:
+        check(args.api, args.issuer, accounts)
+
+
+if __name__ == "__main__":
+    main()

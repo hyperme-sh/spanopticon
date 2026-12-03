@@ -1,5 +1,4 @@
 """Local TEST issuer with asymmetric tokens; private keys never reach the operator."""
-import hmac
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,8 @@ from fastapi import FastAPI, HTTPException
 import jwt
 from pydantic import BaseModel, ConfigDict
 
-from .common import ISSUER, AUDIENCE, digest
+from .common import ISSUER, AUDIENCE
+from .passwords import verify_password
 
 
 class Login(BaseModel):
@@ -30,7 +30,7 @@ def create_app():
     @app.post("/token")
     def token(body: Login):
         account = accounts.get(body.username)
-        if account is None or not hmac.compare_digest(account["password_hash"], digest(body.password)):
+        if account is None or not verify_password(body.password, account["password_hash"]):
             raise HTTPException(401, "Invalid TEST identity")
         now = int(time.time())
         claims = {"iss": ISSUER, "aud": AUDIENCE, "sub": account["subject"],

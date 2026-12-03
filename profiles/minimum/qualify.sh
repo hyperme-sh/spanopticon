@@ -27,7 +27,7 @@ secret_files=(--from-file="$root/config/issuer.pub")
 helm_identity=()
 case $identity_mode in
   local)
-    python3 "$profile/setup.py" "$root/config"
+    MINIMUM_CONFIG="$root/config" python3 -m profiles.minimum.setup
     roles+=(identity)
     compose+=(--profile local-issuer)
     helm_identity+=(--set localIssuer=true)
@@ -137,5 +137,5 @@ if [[ $identity_mode == keycloak ]]; then
   done
   python3 "$profile/keycloak_check.py" check-rejected "$root/changed" --issuer "$IDENTITY_ISSUER"
 else
-  python3 "$profile/check.py" --api "http://$api" --issuer "http://$issuer" --accounts "$root/config/clients.json"
+  MINIMUM_CONFIG="$root/config" python3 -m profiles.minimum.check --api "http://$api" --issuer "http://$issuer"
 fi

@@ -5,11 +5,13 @@ Build from the public Spanopticon checkout. The local test issuer signs short-li
 From the repository root on Linux with Docker Compose, Python 3 and OpenSSL:
 
 ```sh
-python3 profiles/minimum/setup.py /tmp/minimum-config
+MINIMUM_CONFIG=/tmp/minimum-config python3 -m profiles.minimum.setup
 docker compose --env-file /tmp/minimum-config/compose.env -f profiles/minimum/compose.yaml --profile local-issuer up --build -d --wait
 ```
 
-Use `docker compose` with the same options and `port api 8000` or `port identity 8000` to find the loopback endpoints. Run `python3 profiles/minimum/check.py --api http://HOST:PORT --issuer http://HOST:PORT --accounts /tmp/minimum-config/clients.json` with those two respective endpoints. The check signs in both accounts, reads the owner's resource and requires HTTP 403 for the other tenant. Keep the generated configuration directory private. Stop the stack with the same Compose options and `down`. The named PostgreSQL volume preserves directory state and the generated env file holds its password.
+Use `docker compose` with the same options and `port api 8000` or `port identity 8000` to find the loopback endpoints. Run `MINIMUM_CONFIG=/tmp/minimum-config python3 -m profiles.minimum.check --api http://HOST:PORT --issuer http://HOST:PORT` with those two respective endpoints. The check reads `clients.json` from that directory, signs in both accounts, reads the owner's resource and requires HTTP 403 for the other tenant. Keep the generated configuration directory private. Stop the stack with the same Compose options and `down`. The named PostgreSQL volume preserves directory state and the generated env file holds its password.
+
+For existing local issuer configuration, run `MINIMUM_CONFIG=/path/to/config python3 -m profiles.minimum.setup --upgrade-password-hashes` with the original `clients.json`. This keeps account, tenant and signing identities and replaces the password verifiers. Recreate the Compose issuer container or update the Helm Secret and restart the issuer so it loads the new file.
 
 For a disposable end-to-end installation run `bash profiles/minimum/qualify.sh compose` or `bash profiles/minimum/qualify.sh helm`. Helm qualification needs kind, kubectl, Helm and jq. It builds the same Dockerfile, loads the image into a fresh cluster, installs the chart against a disposable PostgreSQL database, runs both tenant checks and removes the cluster. The checked-in workflow installs checksum-pinned Kubernetes tools. For a persistent Helm install, make the reviewed image available to the cluster through its configured moving TEST channel (for example, `registry.example.org/team/minimum:test`), provision a dedicated PostgreSQL database and role, and create a Secret containing `issuer.pub` and `minimum-database-url`. Set `imageRepository`, `image`, `tenant` and `existingSecret` on the chart. The API init container runs `python -m profiles.minimum.migrate` with the secret connection string and tenant UUID. The API uses the same connection string through `MINIMUM_DATABASE_URL`.
 

@@ -19,9 +19,16 @@ class ExampleImportTests(unittest.TestCase):
                     imports.update(node.module.split(".")[0] for node in nodes
                                    if isinstance(node, ast.ImportFrom) and node.module and not node.level)
                     self.assertNotIn("sqlite3", imports)
-                    if path != ROOT / "examples/operator/identity.py":
+                    if path != ROOT / "examples/operator/passwords.py":
                         self.assertNotIn("hmac", imports)
                         continue
                     attributes = {node.attr for node in nodes if isinstance(node, ast.Attribute)
                                   and isinstance(node.value, ast.Name) and node.value.id == "hmac"}
                     self.assertEqual(attributes, {"compare_digest"})
+
+    def test_selective_issuer_images_copy_the_verifier_module(self):
+        for filename in ("profiles/minimum/Dockerfile", "verification/Dockerfile"):
+            with self.subTest(dockerfile=filename):
+                copy = next(line for line in (ROOT / filename).read_text().splitlines()
+                            if line.startswith("COPY ") and "examples/operator/identity.py" in line)
+                self.assertIn("examples/operator/passwords.py", copy.split())
