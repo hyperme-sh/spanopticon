@@ -14,7 +14,7 @@ For a persistent local installation, generate the configuration once in a privat
 
 ```sh
 export VERIFICATION_CONFIG="$HOME/.local-verification"
-python3 profiles/minimum/setup.py "$VERIFICATION_CONFIG"
+MINIMUM_CONFIG="$VERIFICATION_CONFIG" python3 -m profiles.minimum.setup
 (umask 077; openssl rand 32 > "$VERIFICATION_CONFIG/secret")
 chmod 0444 "$VERIFICATION_CONFIG/secret"
 docker compose -p local-verification -f verification/compose.yaml build api
@@ -22,6 +22,8 @@ docker compose -p local-verification -f verification/compose.yaml up -d --no-bui
 ```
 
 Keep this mode-0700 directory outside source control and preserve the secret across restarts. Only the individual files each container needs are mounted. Use `docker compose port` with the same project and compose file to locate the loopback API and test issuer endpoints. The sample issuer accepts the generated local accounts at `POST /token`. For another issuer configure the trusted public key, algorithm, issuer and audience on the API. Tokens need subject, tenant ID, issuance time and expiry claims.
+
+For an existing local issuer, run `MINIMUM_CONFIG="$VERIFICATION_CONFIG" python3 -m profiles.minimum.setup --upgrade-password-hashes` before recreating the issuer container. The upgrade uses the original `clients.json` and preserves the account and signing identities.
 
 | Authenticated request | Behavior |
 |---|---|
