@@ -6,7 +6,8 @@ Never execute or dispatch it manually. Local tests in
 `tests/test_startup_consumer_contract.py` are protocol unit vectors with in-memory
 responses; they do not contact services.
 
-The Infra-owned private fixture extends the existing owner fixture with four
+Infra stages `consumers.json` in `$TMPDIR/startup-owner-fixture` for this command.
+The private fixture extends the existing owner fixture with four
 HTTPS service roots (`marketplace`, `keys`, `plane`, `gateway`), one declared
 organization, a distinct negative tenant, existing listing/key/lease IDs, the key
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must

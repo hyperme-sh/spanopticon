@@ -8,9 +8,21 @@ from urllib.request import Request,build_opener
 import xml.etree.ElementTree as ET
 from .command import Owners,NoRedirect,endpoint
 from .contract import load,validate,fingerprint
-from .orchestrator import run,private_file
+from .orchestrator import private_directory, private_file, read_private_descriptor, run
 
 CASES=('interrupted-boot-retry','repeated-boot','bound-sea-identity','declared-organization-sessions','cross-organization-denial')
+FIXTURE_FILES = {'identity': 'fixture.json', 'consumers': 'consumers.json'}
+
+
+def load_fixture(kind, supplied, environment):
+    directory = Path(environment['TMPDIR']).resolve(strict=True) / 'startup-owner-fixture'
+    name = FIXTURE_FILES[kind]
+    if supplied.absolute() != directory / name:
+        raise ValueError('Expected the fixture staged by the scheduled Infra job')
+    with private_directory(directory) as fixture_directory:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        descriptor = os.open(name, flags, dir_fd=fixture_directory)
+        return json.loads(read_private_descriptor(descriptor))
 
 
 def require_schedule(env):
@@ -95,7 +107,7 @@ def main():
     args=parser.parse_args();completed=[];status='failed'
     try:
         require_schedule(os.environ)
-        fixture=json.loads(private_file(args.fixture))
+        fixture=load_fixture('identity', args.fixture, os.environ)
         if fixture.get('owner')!='FyberLabs/infra' or fixture.get('isolated') is not True:
             raise ValueError('Declared isolated fixture required')
         env={**os.environ,**fixture['environment']}

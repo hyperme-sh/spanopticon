@@ -50,7 +50,8 @@ replace it. Follow the Keycloak owner's migration instructions for that case.
 
 Infra #923 owns registration, private fixture staging, readiness and cleanup.
 `python -m startup.nightly --fixture FILE --output DIRECTORY` runs only in the
-scheduled Infra main batch. It uses the declared isolated owner fixture and a
+scheduled Infra main batch. `FILE` must be the private `fixture.json` staged in
+`$TMPDIR/startup-owner-fixture`. It uses the declared isolated owner fixture and a
 fresh verified broker login token. It interrupts after Auth commits, retries the
 same boot, repeats boot, resolves the same SEA identity, requests each declared
 organization session, and checks both a foreign organization and misuse of one
