@@ -14,6 +14,7 @@ from unittest.mock import patch
 from deployment import bundle as b
 from deployment import runtime as r
 from deployment.registry import fetch_test
+from scripts.deploy_test_bundle import main as deploy_command
 from runtime_fixture import ASSURANCE,runtime_fixture
 from test_registry import FakeRegistry
 from test_deployment_bundle import encode
@@ -32,6 +33,18 @@ class RuntimeTests(unittest.TestCase):
         data=r.assets(self.layout,self.lock)
         self.assertEqual(set(data),{'compose','helm'})
         self.assertFalse((self.layout/'fixture').exists())
+
+    def test_deploy_command_uses_only_the_configured_test_context(self):
+        args = ['--bundle', str(self.layout), '--engine', 'helm', '--name', 'example-test',
+                '--assurance-config', 'examples/assurance/kyc.json', '--output', str(self.output)]
+        with (patch.dict(os.environ, TEST_DEPLOY_CONTEXT='kind-approved'),
+              patch('scripts.deploy_test_bundle.deploy', return_value={'result': 'validated-plan'}) as deploy,
+              patch('sys.stderr'), patch('sys.stdout')):
+            with self.assertRaises(SystemExit):
+                deploy_command([*args, '--context', 'another-context'])
+            deploy.assert_not_called()
+            deploy_command([*args, '--context', 'kind-approved'])
+            self.assertEqual(deploy.call_args.kwargs['context'], 'kind-approved')
 
     def test_chart_expansion_and_unsafe_members_rejected(self):
         payloads=[gzip.compress(b'x'*(r.LIMIT+1))]

@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from deployment import bundle as b
 from deployment.registry import GHCR,fetch_test
+from scripts.fetch_test_bundle import main as fetch_command
 from test_deployment_bundle import BundleFixture,encode
 
 
@@ -35,6 +37,21 @@ class FetchTests(unittest.TestCase):
 
     def fetch(self,selector='test',version='0.24.0'):
         return fetch_test(self.client.repository,selector,version,self.target,self.client)
+
+    def test_archive_command_uses_configured_destination(self):
+        archive = self.root / 'fleet.zip'
+        args = ['--repository', self.client.repository, '--next', '0.24.0']
+        with (patch.dict(os.environ, TEST_BUNDLE_ARCHIVE_OUTPUT=str(archive)),
+              patch('scripts.fetch_test_bundle.GHCR', return_value=self.client) as client,
+              patch('scripts.fetch_test_bundle.export_test', return_value={'bundle_reference': self.fixture.reference}) as export,
+              patch('sys.stderr'), patch('sys.stdout')):
+            with self.assertRaises(SystemExit):
+                fetch_command([*args, '--archive', str(self.root / 'other.zip')])
+            client.assert_not_called()
+            for selection in (['--export-archive'], ['--archive', str(archive)]):
+                fetch_command([*args, *selection])
+            self.assertEqual(export.call_count, 2)
+            export.assert_called_with(self.client.repository, 'test', '0.24.0', archive, self.client)
 
     def test_resolves_tag_once_and_fetches_remaining_content_by_digest(self):
         receipt=self.fetch()
