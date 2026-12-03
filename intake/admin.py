@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import sys
 from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
@@ -46,11 +47,18 @@ def members(db, records):
         )
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("operation", choices=["migrate", "members"])
-    parser.add_argument("--file")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.operation == "members":
+        try:
+            records = json.load(sys.stdin)
+        except (json.JSONDecodeError, UnicodeError):
+            parser.error("Expected a JSON array of memberships on standard input")
+        if not isinstance(records, list):
+            parser.error("Expected a JSON array of memberships on standard input")
+
     with psycopg.connect(
         Path(os.environ["INTAKE_ADMIN_DATABASE_URL_FILE"]).read_text().strip(),
         row_factory=dict_row,
@@ -58,4 +66,8 @@ if __name__ == "__main__":
         if args.operation == "migrate":
             migrate(db)
         else:
-            members(db, json.loads(Path(args.file).read_text()))
+            members(db, records)
+
+
+if __name__ == "__main__":
+    main()

@@ -26,8 +26,8 @@ on schema `feedback`, `SELECT` on `schema_version` and `member`, and
 or membership updates to the runtime. Every tenant table uses forced row security;
 the application also binds tenant predicates. Startup refuses a bypass role.
 
-Use `python -m intake.admin members --file /private/members.json` to apply declared
-membership records containing `tenant`, `issuer`, `subject`, `role`, and `enabled`.
+Use `python -m intake.admin members < /private/members.json` to apply a JSON array
+of membership records containing `tenant`, `issuer`, `subject`, `role`, and `enabled`.
 This command does not invent identities or generate credentials. Revocation sets
 `enabled` false; authenticated privacy requests remain available to the original
 subject. A device credential must represent the affected person's declared scope;
