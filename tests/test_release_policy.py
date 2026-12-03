@@ -2,9 +2,11 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('policy', Path(__file__).resolve().parents[1] / 'release/policy.py')
 policy = importlib.util.module_from_spec(spec)
@@ -181,6 +183,48 @@ class ReleasePolicyTest(unittest.TestCase):
         # The CLI rejects an incompatible bundle before creating output.
         with self.assertRaises(ValueError): render(old, bad, self.root / 'bad-output', ASSURANCE)
         self.assertFalse((self.root / 'bad-output').exists())
+
+    def test_render_cli_confines_configured_inputs_and_output(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from render_release import main
+
+        old, new = self.bundle('accepted'), self.bundle('candidate')
+        runtime = self.root / 'runtime'
+        runtime.mkdir()
+        output = self.root / 'output'
+        services = runtime / 'service-channels.json'
+        repositories = runtime / 'approved-repositories.json'
+        services.write_text('{}')
+        repositories.write_text('{}')
+        args = ['--previous', str(old), '--candidate', str(new), '--assurance-config', 'examples/assurance/kyc.json']
+        environment = {'RELEASE_RUNTIME_DIRECTORY': str(runtime), 'RELEASE_RENDER_OUTPUT': str(output)}
+        with (patch.dict(os.environ, environment), patch('render_release.render') as render,
+              patch('sys.stderr'), patch('sys.stdout')):
+            for flag in ('--output', '--services', '--repositories'):
+                with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                    main([*args, flag, str(self.root / 'other.json')])
+            render.assert_not_called()
+            main([*args, '--output', str(output), '--services', str(services), '--repositories', str(repositories)])
+            self.assertEqual(render.call_args.args[2], output)
+            self.assertEqual(render.call_args.kwargs, {'services': b'{}', 'repositories': b'{}'})
+        self.assertFalse(output.exists())
+
+    def test_render_rejects_symlink_output_and_keeps_output_private(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+        from render_release import render
+        from test_generator import ASSURANCE
+
+        old, new = self.bundle('old'), self.bundle('new')
+        output = self.root / 'output'
+        output.symlink_to(self.root / 'missing', target_is_directory=True)
+        with self.assertRaises(FileExistsError):
+            render(old, new, output, ASSURANCE)
+        output.unlink()
+        render(old, new, output, ASSURANCE)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((output / 'release.json').stat().st_mode & 0o777, 0o600)
 
 
     def test_boolean_and_numeric_schema_values_are_not_equivalent(self):

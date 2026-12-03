@@ -76,8 +76,9 @@ vectors accompany it. The CLI requires `--repository` and keeps the tag unchange
 Compose pulls on each start; Kubernetes pulls on each pod start. Existing pods
 need the deployment owner's normal channel reconciliation to advance.
 
-`render_release.py` accepts `--services service-channels.json` and
-`--repositories approved-repositories.json`. The service map uses schema 1 and a
+`render_release.py` reads `service-channels.json` and `approved-repositories.json`
+from `RELEASE_RUNTIME_DIRECTORY`, which defaults to the current working directory.
+Use `--services` and `--repositories` to confirm those paths. The service map uses schema 1 and a
 `services` object; the repository file maps each service name to its allowed
 registry/repository. Every container component must be present. Compatible peers
 may use different patch tags. Artifact identity stays in the independently

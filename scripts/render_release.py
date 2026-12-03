@@ -4,10 +4,12 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from deployment.artifact_files import new_output, open_directory, open_regular, write_new
 from release.policy import PolicyError, container_reference, contract_path, require, validate
 from new_plane import artifact_manifests, manifests
 import service_channels
@@ -25,14 +27,14 @@ def render(previous, candidate, output, assurance=None, *, services=None, reposi
                     if component['artifact']['kind'] == 'container'}
         require(set(runtime) == expected, 'Runtime service set differs from container components')
         repositories = service_channels.document(repositories)
-    prepared = {}
+    prepared = {'contracts': {}}
     exported = copy.deepcopy(bundle)
     for name, component in bundle['components'].items():
         raw = contract_path(root, component['contract']).read_bytes()
         require(hashlib.sha256(raw).hexdigest() == component['contract_sha256'],
                 f'{name}: contract changed while rendering')
         relative = f'contracts/{name}.json'
-        prepared[relative] = raw
+        prepared['contracts'][f'{name}.json'] = raw
         exported['components'][name]['contract'] = relative
         if component['artifact']['kind'] == 'container':
             documents = (artifact_manifests(name, container_reference(component['artifact'], component['version']), assurance) if runtime is None
@@ -43,44 +45,60 @@ def render(previous, candidate, output, assurance=None, *, services=None, reposi
                 else:
                     for item in document['items']:
                         item.setdefault('metadata', {}).setdefault('annotations', {})['spanopticon.io/version'] = component['version']
-                prepared[f'{name}/{filename}'] = (json.dumps(document, indent=2) + '\n').encode()
-    require(any(path.endswith('/compose.yaml') for path in prepared), 'No container components to render')
-    if services is not None:
-        prepared[service_channels.ASSET] = services
+                prepared.setdefault(name, {})[filename] = (json.dumps(document, indent=2) + '\n').encode()
+    require(any('compose.yaml' in files for files in prepared.values()), 'No container components to render')
     output = Path(output)
-    output.mkdir()  # Refuse files, directories and symlinks, including empty ones.
-    for relative, content in prepared.items():
-        target = output / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open('xb') as stream:
-            stream.write(content)
-    # Write the manifest last; incomplete output must not look like a full bundle.
-    with (output / 'release.json').open('x', encoding='utf-8') as stream:
-        json.dump(exported, stream, indent=2)
-        stream.write('\n')
+    with new_output(output) as root:
+        for name, files in prepared.items():
+            os.mkdir(name, mode=0o700, dir_fd=root)
+            with open_directory(name, dir_fd=root) as directory:
+                for filename, data in files.items():
+                    write_new(directory, filename, data)
+        if services is not None:
+            write_new(root, service_channels.ASSET, services)
+        manifest = (json.dumps(exported, indent=2) + '\n').encode()
+        write_new(root, 'release.json', manifest)
     return output
 
 
-def main():
+def read_runtime_input(path):
+    with open_regular(path) as stream:
+        data = stream.read(65537)
+    require(len(data) <= 65536, 'Runtime configuration exceeds its size limit')
+    return data
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--previous', type=Path, required=True)
     parser.add_argument('--candidate', type=Path, required=True)
-    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--output', type=Path, help='Confirm RELEASE_RENDER_OUTPUT')
     parser.add_argument("--assurance-config", type=Path, required=True)
-    parser.add_argument('--services', type=Path)
-    parser.add_argument('--repositories', type=Path)
+    parser.add_argument('--services', type=Path, help='Confirm the configured service channels file')
+    parser.add_argument('--repositories', type=Path, help='Confirm the configured repository policy file')
     parser.add_argument('--artifact-qualification-only', action='store_true',
                         help='Historical isolated bundle qualification; not running service configuration')
-    args = parser.parse_args()
-    if args.artifact_qualification_only:
-        if args.services or args.repositories:
-            parser.error('Choose runtime service configuration or isolated artifact qualification')
-    elif not (args.services and args.repositories):
-        parser.error('Runtime rendering requires --services and --repositories')
+    args = parser.parse_args(argv)
+    output = Path(os.environ.get('RELEASE_RENDER_OUTPUT', 'rendered-release')).absolute()
+    if args.output is not None and args.output.absolute() != output:
+        parser.error('Output must match RELEASE_RENDER_OUTPUT')
     try:
-        print(render(args.previous, args.candidate, args.output, load(args.assurance_config),
-                     services=args.services.read_bytes() if args.services else None,
-                     repositories=args.repositories.read_text() if args.repositories else None))
+        services = repositories = None
+        if args.artifact_qualification_only:
+            if args.services or args.repositories:
+                parser.error('Choose runtime service configuration or isolated artifact qualification')
+        else:
+            directory = Path(os.environ.get('RELEASE_RUNTIME_DIRECTORY', Path.cwd())).resolve(strict=True)
+            services_path = directory / service_channels.ASSET
+            repositories_path = directory / 'approved-repositories.json'
+            if args.services is not None and args.services.absolute() != services_path:
+                parser.error('Service channels must match the configured runtime file')
+            if args.repositories is not None and args.repositories.absolute() != repositories_path:
+                parser.error('Repository policy must match the configured runtime file')
+            services = read_runtime_input(services_path)
+            repositories = read_runtime_input(repositories_path)
+        print(render(args.previous, args.candidate, output, load(args.assurance_config),
+                     services=services, repositories=repositories))
     except (PolicyError, OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f'Render rejected: {error}\n')
 

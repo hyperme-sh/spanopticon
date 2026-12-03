@@ -100,16 +100,18 @@ runtime contract. Gateway publishes its tag through its own CI.
 ## Render a validated bundle
 
 ```sh
-python3 scripts/render_release.py \
+RELEASE_RENDER_OUTPUT=/path/to/new-output-directory python3 scripts/render_release.py \
   --previous /path/to/accepted/release.json \
   --candidate /path/to/candidate/release.json \
-  --output /path/to/new-output-directory
+  --assurance-config /path/to/assurance.json
 ```
 
 The renderer rejects incompatible bundles before writing files, selects container
 images by their explicit tags and copies the digest-checked contracts. Package
 artifacts remain in the lock manifest but do not create deployments. The output
-must not exist. A final `release.json` is written only after all files are written.
+must not exist. The default path is `rendered-release` in the current working
+directory. `--output` confirms the configured path. A final `release.json` is
+written only after all files are written.
 No registry login, cluster operation, image pull or deployment occurs. Add reviewed
 service-specific identity, configuration, storage and network overlays before
 applying; generated services do not automatically gain access to one another.
