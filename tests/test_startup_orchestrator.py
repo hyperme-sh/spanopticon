@@ -82,3 +82,12 @@ class StartupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Stored startup mapping differs'):
             self.execute()
         self.assertEqual(self.calls, [])
+
+    def test_linked_state_directory_refuses_owner_calls(self):
+        separate = Path(self.temp.name) / 'separate'
+        separate.mkdir(mode=0o700)
+        self.directory.symlink_to(separate, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'real directory path'):
+            self.execute()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(separate.iterdir()), [])

@@ -16,8 +16,7 @@ def require_private_file(descriptor):
         raise ValueError('Private startup file required')
 
 
-def private_file(path, *, dir_fd=None):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+def read_private_descriptor(fd):
     try:
         require_private_file(fd)
         with os.fdopen(fd, 'rb', closefd=False) as stream:
@@ -29,12 +28,22 @@ def private_file(path, *, dir_fd=None):
         os.close(fd)
 
 
+def private_file(path):
+    path=Path(path)
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    return read_private_descriptor(fd)
+
+
 @contextmanager
 def private_directory(path):
-    directory = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    selected = Path(path).absolute()
+    expected = selected.lstat()
+    if not stat.S_ISDIR(expected.st_mode) or selected.resolve(strict=True) != selected:
+        raise ValueError('Startup state must use a real directory path')
+    directory = os.open(selected, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(directory)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        if not os.path.samestat(expected, info) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ValueError('Private startup state directory required')
         yield directory
     finally:
@@ -98,7 +107,8 @@ def run(config, state_dir, call, *, validate, fingerprint):
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     with private_directory(directory) as state_fd, state_lock(state_fd):
         try:
-            state = json.loads(private_file('state.json', dir_fd=state_fd))
+            descriptor = os.open('state.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=state_fd)
+            state = json.loads(read_private_descriptor(descriptor))
         except FileNotFoundError:
             state = {'mapping_sha256': stamp, 'steps': {}}
         if (not isinstance(state, dict) or set(state) != {'mapping_sha256', 'steps'}
