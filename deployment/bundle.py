@@ -1,8 +1,11 @@
 """Verify a downloaded OCI bundle before writing an immutable deployment lock."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+
+from deployment.artifact_files import blob_directory, open_directory, open_regular, write_new
 
 OCI = 'application/vnd.oci.image.manifest.v1+json'
 EMPTY = 'application/vnd.oci.empty.v1+json'
@@ -53,15 +56,18 @@ def descriptor(value, media_type):
 
 def blob(root, digest, limit, expected_size=None, retain=True):
     require(matches(DIGEST, digest), 'Invalid blob digest')
-    path = root / 'blobs' / 'sha256' / digest.split(':')[1]
-    require(not any(p.is_symlink() for p in (root / 'blobs', root / 'blobs/sha256', path)), 'Symlink in blob path')
-    require(path.is_file(), 'Missing regular blob: ' + digest)
-    size = path.stat().st_size
-    require(0 < size <= limit and (expected_size is None or size == expected_size), 'Blob size mismatch or limit exceeded')
+    with open_directory(Path(root).resolve(strict=True)) as layout, blob_directory(layout) as blobs:
+        return blob_at(blobs, digest, limit, expected_size, retain)
+
+
+def blob_at(directory, digest, limit, expected_size=None, retain=True):
+    require(matches(DIGEST, digest), 'Invalid blob digest')
     sha = hashlib.sha256()
     chunks = []
     total = 0
-    with path.open('rb') as stream:
+    with open_regular(digest.removeprefix('sha256:'), dir_fd=directory) as stream:
+        size = os.fstat(stream.fileno()).st_size
+        require(0 < size <= limit and (expected_size is None or size == expected_size), 'Blob size mismatch or limit exceeded')
         while chunk := stream.read(64 * 1024):
             total += len(chunk)
             require(total <= limit, 'Blob grew beyond size limit')
@@ -70,6 +76,14 @@ def blob(root, digest, limit, expected_size=None, retain=True):
                 chunks.append(chunk)
     require(total == size and 'sha256:' + sha.hexdigest() == digest, 'Blob digest or size mismatch')
     return b''.join(chunks)
+
+
+def write_blob(directory, digest, data):
+    require(matches(DIGEST, digest), 'Invalid blob digest')
+    try:
+        write_new(directory, digest.removeprefix('sha256:'), data)
+    except FileExistsError:
+        require(blob_at(directory, digest, len(data), expected_size=len(data)) == data, 'Conflicting blob')
 
 
 def validate_component(component):
@@ -86,14 +100,19 @@ def validate_component(component):
 def verify(layout, reference):
     """Check local bytes only. The expected reference must come from a trusted resolver."""
     require(matches(REPOSITORY + '@' + DIGEST, reference), 'Expected a GHCR OCI configuration bundle content address')
-    root = Path(layout).resolve()
+    with open_directory(Path(layout).resolve(strict=True)) as directory, blob_directory(directory) as blobs:
+        return verify_blobs(blobs, reference)
+
+
+def verify_blobs(blobs, reference):
+    require(matches(REPOSITORY + '@' + DIGEST, reference), 'Expected a GHCR OCI configuration bundle content address')
     manifest_digest = reference.rsplit('@', 1)[1]
-    manifest = document(blob(root, manifest_digest, MAX_METADATA))
+    manifest = document(blob_at(blobs, manifest_digest, MAX_METADATA))
     keys(manifest, ('schemaVersion', 'mediaType', 'artifactType', 'config', 'layers'), 'OCI manifest')
     require(type(manifest['schemaVersion']) is int and manifest['schemaVersion'] == 2
             and manifest['mediaType'] == OCI and manifest['artifactType'] == BUNDLE, 'Unsupported OCI bundle manifest')
     descriptor(manifest['config'], EMPTY)
-    require(blob(root, manifest['config']['digest'], MAX_METADATA, manifest['config']['size']) == b'{}', 'Expected OCI empty config')
+    require(blob_at(blobs, manifest['config']['digest'], MAX_METADATA, manifest['config']['size']) == b'{}', 'Expected OCI empty config')
     layers = manifest['layers']
     require(isinstance(layers, list) and len(layers) == 3, 'Expected bundle metadata, Compose and Helm layers')
     by_type = {}
@@ -104,7 +123,7 @@ def verify(layout, reference):
         by_type[layer['mediaType']] = layer
     require(sum(layer['size'] for layer in layers) <= MAX_TOTAL, 'Total bundle size limit exceeded')
     metadata = by_type[BUNDLE]
-    bundle = document(blob(root, metadata['digest'], MAX_METADATA, metadata['size']))
+    bundle = document(blob_at(blobs, metadata['digest'], MAX_METADATA, metadata['size']))
     keys(bundle, ('schema', 'candidate', 'source_revision', 'components', 'deployment_assets'), 'bundle')
     require(type(bundle['schema']) is int and bundle['schema'] == 1, 'Unsupported bundle schema')
     require(matches(VERSION + r'-test\.(0|[1-9][0-9]*)', bundle['candidate']), 'Expected immutable test candidate identity')
@@ -119,7 +138,7 @@ def verify(layout, reference):
         declared = bundle['deployment_assets'][name]
         descriptor(declared, media_type)
         require(declared == by_type[media_type], 'Deployment asset descriptor differs from OCI layer')
-        blob(root, declared['digest'], MAX_TOTAL, declared['size'], retain=False)
+        blob_at(blobs, declared['digest'], MAX_TOTAL, declared['size'], retain=False)
     return {'schema': 1, 'verification': 'local-content-only', 'bundle_reference': reference,
             'metadata_digest': metadata['digest'], **{key: bundle[key] for key in
             ('candidate', 'source_revision', 'components', 'deployment_assets')}}
@@ -127,8 +146,9 @@ def verify(layout, reference):
 
 def write_lock(layout, reference, output):
     lock = verify(layout, reference)
+    output = Path(output)
+    content = (json.dumps(lock, sort_keys=True, indent=2) + '\n').encode()
     # Invalid input never creates output; an existing file or symlink is not replaced.
-    with Path(output).open('x', encoding='utf-8') as stream:
-        json.dump(lock, stream, sort_keys=True, indent=2)
-        stream.write('\n')
+    with open_directory(output.parent.resolve(strict=True)) as parent:
+        write_new(parent, output.name, content, mode=0o666)
     return lock

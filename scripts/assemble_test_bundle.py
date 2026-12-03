@@ -7,23 +7,32 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from deployment import bundle as b
+from deployment.artifact_files import blob_directory, new_output, open_regular, write_new
 
 
 def assemble(metadata,compose,chart,repository,output):
     b.require(b.matches(b.REPOSITORY,repository),'Expected GHCR repository')
     b.keys(metadata,('schema','candidate','source_revision','components'),'assembly metadata')
-    output=Path(output);output.mkdir(mode=0o700)
-    blobs=output/'blobs/sha256';blobs.mkdir(parents=True)
+    with new_output(output) as layout, blob_directory(layout, create=True) as blobs:
+        return assemble_layout(metadata, compose, chart, repository, layout, blobs)
+
+
+def read_input(path, limit):
+    with open_regular(path) as stream:
+        data = stream.read(limit + 1)
+    b.require(len(data) <= limit, 'Bundle input exceeds size limit')
+    return data
+
+
+def assemble_layout(metadata, compose, chart, repository, layout, blobs):
     def store(raw,media_type):
         b.require(0<len(raw)<=b.MAX_TOTAL,'Invalid input asset size')
         digest='sha256:'+hashlib.sha256(raw).hexdigest()
-        (blobs/digest.split(':')[1]).write_bytes(raw)
+        b.write_blob(blobs, digest, raw)
         return {'mediaType':media_type,'digest':digest,'size':len(raw)}
-    def read(path):
-        with Path(path).open('rb') as stream:data=stream.read(b.MAX_TOTAL+1)
-        b.require(len(data)<=b.MAX_TOTAL,'Input asset too large')
-        return data
-    assets={'compose':store(read(compose),b.ASSETS['compose']),'helm':store(read(chart),b.ASSETS['helm'])}
+
+    assets = {'compose': store(read_input(compose, b.MAX_TOTAL), b.ASSETS['compose']),
+              'helm': store(read_input(chart, b.MAX_TOTAL), b.ASSETS['helm'])}
     bundle={**metadata,'deployment_assets':assets}
     raw=(json.dumps(bundle,sort_keys=True,indent=2)+'\n').encode()
     declaration=store(raw,b.BUNDLE)
@@ -31,9 +40,11 @@ def assemble(metadata,compose,chart,repository,output):
               'config':store(b'{}',b.EMPTY),'layers':[declaration,*assets.values()]}
     descriptor=store((json.dumps(manifest,sort_keys=True,indent=2)+'\n').encode(),b.OCI)
     reference=repository+'@'+descriptor['digest']
-    b.write_lock(output,reference,output/'deployment.lock.json')
-    (output/'oci-layout').write_text('{"imageLayoutVersion":"1.0.0"}\n')
-    (output/'index.json').write_text(json.dumps({'schemaVersion':2,'manifests':[descriptor]},sort_keys=True)+'\n')
+    lock = b.verify_blobs(blobs, reference)
+    write_new(layout, 'deployment.lock.json', (json.dumps(lock, sort_keys=True, indent=2) + '\n').encode())
+    write_new(layout, 'oci-layout', b'{"imageLayoutVersion":"1.0.0"}\n')
+    index = {'schemaVersion': 2, 'manifests': [descriptor]}
+    write_new(layout, 'index.json', (json.dumps(index, sort_keys=True) + '\n').encode())
     return reference
 
 
@@ -43,8 +54,7 @@ def main():
     parser.add_argument('--repository',required=True)
     args=parser.parse_args()
     try:
-        with args.metadata.open('rb') as stream:raw=stream.read(b.MAX_METADATA+1)
-        b.require(len(raw)<=b.MAX_METADATA,'Metadata too large')
+        raw = read_input(args.metadata, b.MAX_METADATA)
         print(assemble(b.document(raw),args.compose,args.chart,args.repository,args.output))
     except (ValueError,OSError,TypeError,KeyError,RecursionError) as error:parser.exit(1,f'Assembly rejected: {error}\n')
 

@@ -31,3 +31,16 @@ class AssemblyTests(unittest.TestCase):
             files={n:fixture.path(d) for n,d in fixture.bundle['deployment_assets'].items()}
             with self.assertRaises(ValueError):assembler.assemble(metadata,files['compose'],files['helm'],'ghcr.io/example/plane',root/'assembled')
             self.assertFalse((root/'assembled/deployment.lock.json').exists())
+
+    def test_linked_input_does_not_produce_a_completed_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture, _, _ = runtime_fixture(root / 'source')
+            metadata = {key: value for key, value in fixture.bundle.items() if key != 'deployment_assets'}
+            files = {name: fixture.path(entry) for name, entry in fixture.bundle['deployment_assets'].items()}
+            linked = root / 'compose.json'
+            linked.symlink_to(files['compose'])
+            output = root / 'assembled'
+            with self.assertRaises(OSError):
+                assembler.assemble(metadata, linked, files['helm'], 'ghcr.io/example/plane', output)
+            self.assertFalse((output / 'deployment.lock.json').exists())

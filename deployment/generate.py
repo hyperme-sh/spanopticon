@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tarfile
 from deployment import bundle as b
+from deployment.artifact_files import new_output, write_new
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from new_plane import artifact_manifests as manifests
 
@@ -64,8 +65,9 @@ def prepare(metadata,runtime,assurance):
 
 def write(metadata,runtime,assurance,output):
     compose,chart=prepare(metadata,runtime,assurance)
-    output=Path(output);output.mkdir(mode=0o700)
-    (output/'compose.json').write_bytes(compose)
-    (output/'chart.tgz').write_bytes(chart)
-    (output/'metadata.json').write_text(json.dumps(metadata,sort_keys=True,indent=2)+'\n')
+    output = Path(output)
+    with new_output(output) as directory:
+        write_new(directory, 'compose.json', compose)
+        write_new(directory, 'chart.tgz', chart)
+        write_new(directory, 'metadata.json', (json.dumps(metadata, sort_keys=True, indent=2) + '\n').encode())
     return output
