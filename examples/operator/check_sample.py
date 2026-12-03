@@ -1,5 +1,4 @@
 """Run identity -> enrollment -> executed self-use -> durable TEST settlement."""
-import argparse
 import base64
 import hashlib
 import json
@@ -14,6 +13,8 @@ import urllib.error
 import urllib.request
 import uuid
 
+from deployment.artifact_files import write_new
+from examples.sample_output import output_directory, output_path
 from .passwords import hash_password
 
 
@@ -42,19 +43,15 @@ def inspect_service_image(run, service, project, revision):
     return image_id
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--receipt", type=Path, required=True)
-    args = parser.parse_args()
-    if args.receipt.exists():
-        raise ValueError("receipt must be fresh")
+def main(argv=None):
+    output = output_path(argv, __doc__, 'OPERATOR_SAMPLE_OUTPUT', 'cedar-sample.json')
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     project = "cedar-test-" + uuid.uuid4().hex[:12]
     compose = ["docker", "compose", "-p", project, "-f", str(Path(__file__).with_name("compose.yaml"))]
-    receipt = {"complete": False, "network": "Cedar", "live_funds": False,
+    report = {"complete": False, "network": "Cedar", "live_funds": False,
                "implementation": "public-reference-operator", "physical_host_qualification": False}
-    with tempfile.TemporaryDirectory() as directory:
+    with output_directory(output) as destination, tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         tenant, organization, other_organization, subject, stranger = [str(uuid.uuid4()) for _ in range(5)]
         passwords = {name: secrets.token_urlsafe(32) for name in ("owner", "stranger")}
@@ -85,7 +82,7 @@ def main():
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip():
             revision += "-dirty"
-        receipt["source_revision"] = revision
+        report["source_revision"] = revision
         env = dict(os.environ, OPERATOR_TEST_SECRETS=str(root), OPERATOR_SOURCE_COMMIT=revision,
                    OPERATOR_POSTGRES_ADMIN_PASSWORD=secrets.token_hex(24),
                    OPERATOR_POSTGRES_PASSWORD=secrets.token_hex(24),
@@ -242,7 +239,7 @@ with DurableTestProcessor(os.environ['SETTLEMENT_TEST_DATABASE_URL']).connect() 
             # Runtime has no private package or provider implementation installed.
             run("exec", "-T", "operator", "python", "-c",
                 "import importlib.util; assert all(importlib.util.find_spec(p) is None for p in ('controlplane_billing','payment_service'))")
-            receipt.update(complete=True, identity_verified=True, tenant_and_organization_denials=True,
+            report.update(complete=True, identity_verified=True, tenant_and_organization_denials=True,
                 one_use_enrollment=True, host_executed_job=True, unbilled_self_use=True,
                 enrollment_lost_response_recovered=True, enrollment_identity_preserved=True,
                 changed_enrollment_retries_denied=True,
@@ -254,9 +251,8 @@ with DurableTestProcessor(os.environ['SETTLEMENT_TEST_DATABASE_URL']).connect() 
                         for name in ("identity", "operator", "host", "settlement")})
         finally:
             run("--profile", "host", "down", "--remove-orphans")
-            receipt["containers_removed"] = not run("--profile", "host", "ps", "-aq", capture=True)
-            args.receipt.parent.mkdir(parents=True, exist_ok=True)
-            args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
+            report["containers_removed"] = not run("--profile", "host", "ps", "-aq", capture=True)
+            write_new(destination, output.name, (json.dumps(report, indent=2) + "\n").encode())
 
 
 if __name__ == "__main__":

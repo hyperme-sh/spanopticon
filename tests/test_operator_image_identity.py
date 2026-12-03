@@ -3,10 +3,16 @@ import ast
 import inspect
 import copy
 import json
+import os
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
+from deployment.artifact_files import write_new
 from examples.operator.check_sample import inspect_service_image, main
+from examples.sample_output import output_directory
+from examples.settlement.check_sample import main as settlement_main
 
 class ImageIdentityTests(unittest.TestCase):
     def setUp(self):
@@ -49,6 +55,43 @@ class ImageIdentityTests(unittest.TestCase):
         self.container["Image"] = "moving-tag"
         with patch("subprocess.check_output", return_value=json.dumps([self.container])) as command, self.assertRaises(ValueError): self.inspect()
         self.assertEqual(command.call_count, 1)
+
+    def test_sample_commands_reject_unconfigured_output_before_launching_tools(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            cases = [(main, 'OPERATOR_SAMPLE_OUTPUT'), (settlement_main, 'SETTLEMENT_SAMPLE_OUTPUT')]
+            for command, setting in cases:
+                with (self.subTest(setting=setting), patch.dict(os.environ, {setting: str(root / 'configured.json')}),
+                      patch('sys.stderr'), patch('subprocess.run') as run, patch('subprocess.check_output') as capture):
+                    with self.assertRaises(SystemExit):
+                        command(['--output', str(root / 'other.json')])
+                    run.assert_not_called()
+                    capture.assert_not_called()
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_sample_output_refuses_linked_paths_and_late_replacement(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / 'report.json'
+            child = root / 'child'
+            child.mkdir()
+            alias = root / 'alias'
+            alias.symlink_to(child, target_is_directory=True)
+            with self.assertRaises(ValueError), output_directory(alias / 'report.json'):
+                self.fail('A symbolic directory must not be opened')
+            target.symlink_to(root / 'missing')
+            with self.assertRaises(FileExistsError), output_directory(target):
+                self.fail('A dangling symbolic output must count as an existing entry')
+            target.unlink()
+            with output_directory(target) as descriptor:
+                target.write_bytes(b'other writer')
+                with self.assertRaises(FileExistsError):
+                    write_new(descriptor, target.name, b'sample output')
+            self.assertEqual(target.read_bytes(), b'other writer')
+            target.unlink()
+            with output_directory(target) as descriptor:
+                write_new(descriptor, target.name, b'sample output')
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
     def test_sample_builds_all_images_before_starting_without_rebuilds(self):
         tree = ast.parse(inspect.getsource(main))
