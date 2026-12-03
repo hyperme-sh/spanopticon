@@ -8,6 +8,7 @@ import sys
 import tempfile
 import uuid
 from deployment import bundle as b
+from deployment.artifact_files import open_directory, open_regular, write_new
 from deployment.publish import REPOSITORY, QUALIFIER, admitted
 from deployment.runtime import deploy, selection, assets, compose_check, helm_check, command
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
@@ -67,12 +68,6 @@ def probe_portal(execute, command_prefix, candidate, component):
         check_portal_footer(execute([*command_prefix, 'node', '-e', PORTAL_FOOTER]), candidate, component)
 
 
-def read(path):
-    with Path(path).open('rb') as stream:raw=stream.read(b.MAX_METADATA+1)
-    b.require(len(raw)<=b.MAX_METADATA,'Fleet metadata exceeds size limit')
-    return b.document(raw)
-
-
 def qualification_image_digests(components):
     b.require(isinstance(components, dict) and components, 'Expected a fleet component inventory')
     images = {}
@@ -86,9 +81,12 @@ def qualification_image_digests(components):
 
 
 def inputs(root):
-    root=Path(root)
-    b.require(not root.is_symlink() and not (root/'test.json').is_symlink(),'Symlinked fleet inputs are unsupported')
-    declaration=read(root/'test.json')
+    root = Path(root).absolute()
+    b.require(root.resolve(strict=True) == root, 'Symlinked fleet inputs are unsupported')
+    with open_directory(root) as directory, open_regular('test.json', dir_fd=directory) as stream:
+        raw = stream.read(b.MAX_METADATA + 1)
+    b.require(len(raw) <= b.MAX_METADATA, 'Fleet metadata exceeds size limit')
+    declaration = b.document(raw)
     b.keys(declaration,('schema','components','assurance'),'fleet inputs')
     b.require(type(declaration['schema']) is int and declaration['schema']==1,'Unsupported fleet schema')
     settings(declaration['assurance'])
@@ -107,7 +105,8 @@ def assemble_input(root,output,env):
     reference=assemble(metadata,Path(root)/'compose.json',Path(root)/'chart.tgz',REPOSITORY,output)
     receipt={'schema':1,'channel':'test','selector':metadata['candidate'],'next':'0.24.0',
              'bundle_reference':reference,'candidate':metadata['candidate']}
-    (Path(output)/'selection.json').write_text(json.dumps(receipt)+'\n')
+    with open_directory(output) as directory:
+        write_new(directory, 'selection.json', (json.dumps(receipt) + '\n').encode())
     layout,_,lock=selection(output)
     portal=lock['components'].get('portal')
     if portal is not None:

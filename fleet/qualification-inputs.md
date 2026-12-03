@@ -15,6 +15,13 @@ behavior and contain no credentials.
 Use the existing asset preparation commands when the images implement that profile;
 arbitrary service images are not automatically compatible.
 
+Offline validation uses the checkout's `fleet` directory and creates
+`fleet-validation` under the runner's temporary directory or the current working
+directory. Set `FLEET_VALIDATION_INPUTS` and `FLEET_VALIDATION_OUTPUT` to use other
+paths for offline validation. The `--inputs` and `--output` flags confirm the
+configured paths. Runtime qualification uses the checked-out fleet inventory and
+the runner's fixed artifact directory.
+
 The qualifier assigns the bundle label from the main run ID, preserving all asset
 bytes and embedded versions. PRs validate structure and rendered manifests only.
 Main runs require `FLEET_TEST_CREDENTIALS`, a secret JSON object mapping each
