@@ -1,8 +1,11 @@
 import json
+import os
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from deployment.tenants import render
+from deployment.tenants import main, render
 
 
 class TenantCatalogTest(unittest.TestCase):
@@ -42,6 +45,21 @@ class TenantCatalogTest(unittest.TestCase):
         second["id"] = first["id"]
         with self.assertRaises(ValueError):
             render(self.catalog)
+
+    def test_cli_confines_catalog_and_output_to_configured_paths(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog = root / 'catalog.json'
+            catalog.write_text(json.dumps(self.catalog))
+            output = root / 'tenant-deployment'
+            with patch.dict(os.environ, TENANT_CATALOG_FILE=str(catalog), TENANT_RENDER_OUTPUT=str(output)), patch('sys.stderr'):
+                for paths in ([root / 'other', output], [catalog, root / 'other']):
+                    with self.subTest(paths=paths), self.assertRaises(SystemExit):
+                        main(list(map(str, paths)))
+                self.assertFalse(output.exists())
+                main([str(catalog), str(output)])
+            self.assertEqual({path.name for path in output.iterdir()}, {tenant['id'] for tenant in self.catalog['tenants']})
+            self.assertTrue(all(file.stat().st_mode & 0o777 == 0o600 for file in output.glob('*/*.json')))
 
     def test_reject_invalid_peer(self):
         self.catalog["tenants"][0]["peers"] = [{"url": "https://peer.example.test", "public_key": "invalid"}]

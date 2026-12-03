@@ -1,9 +1,11 @@
 """Render disabled production Payment owner contracts for Compose and Helm."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 
+from deployment.artifact_files import new_output, open_regular, write_new
 from deployment.generate import chart_bytes
 
 FLAGS = (
@@ -132,18 +134,27 @@ def render(plan):
                             'portal_env': plan['payment_portal_env']}
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--plan', required=True, type=Path)
-    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--plan', type=Path, help='Confirm PAYMENT_PLAN_FILE')
+    parser.add_argument('--output', type=Path, help='Confirm PAYMENT_RENDER_OUTPUT')
     parser.add_argument('--chart-version', required=True)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    plan = Path(os.environ.get('PAYMENT_PLAN_FILE', 'owners.json')).absolute()
+    output = Path(os.environ.get('PAYMENT_RENDER_OUTPUT', 'payment-output')).absolute()
+    if args.plan is not None and args.plan.absolute() != plan:
+        parser.error('Plan must match PAYMENT_PLAN_FILE')
+    if args.output is not None and args.output.absolute() != output:
+        parser.error('Output must match PAYMENT_RENDER_OUTPUT')
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', args.chart_version), 'Expected chart metadata version')
-    compose, items, bindings = render(json.loads(args.plan.read_text()))
-    args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    (args.output / 'compose.yaml').write_text(json.dumps(compose, indent=2) + '\n')
-    (args.output / 'chart.tgz').write_bytes(chart_bytes(args.chart_version, items))
-    (args.output / 'bindings.json').write_text(json.dumps(bindings, indent=2) + '\n')
+    with open_regular(plan) as source:
+        compose, items, bindings = render(json.loads(source.read().decode('utf-8')))
+    chart = chart_bytes(args.chart_version, items)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with new_output(output) as directory:
+        write_new(directory, 'compose.yaml', (json.dumps(compose, indent=2) + '\n').encode())
+        write_new(directory, 'chart.tgz', chart)
+        write_new(directory, 'bindings.json', (json.dumps(bindings, indent=2) + '\n').encode())
 
 
 if __name__ == '__main__':
