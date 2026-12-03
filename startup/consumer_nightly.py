@@ -85,10 +85,11 @@ class Context:
 
     def concurrent_restart(self):
         barrier=threading.Barrier(2,timeout=30)
+        environment = {**self.env, 'STARTUP_STATE_DIRECTORY': str(self.state)}
         def invoke():
             barrier.wait()
-            completed=self.execute([sys.executable,'-m','startup.command','--config',self.env['STARTUP_IDENTITY_CONFIG_FILE'],'--state-dir',str(self.state)],
-                env=self.env,capture_output=True,text=True,timeout=300,check=True)
+            completed=self.execute([sys.executable,'-m','startup.command'],
+                env=environment,capture_output=True,text=True,timeout=300,check=True)
             if len(completed.stdout)>65536:raise ValueError('Bounded command result required')
             return json.loads(completed.stdout)
         with ThreadPoolExecutor(max_workers=2) as pool:

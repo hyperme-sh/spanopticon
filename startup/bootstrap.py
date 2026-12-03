@@ -4,8 +4,8 @@ import json
 import os
 from pathlib import Path
 from .contract import validate
-from .orchestrator import atomic
-from .command import main as reconcile
+from .orchestrator import atomic, state_directory
+from .command import configured_path, main as reconcile
 
 FILES={'user.token':'STARTUP_USER_TOKEN_FILE','auth.token':'STARTUP_AUTH_TOKEN_FILE',
        'acl.token':'STARTUP_ACL_TOKEN_FILE','keycloak.token':'STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE',
@@ -46,17 +46,23 @@ def stage(source,destination):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--input-dir',type=Path,required=True)
-    parser.add_argument('--state-dir',type=Path,required=True)
+    parser.add_argument('--input-dir', type=Path, help='Confirm STARTUP_INPUT_DIRECTORY')
+    parser.add_argument('--state-dir', type=Path, help='Confirm STARTUP_STATE_DIRECTORY')
     args=parser.parse_args()
     try:
         if os.environ.get('STARTUP_IDENTITY_ENABLED')!='1':raise ValueError('Disabled')
+        source = configured_path(os.environ.get('STARTUP_INPUT_DIRECTORY', '/run/startup-input'), args.input_dir)
+        state = configured_path(os.environ.get('STARTUP_STATE_DIRECTORY', '/state'), args.state_dir)
         import tempfile
-        args.state_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='.startup-input-',dir=args.state_dir) as directory:
+        with state_directory(state), tempfile.TemporaryDirectory(prefix='.startup-input-', dir=state) as directory:
             staging=Path(directory)
-            os.environ.update(stage(args.input_dir,staging))
-            return reconcile(['--config',str(staging/'mapping.json'),'--state-dir',str(args.state_dir/'steps')])
+            environment = {
+                **os.environ,
+                **stage(source, staging),
+                'STARTUP_IDENTITY_CONFIG_FILE': str(staging / 'mapping.json'),
+                'STARTUP_STATE_DIRECTORY': str(state / 'steps'),
+            }
+            return reconcile([], environment=environment)
     except (ValueError,OSError,KeyError):
         print('Startup deployment inputs refused.',file=__import__('sys').stderr)
         return 1

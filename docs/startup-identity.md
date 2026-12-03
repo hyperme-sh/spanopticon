@@ -6,7 +6,9 @@ profile, tenant/network and broker metadata. The envelope selects an existing
 Entra account and SEA public key. It contains no SEA private key. The command
 never chooses an account by email or creates an external identity.
 
-`python -m startup.command --config FILE --state-dir DIRECTORY` validates the
+`python -m startup.command` reads `STARTUP_IDENTITY_CONFIG_FILE` and
+`STARTUP_STATE_DIRECTORY` from the deployment environment. Optional `--config`
+and `--state-dir` arguments must match those settings. The command validates the
 complete mapping, every owner endpoint and four distinct private credentials
 before contacting User, Auth, ACL, then Keycloak. Each owner verifies the same
 mapping fingerprint. State files are owner-private and atomic; an exclusive
@@ -14,9 +16,12 @@ lock serializes concurrent invocations. Retry rechecks all earlier owners,
 including after a peer committed its write but the local checkpoint was lost.
 A changed person, scope, grant inventory or mapping stops the sequence.
 
-The normal deployment entry point is `python -m startup.bootstrap --input-dir
-DIRECTORY --state-dir DIRECTORY`. It stages read-only secret-mount inputs into
-owned mode-0600 files and invokes that command. `startup/compose.yaml` adds the
+The normal deployment entry point is `python -m startup.bootstrap`. It uses
+`/run/startup-input` and `/state` by default inside the container. Set
+`STARTUP_INPUT_DIRECTORY` and `STARTUP_STATE_DIRECTORY` for other mount paths.
+Optional `--input-dir` and `--state-dir` arguments confirm those paths. Bootstrap
+stages read-only secret-mount inputs into owned mode-0600 files and invokes the
+startup command. `startup/compose.yaml` adds the
 one-shot command after the independently deployed owners are ready and their
 explicit owner migrations are installed. It is disabled by default. Mount an
 existing private input directory containing `mapping.json`, `user.token`,

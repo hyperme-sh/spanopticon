@@ -162,7 +162,9 @@ class StartupConsumerContracts(unittest.TestCase):
         c=context();stamp=fingerprint(c.config)
         c.owners=lambda step,config,prior:{'status':'bound' if step=='auth' else 'reconciled','person_id':'person','mapping_sha256':stamp}
         def execute(argv,**kwargs):
-            self.assertEqual(argv[1:3],['-m','startup.command'])
+            self.assertEqual(argv[1:], ['-m', 'startup.command'])
+            self.assertEqual(kwargs['env']['STARTUP_STATE_DIRECTORY'], str(c.state))
+            self.assertEqual(kwargs['env']['STARTUP_IDENTITY_CONFIG_FILE'], 'unit-private-config')
             value=target.run(c.config,c.state,c.owners,validate=target.validate,fingerprint=fingerprint)
             return SimpleNamespace(stdout=json.dumps(value))
         c.execute=execute;c.env['STARTUP_IDENTITY_CONFIG_FILE']='unit-private-config'

@@ -84,6 +84,27 @@ class CommandTests(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True),patch('sys.stderr',io.StringIO()):
             self.assertEqual(main(['--config',str(self.source/'mapping.json'),'--state-dir',str(self.root/'absent')]),1)
         self.assertFalse((self.root/'absent').exists())
+
+    def test_command_paths_are_selected_by_deployment(self):
+        config_path = self.root / 'private/mapping.json'
+        state_path = self.root / 'state'
+        environment = dict(self.env, STARTUP_IDENTITY_ENABLED='1',
+                           STARTUP_IDENTITY_CONFIG_FILE=str(config_path),
+                           STARTUP_STATE_DIRECTORY=str(state_path))
+        with patch('startup.command.load') as load, patch('sys.stderr', io.StringIO()):
+            for flag, other in (('--config', self.source / 'mapping.json'),
+                                ('--state-dir', self.root / 'other')):
+                with self.subTest(flag=flag):
+                    self.assertEqual(main([flag, str(other)], environment=environment), 1)
+            load.assert_not_called()
+        self.assertFalse(state_path.exists())
+        self.assertFalse((self.root / 'other').exists())
+
+        with patch('startup.command.run', return_value={'status': 'reconciled'}) as run, patch('sys.stdout', io.StringIO()):
+            self.assertEqual(main([], environment=environment), 0)
+            self.assertEqual(main(['--config', str(config_path), '--state-dir', str(state_path)], environment=environment), 0)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.args[:2], (self.config, state_path))
     def test_templates_contain_no_binding_identifiers_or_secrets(self):
         rendered='\n'.join((ROOT/'startup'/name).read_text() for name in ('compose.yaml','deployment.env.example','Dockerfile'))
         for value in (self.config['binding']['sea_public_key'],self.config['binding']['entra']['tenant_id'],self.config['owner']['profile']['email'],'user-private'):
@@ -96,12 +117,17 @@ class CommandTests(unittest.TestCase):
     def test_bootstrap_uses_invocation_private_staging(self):
         from startup.bootstrap import main as bootstrap
         states=[]
-        def invoke(argv):
-            path=Path(argv[argv.index('--config')+1]);states.append(path)
+        def invoke(argv, *, environment):
+            self.assertEqual(argv, [])
+            path=Path(environment['STARTUP_IDENTITY_CONFIG_FILE']);states.append(path)
+            self.assertEqual(environment['STARTUP_STATE_DIRECTORY'], str(self.root / 'state/steps'))
             self.assertEqual(path.parent.stat().st_mode&0o777,0o700)
             return 0
         args=['bootstrap','--input-dir',str(self.source),'--state-dir',str(self.root/'state')]
-        with patch.dict(os.environ,{'STARTUP_IDENTITY_ENABLED':'1'}),patch('sys.argv',args),patch('startup.bootstrap.reconcile',invoke):
+        environment = {'STARTUP_IDENTITY_ENABLED': '1', 'STARTUP_INPUT_DIRECTORY': str(self.source),
+                       'STARTUP_STATE_DIRECTORY': str(self.root / 'state')}
+        with patch.dict(os.environ, environment, clear=True), patch('sys.argv', args), patch('startup.bootstrap.reconcile', invoke):
             self.assertEqual(bootstrap(),0);self.assertEqual(bootstrap(),0)
+            self.assertNotIn('STARTUP_IDENTITY_CONFIG_FILE', os.environ)
         self.assertNotEqual(states[0],states[1])
         self.assertTrue(all(not path.exists() for path in states))
