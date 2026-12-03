@@ -4,12 +4,28 @@ from pathlib import Path
 import tempfile
 import unittest
 from startup.contract import fingerprint,binding_fingerprint
-from startup.nightly import qualify,CASES,require_schedule
+from startup.nightly import CASES, load_fixture, qualify, require_schedule
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 class NightlyProtocolTests(unittest.TestCase):
+    def test_fixture_matches_the_exact_file_staged_for_the_suite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            fixture_dir = root / 'startup-owner-fixture'
+            fixture_dir.mkdir(mode=0o700)
+            identity = fixture_dir / 'fixture.json'
+            consumers = fixture_dir / 'consumers.json'
+            for path in (identity, consumers):
+                path.write_text(json.dumps({'file': path.name}))
+                path.chmod(0o600)
+            environment = {'TMPDIR': str(root)}
+            self.assertEqual(load_fixture('identity', identity, environment), {'file': 'fixture.json'})
+            self.assertEqual(load_fixture('consumers', consumers, environment), {'file': 'consumers.json'})
+            with self.assertRaisesRegex(ValueError, 'staged by the scheduled Infra job'):
+                load_fixture('identity', consumers, environment)
+
     def test_full_protocol_and_cross_org_denials(self):
         config=json.loads((ROOT/'startup/fixtures/mapping.json').read_text())
         config['binding']['organizations']['fyberlabs']['tenant_id']='00000000-0000-4000-8000-000000008888'

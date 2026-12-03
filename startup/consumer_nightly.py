@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 from .command import Owners, endpoint
 from .contract import load, validate, fingerprint
 from .orchestrator import run, private_file
-from .nightly import exchange
+from .nightly import exchange, load_fixture
 
 CASES=('concurrent-restart','same-email-refusal','independent-grant-boundaries',
        'api-key-organization-isolation','marketplace-person-scope','plane-person-scope','gateway-key-scope')
@@ -228,7 +228,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixture',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args();results=[(name,'blocked') for name in CASES]
     try:
-        require_schedule(os.environ);fixture=json.loads(private_file(args.fixture))
+        require_schedule(os.environ);fixture=load_fixture('consumers', args.fixture, os.environ)
         if fixture.get('owner')!='FyberLabs/infra' or fixture.get('isolated') is not True:raise ValueError('Isolated fixture required')
         env={**os.environ,**fixture['environment']};config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
         results=execute_cases(Context(config,env,fixture))
