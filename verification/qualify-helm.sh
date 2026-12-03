@@ -72,33 +72,35 @@ start_forward() {
     grep -q 'Forwarding from 127.0.0.1:' "$root/forward.log" && break
     sleep 1
   done
-  endpoint=$(sed -n 's/^Forwarding from \(127.0.0.1:[0-9]*\).*/\1/p' "$root/forward.log" | head -1)
-  [[ -n $endpoint ]]
+  endpoint_port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+).*/\1/p' "$root/forward.log" | head -1)
+  [[ -n $endpoint_port ]]
+  endpoint="127.0.0.1:$endpoint_port"
+  api_url="http://127.0.0.1:$endpoint_port"
 }
 start_forward
 if [[ $mode == operator ]]; then
-  run_verification verification.operator_helm_check "$issuer" "http://$endpoint" "$node"
+  python3 -m verification.operator_helm_check "$cfg" "$issuer" "http://$endpoint" "$node"
 else
-  run_verification verification.keycloak_helm_check "$issuer" "http://$endpoint"
+  run_verification verification.keycloak_helm_check "$issuer" "$api_url"
   kill "$forward"
   wait "$forward" || true
   forward=
   bash verification/rehearse-helm-restore.sh "$image" "$root/contact.tar"
   start_forward
-  run_verification verification.keycloak_helm_check "$issuer" "http://$endpoint" --restored
+  run_verification verification.keycloak_helm_check "$issuer" "$api_url" --restored
   kill "$forward"
   wait "$forward" || true
   forward=
   run_verification verification.helm_recovery "$issuer"
   start_forward
-  run_verification verification.helm_recovery "$issuer" "http://$endpoint"
-  run_verification verification.human_helm_check check "$issuer" "http://$endpoint"
+  run_verification verification.helm_recovery "$issuer" "$api_url"
+  run_verification verification.human_helm_check check "$issuer" "$api_url"
   docker stop "$issuer_id" >/dev/null
   docker rm "$issuer_id" >/dev/null
   issuer_id=
   start_issuer "$issuer_endpoint"
-  run_verification verification.human_helm_check retry "$issuer" "http://$endpoint"
-  run_verification verification.rollover_check rotate "$issuer" "http://$endpoint"
+  run_verification verification.human_helm_check retry "$issuer" "$api_url"
+  run_verification verification.rollover_check rotate "$issuer" "$api_url"
   python3 profiles/minimum/keycloak_check.py trust "$cfg" --issuer "$issuer"
   # Patch only the issuer key. The erasure authority in this Secret has its own lifecycle.
   jq -n --rawfile key "$cfg/issuer.pub" '{stringData:{"issuer.pub":$key}}' |
@@ -109,5 +111,5 @@ else
   kubectl rollout restart deployment/contact
   kubectl rollout status deployment/contact --timeout=120s
   start_forward
-  run_verification verification.rollover_check verify "$issuer" "http://$endpoint"
+  run_verification verification.rollover_check verify "$issuer" "$api_url"
 fi

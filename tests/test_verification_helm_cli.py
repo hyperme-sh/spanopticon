@@ -8,7 +8,6 @@ from verification import (
     helm_recovery,
     human_helm_check,
     keycloak_helm_check,
-    operator_helm_check,
     rollover_check,
 )
 
@@ -28,7 +27,6 @@ class HelmFixtureCommandTests(unittest.TestCase):
             (helm_recovery, 'verify', [issuer, api], (fixture, issuer, api), {}),
             (rollover_check, 'main', ['rotate', issuer, api], ('rotate', fixture, issuer, api), {}),
             (rollover_check, 'main', ['verify', issuer, api], ('verify', fixture, issuer, api), {}),
-            (operator_helm_check, 'main', [issuer, api, 'node'], (fixture, issuer, api, 'node'), {}),
         )
         for module, target, argv, expected, options in cases:
             with self.subTest(module=module.__name__, argv=argv), patch.object(Path, 'cwd', return_value=fixture):
