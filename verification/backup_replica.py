@@ -7,38 +7,60 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import sys
-import tempfile
+from uuid import UUID, uuid4
 
-from .backup_expiry import ARCHIVE
+from .backup_expiry import ARCHIVE, open_archive_directory
+
+
+def archive_name(captured: datetime, snapshot: UUID):
+    stamp = captured.isoformat(timespec="seconds").replace("-", "").replace(":", "")
+    return f"verification-{stamp}Z-{snapshot.hex}.tar"
+
+
+def upload_archive(fd, captured, snapshot, digest, stream):
+    staged = ".verification-upload-" + uuid4().hex
+    descriptor = os.open(staged, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600, dir_fd=fd)
+    try:
+        with os.fdopen(descriptor, "w+b") as archive:
+            shutil.copyfileobj(stream, archive)
+            archive.seek(0)
+            if hashlib.file_digest(archive, "sha256").hexdigest() != digest:
+                raise ValueError("Archive digest mismatch")
+            os.fsync(archive.fileno())
+        os.link(staged, archive_name(captured, snapshot), src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+    finally:
+        os.unlink(staged, dir_fd=fd)
+    os.fsync(fd)
+
+
+def download_archive(fd, captured, snapshot, digest, stream):
+    descriptor = os.open(archive_name(captured, snapshot), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("Expected a regular replica archive")
+        with os.fdopen(descriptor, "rb", closefd=False) as archive:
+            if hashlib.file_digest(archive, "sha256").hexdigest() != digest:
+                raise ValueError("Archive digest mismatch")
+            archive.seek(0)
+            shutil.copyfileobj(archive, stream)
+    finally:
+        os.close(descriptor)
 
 
 def transfer(directory, name, digest, *, upload, stream):
     match = ARCHIVE.fullmatch(name)
     if not match or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("Expected a finalized archive name and SHA-256 digest")
-    datetime.strptime(match[1], "%Y%m%dT%H%M%SZ")
-    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
+    captured = datetime.strptime(match[1], "%Y%m%dT%H%M%SZ")
+    snapshot = UUID(hex=match[2])
+    with open_archive_directory(directory) as fd:
         fcntl.flock(fd, fcntl.LOCK_EX if upload else fcntl.LOCK_SH)
         if upload:
-            with tempfile.NamedTemporaryFile(dir=directory) as staged:
-                shutil.copyfileobj(stream, staged)
-                staged.flush()
-                staged.seek(0)
-                if hashlib.file_digest(staged, "sha256").hexdigest() != digest:
-                    raise ValueError("Archive digest mismatch")
-                os.fsync(staged.fileno())
-                os.link(staged.name, name, dst_dir_fd=fd)
-                os.fsync(fd)
+            upload_archive(fd, captured, snapshot, digest, stream)
         else:
-            with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as archive:
-                if hashlib.file_digest(archive, "sha256").hexdigest() != digest:
-                    raise ValueError("Archive digest mismatch")
-                archive.seek(0)
-                shutil.copyfileobj(archive, stream)
-    finally:
-        os.close(fd)
+            download_archive(fd, captured, snapshot, digest, stream)
 
 
 def main():

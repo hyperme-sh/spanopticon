@@ -1,5 +1,6 @@
 """Expire finalized local verification archives by their UTC snapshot time."""
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import fcntl
 import json
@@ -8,7 +9,19 @@ from pathlib import Path
 import re
 import stat
 
-ARCHIVE = re.compile(r"verification-(\d{8}T\d{6}Z)-[0-9a-f]{32}\.tar")
+ARCHIVE = re.compile(r"verification-(\d{8}T\d{6}Z)-([0-9a-f]{32})\.tar")
+
+
+@contextmanager
+def open_archive_directory(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Expected an owner-only archive directory")
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def expire(directory, days, *, apply=False, now=None):
@@ -16,8 +29,7 @@ def expire(directory, days, *, apply=False, now=None):
         raise ValueError("Retention must be at least one day")
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
     count = 0
-    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
+    with open_archive_directory(directory) as fd:
         fcntl.flock(fd, fcntl.LOCK_EX if apply else fcntl.LOCK_SH)
         for name in os.listdir(fd):
             match = ARCHIVE.fullmatch(name)
@@ -33,8 +45,6 @@ def expire(directory, days, *, apply=False, now=None):
                     os.unlink(name, dir_fd=fd)
         if apply:
             os.fsync(fd)
-    finally:
-        os.close(fd)
     return {"eligible_archives": count, "applied": apply}
 
 
