@@ -1,5 +1,4 @@
 """Qualify the public sample from a clean Compose build; never move funds."""
-import argparse
 from dataclasses import asdict
 import json
 import os
@@ -11,21 +10,19 @@ import urllib.error
 import urllib.request
 import uuid
 
+from deployment.artifact_files import write_new
+from examples.sample_output import output_directory, output_path
 from .contract import SettlementIntent
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--receipt", type=Path, required=True)
-    args = parser.parse_args()
-    if args.receipt.exists():
-        raise ValueError("receipt must be fresh")
+def main(argv=None):
+    output = output_path(argv, __doc__, 'SETTLEMENT_SAMPLE_OUTPUT', 'settlement-sample.json')
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     project = "settlement-test-" + uuid.uuid4().hex[:12]
     compose = ["docker", "compose", "-p", project, "-f", str(Path(__file__).with_name("compose.yaml"))]
-    receipt = {"complete": False, "live_funds": False, "project": project}
-    with tempfile.TemporaryDirectory() as directory:
+    report = {"complete": False, "live_funds": False, "project": project}
+    with output_directory(output) as destination, tempfile.TemporaryDirectory() as directory:
         key = Ed25519PrivateKey.generate()
         path = Path(directory) / "public-keys.json"
         path.write_text(json.dumps([{"wallet": "test-wallet", "signer": "test-signer",
@@ -73,16 +70,15 @@ with DurableTestProcessor(os.environ['SETTLEMENT_TEST_DATABASE_URL']).connect() 
     print(db.execute('SELECT count(*) FROM operations').fetchone()[0])
 """, capture=True)
             assert int(count.strip()) == 1
-            receipt.update(complete=True, same_receipt_after_recreation=True,
+            report.update(complete=True, same_receipt_after_recreation=True,
                            conflict_status=409, invalid_authority_status=403,
                            non_test_asset_status=409, operations=1)
-            receipt["image"] = run("images", "-q", "settlement", capture=True).strip()
+            report["image"] = run("images", "-q", "settlement", capture=True).strip()
         finally:
             # Preserve the TEST ledger volume, as the ordinary operator teardown does.
             run("down", "--remove-orphans")
-            receipt["containers_removed"] = not run("ps", "-aq", capture=True).strip()
-            args.receipt.parent.mkdir(parents=True, exist_ok=True)
-            args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
+            report["containers_removed"] = not run("ps", "-aq", capture=True).strip()
+            write_new(destination, output.name, (json.dumps(report, indent=2) + "\n").encode())
 
 
 if __name__ == "__main__":

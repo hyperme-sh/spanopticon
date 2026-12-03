@@ -44,8 +44,12 @@ the sample command from the repository root:
 
 ```sh
 python3 -m pip install --require-hashes -r examples/settlement/requirements.lock
-python3 -m examples.settlement.check_sample --receipt /tmp/settlement-receipt.json
+SETTLEMENT_SAMPLE_OUTPUT=/tmp/settlement-sample.json python3 -m examples.settlement.check_sample
 ```
+
+The output defaults to `settlement-sample.json` in the working directory. Use
+`--output` to confirm the configured path. The report is created with owner-only
+permissions and the destination must be fresh.
 
 The sample starts Compose on an ephemeral loopback port with a temporary TEST
 signer and PostgreSQL password. It removes the containers afterward and keeps

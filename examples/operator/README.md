@@ -9,8 +9,12 @@ From the repository root, with Docker Compose and OpenSSL installed:
 
 ```sh
 python3 -m pip install --require-hashes -r examples/operator/requirements.lock
-python3 -m examples.operator.check_sample --receipt /tmp/cedar-receipt.json
+OPERATOR_SAMPLE_OUTPUT=/tmp/cedar-sample.json python3 -m examples.operator.check_sample
 ```
+
+The output defaults to `cedar-sample.json` in the working directory. Use
+`--output` to confirm the configured path. The report is created with owner-only
+permissions and the destination must be fresh.
 
 The command builds the four application images and starts an isolated Compose
 network with no published ports. PostgreSQL gives the operator and settlement
