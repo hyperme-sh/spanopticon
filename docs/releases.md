@@ -139,11 +139,13 @@ entries and compares the full bundle's contracts.
 
 ### Offline preparation input checks
 
-`python3 scripts/prepare_release.py --candidate PATH/release.json
---provenance PATH/preparation.json --source-root CHECKOUT` verifies local inputs
+`RELEASE_PREPARATION_FILE=PATH/preparation.json python3 scripts/prepare_release.py
+--candidate PATH/release.json --source-root CHECKOUT` verifies local inputs
 without contacting a registry or requiring a previous stable release. It does
 not call initial-publication admission or change release history. Existing
 `check_release.py` and component admission retain their baseline requirements.
+The preparation file defaults to `preparation.json` in the working directory.
+Use `--provenance` to confirm the configured path.
 
 The provenance JSON has `schema_version: 1`, a full `source_revision`, `locks`
 (a nonempty mapping of checkout-relative lock paths to SHA-256 digests), and
