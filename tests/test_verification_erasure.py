@@ -10,6 +10,12 @@ from verification import authority, erasure, store, worker
 
 
 class VerificationErasure(unittest.TestCase):
+    def test_record_command_uses_the_configured_authority(self):
+        tenant = '00000000-0000-0000-0000-000000000001'
+        with patch.dict(os.environ, VERIFICATION_KEY_FILE='/configured/authority'), patch.object(authority, 'record') as record:
+            erasure.main(['record', '--issuer', 'issuer', '--tenant', tenant, '--subject', 'subject'])
+        record.assert_called_once_with('/configured/authority', store.principal_scope('issuer', tenant, 'subject'))
+
     def test_authority_preserves_file_mode_for_the_runtime_reader(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "key"
