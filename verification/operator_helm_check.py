@@ -1,8 +1,8 @@
 """Check real Kubernetes adapter dispatch outcomes and budgets using Keycloak."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
-import sys
 import time
 from uuid import uuid4
 
@@ -83,5 +83,14 @@ def main(cfg, issuer, api, node):
     assert receipts("SELECT count(DISTINCT id) FROM receipts") == "4"
 
 
+def cli(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("issuer")
+    parser.add_argument("api")
+    parser.add_argument("node")
+    args = parser.parse_args(argv)
+    main(Path.cwd(), args.issuer, args.api, args.node)
+
+
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), *sys.argv[2:])
+    cli()

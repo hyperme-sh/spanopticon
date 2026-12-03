@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+repo_root=$(pwd -P)
 root=$(mktemp -d)
 cluster="verification-$(openssl rand -hex 5)"
 export KUBECONFIG="$root/kubeconfig"
@@ -17,9 +18,13 @@ cleanup() {
 }
 trap cleanup EXIT
 cfg="$root/config"
+run_verification() (
+  cd "$cfg"
+  PYTHONPATH="$repo_root" python3 -P -m "$@"
+)
 python3 profiles/minimum/keycloak_check.py prepare "$cfg" --audience verification-api
 if [[ ${1:-local} == local ]]; then
-  python3 -m verification.human_helm_check prepare "$cfg"
+  run_verification verification.human_helm_check prepare
 fi
 realm_volume=$(docker volume create)
 admin_env=()
@@ -72,28 +77,28 @@ start_forward() {
 }
 start_forward
 if [[ $mode == operator ]]; then
-  python3 -m verification.operator_helm_check "$cfg" "$issuer" "http://$endpoint" "$node"
+  run_verification verification.operator_helm_check "$issuer" "http://$endpoint" "$node"
 else
-  python3 -m verification.keycloak_helm_check "$cfg" "$issuer" "http://$endpoint"
+  run_verification verification.keycloak_helm_check "$issuer" "http://$endpoint"
   kill "$forward"
   wait "$forward" || true
   forward=
   bash verification/rehearse-helm-restore.sh "$image" "$root/contact.tar"
   start_forward
-  python3 -m verification.keycloak_helm_check "$cfg" "$issuer" "http://$endpoint" --restored
+  run_verification verification.keycloak_helm_check "$issuer" "http://$endpoint" --restored
   kill "$forward"
   wait "$forward" || true
   forward=
-  python3 -m verification.helm_recovery "$cfg" "$issuer"
+  run_verification verification.helm_recovery "$issuer"
   start_forward
-  python3 -m verification.helm_recovery "$cfg" "$issuer" "http://$endpoint"
-  python3 -m verification.human_helm_check check "$cfg" "$issuer" "http://$endpoint"
+  run_verification verification.helm_recovery "$issuer" "http://$endpoint"
+  run_verification verification.human_helm_check check "$issuer" "http://$endpoint"
   docker stop "$issuer_id" >/dev/null
   docker rm "$issuer_id" >/dev/null
   issuer_id=
   start_issuer "$issuer_endpoint"
-  python3 -m verification.human_helm_check retry "$cfg" "$issuer" "http://$endpoint"
-  python3 -m verification.rollover_check rotate "$cfg" "$issuer" "http://$endpoint"
+  run_verification verification.human_helm_check retry "$issuer" "http://$endpoint"
+  run_verification verification.rollover_check rotate "$issuer" "http://$endpoint"
   python3 profiles/minimum/keycloak_check.py trust "$cfg" --issuer "$issuer"
   # Patch only the issuer key. The erasure authority in this Secret has its own lifecycle.
   jq -n --rawfile key "$cfg/issuer.pub" '{stringData:{"issuer.pub":$key}}' |
@@ -104,5 +109,5 @@ else
   kubectl rollout restart deployment/contact
   kubectl rollout status deployment/contact --timeout=120s
   start_forward
-  python3 -m verification.rollover_check verify "$cfg" "$issuer" "http://$endpoint"
+  run_verification verification.rollover_check verify "$issuer" "http://$endpoint"
 fi
