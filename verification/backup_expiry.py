@@ -48,13 +48,15 @@ def expire(directory, days, *, apply=False, now=None):
     return {"eligible_archives": count, "applied": apply}
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
     parser.add_argument("--retention-days", required=True, type=int)
     parser.add_argument("--apply", action="store_true")
-    args = parser.parse_args()
-    print(json.dumps(expire(args.directory, args.retention_days, apply=args.apply)))
+    args = parser.parse_args(argv)
+    directory = os.environ.get("VERIFICATION_ARCHIVE_DIRECTORY")
+    if not directory:
+        parser.error("Set VERIFICATION_ARCHIVE_DIRECTORY to the private archive directory")
+    print(json.dumps(expire(Path(directory), args.retention_days, apply=args.apply)))
 
 
 if __name__ == "__main__":
