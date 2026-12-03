@@ -14,10 +14,14 @@ ARCHIVE = re.compile(r"verification-(\d{8}T\d{6}Z)-([0-9a-f]{32})\.tar")
 
 @contextmanager
 def open_archive_directory(directory):
-    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    selected = Path(directory).absolute()
+    expected = selected.lstat()
+    if not stat.S_ISDIR(expected.st_mode) or selected.resolve(strict=True) != selected:
+        raise ValueError("Expected a real archive directory path")
+    fd = os.open(selected, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(fd)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        if not os.path.samestat(expected, info) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ValueError("Expected an owner-only archive directory")
         yield fd
     finally:

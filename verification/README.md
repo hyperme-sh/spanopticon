@@ -180,6 +180,10 @@ account a private mode-0700 `archives` directory and pin its host key in the
 client SSH configuration. Use encrypted storage and restrict the account to
 the backup operator. Keep the trusted archive name, SHA-256 digest and current
 erasure authority separately from this replica.
+The transfer command defaults to `archives` under the backup account's working
+directory. Set `VERIFICATION_ARCHIVE_DIRECTORY` in the backup account's command
+environment for a different directory. The optional directory argument must
+match the configured path.
 
 For a completed cold archive, use its original finalized name and trusted
 digest. The following uses a configured SSH alias named `verification-backup`.
