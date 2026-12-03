@@ -59,7 +59,7 @@ def open_regular(path, *, dir_fd=None):
         os.close(descriptor)
 
 
-def write_new(directory, name, data, *, mode=0o600):
-    descriptor = os.open(filename(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode, dir_fd=directory)
+def write_new(directory, name, data):
+    descriptor = os.open(filename(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
     with os.fdopen(descriptor, 'wb') as stream:
         stream.write(data)
