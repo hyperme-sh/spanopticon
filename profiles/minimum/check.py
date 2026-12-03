@@ -40,7 +40,8 @@ def main(argv=None):
         accounts, _ = read_config(directory, 'clients.json')
     except (KeyError, OSError, ValueError):
         parser.error('Check MINIMUM_CONFIG and its private clients.json file')
-    check(args.api, args.issuer, accounts)
+    else:
+        check(args.api, args.issuer, accounts)
 
 
 if __name__ == "__main__":
