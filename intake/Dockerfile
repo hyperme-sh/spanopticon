@@ -1,4 +1,4 @@
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 WORKDIR /app
 COPY intake/requirements.lock /app/requirements.lock
 RUN python -m pip install --no-cache-dir --require-hashes -r requirements.lock

@@ -1,5 +1,5 @@
 # keycloak-owner is the unpacked, verified owner tooling archive build context.
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 WORKDIR /app
 COPY startup /app/startup
 COPY --from=keycloak-owner keycloak /opt/keycloak-owner
