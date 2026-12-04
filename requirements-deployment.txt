@@ -1,4 +1,5 @@
+# Deployment tooling only. Feedback intake dependencies live in intake/requirements.lock.
 # Parsing rendered Helm manifests; the OCI verifier and fetcher remain stdlib-only.
-PyYAML==6.0.3
+PyYAML==6.0.4
 # PEP 508 parsing for offline installation-contract checks.
-packaging==25.0
+packaging==26.4
