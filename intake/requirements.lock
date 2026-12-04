@@ -212,10 +212,12 @@ idna==3.20 \
     # via
     #   anyio
     #   httpx
-opentelemetry-api==1.46.0 \
-    --hash=sha256:025be7226aaeb4dec00dcfd21d63fd6a71741482a53ebd730e023b5883527f36 \
-    --hash=sha256:1f9654bd32d1f7ec00966009ac5c40a8d800d961ab67d73fb835fccb3e206e21
-    # via fastapi
+opentelemetry-api==1.45.3 \
+    --hash=sha256:3b8b2769fffe5118a310c93639da9c02cbbcfde488866c721b0e7bc0d67a4ab5 \
+    --hash=sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf
+    # via
+    #   -r intake/requirements.txt
+    #   fastapi
 psycopg==3.3.9 \
     --hash=sha256:87c1d85c3e0e88e811d3c0b3808f947bd967c6faf34af6cd86fd021f77793d6c \
     --hash=sha256:d2d7d04a1ce6dab4f5b27316bea3b52585cafa2f2d631e5b09dd69823f5c26f6

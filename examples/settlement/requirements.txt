@@ -1,4 +1,6 @@
 fastapi==0.165.0
+# FastAPI 0.165 calls get_logger with positional arguments removed in 1.46.
+opentelemetry-api<1.46
 uvicorn==0.55.0
 cryptography==50.0.2
 psycopg[binary]==3.3.9
