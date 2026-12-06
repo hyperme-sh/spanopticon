@@ -110,6 +110,13 @@ class ReleasePolicyTest(unittest.TestCase):
         path = self.bundle('new'); (path.parent / 'api.json').write_text('{}')
         with self.assertRaisesRegex(policy.PolicyError, 'digest mismatch'): policy.load_bundle(path)
 
+    def test_each_contract_is_opened_once_for_digest_and_parsing(self):
+        path = self.bundle('new')
+        with patch.object(policy, 'open_regular', wraps=policy.open_regular) as opener:
+            _, contracts = policy.load_bundle(path)
+        self.assertEqual(set(contracts), {'api', 'worker'})
+        self.assertEqual([call.args[0] for call in opener.call_args_list], [path, 'api.json', 'worker.json'])
+
     def test_missing_baseline_is_an_error(self):
         with self.assertRaises(FileNotFoundError): policy.validate(self.root / 'absent', self.bundle('new'))
 

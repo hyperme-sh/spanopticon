@@ -1,12 +1,13 @@
 """Conservative, offline validation of coordinated release bundles."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
 import re
 
-from deployment.artifact_files import open_regular
+from deployment.artifact_files import open_directory, open_regular
 from scripts.service_channels import REPOSITORY, TAG
 
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
@@ -46,7 +47,7 @@ def version(value):
     return tuple(map(int, match.groups()))
 
 
-def json_document(path):
+def _parse_json(raw):
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -55,9 +56,12 @@ def json_document(path):
         return result
     def invalid(value):
         raise PolicyError(f"Non-finite JSON number: {value}")
+    return json.loads(raw.decode('utf-8'), object_pairs_hook=unique, parse_constant=invalid)
+
+
+def json_document(path):
     with open_regular(path) as source:
-        return json.loads(source.read().decode('utf-8'), object_pairs_hook=unique,
-                          parse_constant=invalid)
+        return _parse_json(source.read())
 
 
 def contract_path(root, value):
@@ -68,6 +72,16 @@ def contract_path(root, value):
     require(resolved.is_relative_to(root.resolve()), "Contract symlink escapes its bundle")
     require(resolved.is_file(), f"Missing contract: {value}")
     return resolved
+
+
+def _read_contract(root, value):
+    relative = contract_path(root, value).relative_to(root)
+    with ExitStack() as stack:
+        directory = stack.enter_context(open_directory(root))
+        for name in relative.parts[:-1]:
+            directory = stack.enter_context(open_directory(name, dir_fd=directory))
+        with open_regular(relative.name, dir_fd=directory) as source:
+            return source.read()
 
 
 def load_bundle(manifest):
@@ -88,9 +102,9 @@ def load_bundle(manifest):
                 f'{name}: version must use coordinated line {line}')
         digest = component.get('contract_sha256')
         require(isinstance(digest, str) and DIGEST.fullmatch(digest), f'{name}: invalid contract digest')
-        path = contract_path(manifest.parent, component.get('contract'))
-        require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, f'{name}: contract digest mismatch')
-        document = json_document(path)
+        raw = _read_contract(manifest.parent, component.get('contract'))
+        require(hashlib.sha256(raw).hexdigest() == digest, f'{name}: contract digest mismatch')
+        document = _parse_json(raw)
         require(isinstance(document, dict) and document, f'{name}: empty/non-object API contract')
         # A bundle can be a canonical OpenAPI document, protobuf descriptor JSON,
         # or a versioned aggregate of HTTP, event, configuration and library APIs.
