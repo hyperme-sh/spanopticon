@@ -28,13 +28,10 @@ class PreparationTest(unittest.TestCase):
         self.output = self.root / 'output'
         self.output.mkdir()
         artifact = b'synthetic package bytes; no installed-consumer claim'
-        contract = b'{"api":"synthetic"}'
         (self.output / 'package.bin').write_bytes(artifact)
-        (self.output / 'contract.json').write_bytes(contract)
         self.candidate = self.output / 'release.json'
         self.candidate.write_text(json.dumps({'schema_version': 1, 'line': '1.0', 'components': {
-            'package': {'version': '1.0.0', 'contract': 'contract.json',
-                        'contract_sha256': hashlib.sha256(contract).hexdigest(),
+            'package': {'version': '1.0.0',
                         'artifact': {'kind': 'package', 'uri': 'https://example.invalid/package',
                                      'sha256': hashlib.sha256(artifact).hexdigest()}}}}))
         self.record = {'schema_version': 1, 'source_revision': self.git('rev-parse', 'HEAD'),
@@ -96,13 +93,10 @@ class PreparationTest(unittest.TestCase):
         self.record['locks'] = {'untracked.lock': hashlib.sha256(b'untracked').hexdigest()}
         with self.assertRaises(subprocess.CalledProcessError): self.check()
 
-    def test_tampered_artifact_or_contract_is_rejected(self):
-        for name in ('package.bin', 'contract.json'):
-            path = self.output / name
-            original = path.read_bytes()
-            path.write_bytes(b'tampered')
-            with self.subTest(name=name), self.assertRaises(ValueError): self.check()
-            path.write_bytes(original)
+    def test_tampered_artifact_is_rejected(self):
+        (self.output / 'package.bin').write_bytes(b'tampered')
+        with self.assertRaisesRegex(ValueError, 'artifact digest mismatch'):
+            self.check()
 
     def test_extra_or_missing_components_are_rejected(self):
         self.record['artifacts']['unexpected'] = 'package.bin'

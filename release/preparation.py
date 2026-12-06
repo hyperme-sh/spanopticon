@@ -18,7 +18,7 @@ def prepare(candidate, provenance, source_root, *, baseline_root=None, repositor
     """
     candidate = Path(candidate).resolve()
     source_root = Path(source_root).resolve()
-    bundle, _ = load_bundle(candidate)
+    bundle = load_bundle(candidate)
     record = json_document(provenance)
     require(isinstance(record, dict) and type(record.get('schema_version')) is int and record['schema_version'] == 1,
             'Unsupported preparation provenance')
@@ -68,7 +68,7 @@ def prepare(candidate, provenance, source_root, *, baseline_root=None, repositor
     if baseline_root is not None:
         verify_accepted_record(baseline_root, repository, required=True, fetch=fetch)
         previous = Path(baseline_root) / 'releases/accepted/release.json'
-        old, _ = load_bundle(previous)
+        old = load_bundle(previous)
         validate(previous, candidate)
         same_major = bundle['line'].split('.')[0] == old['line'].split('.')[0]
         for name in set(bundle['components']) & set(old['components']):

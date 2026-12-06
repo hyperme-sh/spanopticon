@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Render generic deployment files only after coordinated release validation."""
 import argparse
-import copy
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from deployment.artifact_files import new_output, open_directory, open_regular, write_new
-from release.policy import PolicyError, container_reference, contract_path, require, validate
+from release.policy import PolicyError, container_reference, require, validate
 from new_plane import artifact_manifests, manifests
 import service_channels
 from assurance import load, settings
@@ -19,7 +17,6 @@ from assurance import load, settings
 def render(previous, candidate, output, assurance=None, *, services=None, repositories=None):
     settings(assurance)
     bundle = validate(previous, candidate)
-    root = Path(candidate).resolve().parent
     runtime = None
     if services is not None or repositories is not None:
         runtime = service_channels.validate({service_channels.ASSET: services}, repositories)
@@ -27,15 +24,8 @@ def render(previous, candidate, output, assurance=None, *, services=None, reposi
                     if component['artifact']['kind'] == 'container'}
         require(set(runtime) == expected, 'Runtime service set differs from container components')
         repositories = service_channels.document(repositories)
-    prepared = {'contracts': {}}
-    exported = copy.deepcopy(bundle)
+    prepared = {}
     for name, component in bundle['components'].items():
-        raw = contract_path(root, component['contract']).read_bytes()
-        require(hashlib.sha256(raw).hexdigest() == component['contract_sha256'],
-                f'{name}: contract changed while rendering')
-        relative = f'contracts/{name}.json'
-        prepared['contracts'][f'{name}.json'] = raw
-        exported['components'][name]['contract'] = relative
         if component['artifact']['kind'] == 'container':
             documents = (artifact_manifests(name, container_reference(component['artifact'], component['version']), assurance) if runtime is None
                          else manifests(name, runtime[name], assurance, repository=repositories[name]))
@@ -56,7 +46,7 @@ def render(previous, candidate, output, assurance=None, *, services=None, reposi
                     write_new(directory, filename, data)
         if services is not None:
             write_new(root, service_channels.ASSET, services)
-        manifest = (json.dumps(exported, indent=2) + '\n').encode()
+        manifest = (json.dumps(bundle, indent=2) + '\n').encode()
         write_new(root, 'release.json', manifest)
     return output
 

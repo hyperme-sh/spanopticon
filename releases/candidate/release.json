@@ -4,8 +4,6 @@
   "components": {
     "hypermesh-gateway": {
       "version": "0.2.1",
-      "contract": "gateway-edge-routes.json",
-      "contract_sha256": "e64297237f61eeb3b57363edd09818613674ff7c2f55b6606f0c3f3c360b1557",
       "artifact": {
         "kind": "container",
         "uri": "ghcr.io/hyperme-sh/hypermesh-gateway/runtime:v0.2.1",

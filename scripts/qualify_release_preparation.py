@@ -31,11 +31,8 @@ def qualify(root, output):
             subprocess.run(['git', '-C', str(root), 'archive', '--format=tar.gz', revision], stdout=stream, check=True)
         # The template bundle has no embedded package version. 0.0.0 below is
         # only the synthetic policy fixture's version, never a publication label.
-        contract = b'{"fixture":"current-source-template-archive"}'
-        (scratch / 'contract.json').write_bytes(contract)
         (scratch / 'release.json').write_text(json.dumps({'schema_version': 1, 'line': '0.0', 'components': {
-            'template-fixture': {'version': '0.0.0', 'contract': 'contract.json',
-                'contract_sha256': hashlib.sha256(contract).hexdigest(), 'artifact': {'kind': 'package',
+            'template-fixture': {'version': '0.0.0', 'artifact': {'kind': 'package',
                     'uri': 'urn:local:spanopticon-templates', 'sha256': hashlib.sha256(archive_path.read_bytes()).hexdigest()}}}}))
         (scratch / 'preparation.json').write_text(json.dumps({'schema_version': 1, 'source_revision': revision,
             'locks': {'requirements-deployment.txt': hashlib.sha256((root / 'requirements-deployment.txt').read_bytes()).hexdigest()},

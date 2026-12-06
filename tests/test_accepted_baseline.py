@@ -19,11 +19,8 @@ class AcceptedBaselineTest(unittest.TestCase):
         self.root = Path(temporary.name)
         self.folder = self.root / 'releases/accepted'
         self.folder.mkdir(parents=True)
-        raw = b'{"public_api":{"read":"str"}}'
-        (self.folder / 'contract.json').write_bytes(raw)
         self.bundle = {'schema_version': 1, 'line': '0.24', 'components': {'component': {
-            'version': '0.24.0', 'contract': 'contract.json',
-            'contract_sha256': hashlib.sha256(raw).hexdigest(),
+            'version': '0.24.0',
             'artifact': {'kind': 'package', 'uri': 'urn:sha256:' + 'a'*64, 'sha256': 'a'*64}}}}
         self.provenance = {'repository': 'example/component', 'revision': 'b'*40,
             'release_id': 7, 'tag': 'v0.24.0', 'assets': {'component.whl': 'sha256:'+'a'*64}}

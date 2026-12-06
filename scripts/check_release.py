@@ -17,7 +17,7 @@ def main():
         bundle = validate(args.previous, args.candidate)
     except (PolicyError, OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(1, f'Release rejected: {error}\n')
-    print(f"Release line {bundle['line']}: {len(bundle['components'])} components passed metadata/contract policy")
+    print(f"Release line {bundle['line']}: version and artifact metadata verified for {len(bundle['components'])} components")
 
 
 if __name__ == '__main__':

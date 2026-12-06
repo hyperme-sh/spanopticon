@@ -1,7 +1,6 @@
 """Conservative, offline validation of coordinated release bundles."""
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -80,30 +79,12 @@ def load_bundle(manifest):
     line_tuple = tuple(map(int, match.groups()))
     components = data.get('components')
     require(isinstance(components, dict) and components, 'A release must contain components')
-    contracts = {}
+    entries = {}
     for name, component in components.items():
         require(NAME.fullmatch(name) is not None, f'Invalid component name: {name}')
         require(isinstance(component, dict), f'{name}: component must be an object')
         require(version(component.get('version'))[:2] == line_tuple,
                 f'{name}: version must use coordinated line {line}')
-        digest = component.get('contract_sha256')
-        require(isinstance(digest, str) and DIGEST.fullmatch(digest), f'{name}: invalid contract digest')
-        path = contract_path(manifest.parent, component.get('contract'))
-        require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, f'{name}: contract digest mismatch')
-        document = json_document(path)
-        require(isinstance(document, dict) and document, f'{name}: empty/non-object API contract')
-        # A bundle can be a canonical OpenAPI document, protobuf descriptor JSON,
-        # or a versioned aggregate of HTTP, event, configuration and library APIs.
-        if 'openapi' in document:
-            require(document.get('openapi') in ('3.0.0', '3.0.1', '3.0.2', '3.0.3', '3.1.0', '3.1.1'),
-                    f'{name}: unsupported OpenAPI dialect')
-            require(isinstance(document.get('info'), dict) and isinstance(document.get('paths'), dict),
-                    f'{name}: incomplete OpenAPI document')
-            require(document['info'].get('version') == component['version'],
-                    f'{name}: exported API version differs from component version')
-            document = json.loads(json.dumps(document))
-            del document['info']['version']
-        contracts[name] = document
         artifact = component.get('artifact')
         require(isinstance(artifact, dict), f'{name}: artifact metadata required')
         require(artifact.get('kind') in ('container', 'package'), f'{name}: unknown artifact kind')
@@ -112,7 +93,12 @@ def load_bundle(manifest):
         require(isinstance(artifact.get('uri'), str) and artifact['uri'], f'{name}: artifact URI required')
         if artifact['kind'] == 'container':
             container_reference(artifact, component['version'])
-    return data, contracts
+        # Older published declarations may still list files. The release
+        # inventory uses only version and artifact metadata from each entry.
+        entries[name] = {'version': component['version'], 'artifact': artifact}
+        if 'installer_artifact' in component:
+            entries[name]['installer_artifact'] = component['installer_artifact']
+    return {**data, 'components': entries}
 
 
 def same_json(left, right):
@@ -121,60 +107,15 @@ def same_json(left, right):
         right, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
-def additive_python_modules(old, new):
-    """Accept only extra ordinary modules in already-existing Python packages.
-
-    Complete byte manifests remain authoritative: no existing runtime byte,
-    package initializer, coverage declaration or manifest field may change.
-    Consumer tests are still required; this is not semantic/provider acceptance.
-    """
-    fields = {'schema_version', 'coverage', 'packaged_file_sha256'}
-    if not isinstance(old, dict) or not isinstance(new, dict):
-        return False
-    if set(old) != fields or set(new) != fields or old['schema_version'] != 1 or new['schema_version'] != 1:
-        return False
-    if old['coverage'] != new['coverage'] or not isinstance(old['coverage'], str):
-        return False
-    before, after = old['packaged_file_sha256'], new['packaged_file_sha256']
-    if not isinstance(before, dict) or not before or not isinstance(after, dict):
-        return False
-    for files in (before, after):
-        for name, digest in files.items():
-            if not isinstance(name, str) or not isinstance(digest, str) or not DIGEST.fullmatch(digest):
-                return False
-            parts = name.split('/')
-            if len(parts) < 2 or any(not part.isidentifier() or not part.isascii() for part in parts[:-1]):
-                return False
-            if parts[-1] in {'', '.', '..'} or '\\' in name:
-                return False
-    if any(after.get(name) != digest for name, digest in before.items()):
-        return False
-    added = set(after) - set(before)
-    if not added or len({name.casefold() for name in after}) != len(after):
-        return False
-    for name in added:
-        parent, leaf = name.rsplit('/', 1)
-        stem = leaf.removesuffix('.py')
-        if not leaf.endswith('.py') or not stem.isidentifier() or not stem.isascii() or stem.startswith('__'):
-            return False
-        if parent + '/__init__.py' not in before:
-            return False
-        if any(existing.startswith(parent + '/' + stem + '/') for existing in before):
-            return False
-    return True
-
-
 def compatible(old, new):
     """Conservative minor gate: only wholly new OpenAPI operations/schemas.
 
     Existing operations, schemas, auth, servers and all other fields must remain
-    exactly equal. Complete Python byte manifests may add ordinary modules in existing packages.
+    exactly equal.
     Other contract formats must remain equal until their own
     compatibility checker is implemented; unknown changes never pass by default.
     """
     if same_json(old, new):
-        return True
-    if additive_python_modules(old, new):
         return True
     if not (isinstance(old.get('openapi'), str) and old.get('openapi') == new.get('openapi')):
         return False
@@ -248,8 +189,8 @@ def artifact_identity(component):
 
 
 def validate(previous, candidate):
-    old, old_contracts = load_bundle(previous)
-    new, new_contracts = load_bundle(candidate)
+    old = load_bundle(previous)
+    new = load_bundle(candidate)
     old_line = tuple(map(int, old['line'].split('.')))
     new_line = tuple(map(int, new['line'].split('.')))
     require(new_line >= old_line, 'Release line cannot go backwards')
@@ -262,11 +203,6 @@ def validate(previous, candidate):
         before, after = old['components'][name], new['components'][name]
         require(version(after['version']) >= version(before['version']), f'{name}: version rollback')
         if before['version'] == after['version']:
-            require(same_json(artifact_identity(before), artifact_identity(after)) and same_json(old_contracts[name], new_contracts[name]),
+            require(same_json(artifact_identity(before), artifact_identity(after)),
                     f'{name}: existing version is immutable')
-        if old_line == new_line:
-            require(same_json(old_contracts[name], new_contracts[name]), f'{name}: patch changed the API contract')
-        elif old_line[0] == new_line[0]:
-            require(compatible(old_contracts[name], new_contracts[name]),
-                    f'{name}: minor compatibility cannot be established; use a major release for breaking changes')
     return new

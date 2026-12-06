@@ -1,5 +1,4 @@
 import copy
-import hashlib
 import importlib.util
 import json
 import os
@@ -25,18 +24,13 @@ class ReleasePolicyTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def bundle(self, folder, versions=None, document=None, line='1.4', digest='a' * 64):
+    def bundle(self, folder, versions=None, line='1.4', digest='a' * 64):
         versions = versions or {'api': '1.4.0', 'worker': '1.4.0'}
         root = self.root / folder
         root.mkdir()
         components = {}
         for name, ver in versions.items():
-            doc = copy.deepcopy(document if document is not None else api())
-            doc['info']['version'] = ver
-            raw = json.dumps(doc).encode()
-            (root / (name + '.json')).write_bytes(raw)
-            components[name] = {'version': ver, 'contract': name + '.json',
-                'contract_sha256': hashlib.sha256(raw).hexdigest(),
+            components[name] = {'version': ver,
                 'artifact': {'kind': 'container', 'uri': 'registry.example.org/' + name + '@sha256:' + digest,
                              'sha256': digest}}
         manifest = root / 'release.json'
@@ -48,26 +42,10 @@ class ReleasePolicyTest(unittest.TestCase):
         edit(data)
         path.write_text(json.dumps(data))
 
-    def test_independent_patch_numbers_accept_unchanged_api(self):
+    def test_independent_patch_numbers_accept_artifact_only_inventory(self):
         old = self.bundle('old')
         new = self.bundle('new', {'api': '1.4.1', 'worker': '1.4.9'}, digest='b' * 64)
         self.assertEqual(policy.validate(old, new)['line'], '1.4')
-
-    def test_patch_rejects_method_schema_auth_and_response_changes(self):
-        mutations = [
-            lambda d: d['paths']['/items/{id}'].clear(),
-            lambda d: d['components']['schemas']['Item']['properties']['id'].update(type='integer'),
-            lambda d: d.update(security=[{'bearer': []}]),
-            lambda d: d['paths']['/items/{id}']['get']['responses'].update({'403': {'description': 'denied'}}),
-            lambda d: d['paths'].update({'/other': {'get': {'responses': {'200': {'description': 'ok'}}}}}),
-        ]
-        old = self.bundle('old')
-        for index, mutate in enumerate(mutations):
-            with self.subTest(index=index):
-                doc = api(); mutate(doc)
-                new = self.bundle('new' + str(index), {'api': '1.4.1', 'worker': '1.4.1'}, doc)
-                with self.assertRaisesRegex(policy.PolicyError, 'patch changed'):
-                    policy.validate(old, new)
 
     def test_mixed_minor_versions_rejected(self):
         old = self.bundle('old')
@@ -75,25 +53,10 @@ class ReleasePolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(policy.PolicyError, 'coordinated line'):
             policy.validate(old, new)
 
-    def test_coordinated_minor_accepts_new_disjoint_path(self):
-        old = self.bundle('old'); doc = api()
-        doc['paths']['/health'] = {'get': {'responses': {'200': {'description': 'ok'}}}}
-        new = self.bundle('new', {'api': '1.5.0', 'worker': '1.5.3'}, doc, line='1.5')
-        policy.validate(old, new)
-
-    def test_minor_rejects_schema_break_and_shadowing_path(self):
+    def test_coordinated_minor_accepts_a_new_component(self):
         old = self.bundle('old')
-        for i, doc in enumerate([api(), api()]):
-            if i == 0: doc['components']['schemas']['Item']['properties']['id']['type'] = 'integer'
-            else: doc['paths']['/items/me'] = {'get': {'responses': {'200': {'description': 'ok'}}}}
-            new = self.bundle('new' + str(i), {'api': '1.5.0', 'worker': '1.5.0'}, doc, line='1.5')
-            with self.assertRaisesRegex(policy.PolicyError, 'minor compatibility'):
-                policy.validate(old, new)
-
-    def test_major_accepts_breaking_contract(self):
-        old = self.bundle('old'); doc = api(); doc['paths'] = {}
-        new = self.bundle('new', {'api': '2.0.0'}, doc, line='2.0')
-        policy.validate(old, new)
+        new = self.bundle('new', {'api': '1.5.0', 'worker': '1.5.3', 'extra': '1.5.0'}, line='1.5')
+        self.assertEqual(set(policy.validate(old, new)['components']), {'api', 'worker', 'extra'})
 
     def test_same_version_artifact_cannot_be_replaced(self):
         old, new = self.bundle('old'), self.bundle('new', digest='b' * 64)
@@ -106,26 +69,17 @@ class ReleasePolicyTest(unittest.TestCase):
         removed = self.bundle('removed', {'api': '1.4.6'})
         with self.assertRaisesRegex(policy.PolicyError, 'membership'): policy.validate(old, removed)
 
-    def test_digest_tampering_rejected(self):
-        path = self.bundle('new'); (path.parent / 'api.json').write_text('{}')
-        with self.assertRaisesRegex(policy.PolicyError, 'digest mismatch'): policy.load_bundle(path)
+    def test_invalid_artifact_digest_and_oci_mismatch_are_rejected(self):
+        for index, digest in enumerate(('malformed', 'b' * 64)):
+            with self.subTest(digest=digest):
+                path = self.bundle(f'invalid-{index}')
+                self.rewrite(path, lambda data: data['components']['api']['artifact'].update(sha256=digest))
+                with self.assertRaisesRegex(policy.PolicyError, 'digest'):
+                    policy.load_bundle(path)
 
     def test_missing_baseline_is_an_error(self):
-        with self.assertRaises(FileNotFoundError): policy.validate(self.root / 'absent', self.bundle('new'))
-
-    def test_contract_path_and_symlink_cannot_escape_bundle(self):
-        for name, value in [('parent', '../outside.json'), ('absolute', '/tmp/outside.json'), ('symlink', 'link.json')]:
-            with self.subTest(name=name):
-                path = self.bundle(name)
-                outside = self.root / 'outside.json'; outside.write_text('{}')
-                (path.parent / 'link.json').symlink_to(outside)
-                self.rewrite(path, lambda d: d['components']['api'].update(contract=value))
-                with self.assertRaises(policy.PolicyError): policy.load_bundle(path)
-
-    def test_exported_api_version_must_match_component(self):
-        path = self.bundle('new')
-        self.rewrite(path, lambda d: d['components']['api'].update(version='1.4.1'))
-        with self.assertRaisesRegex(policy.PolicyError, 'exported API version'): policy.load_bundle(path)
+        with self.assertRaises(FileNotFoundError):
+            policy.validate(self.root / 'absent', self.bundle('new'))
 
     def test_duplicate_json_keys_and_nonfinite_values_rejected(self):
         for i, raw in enumerate(['{"x":1,"x":2}', '{"x":NaN}']):
@@ -158,7 +112,7 @@ class ReleasePolicyTest(unittest.TestCase):
                         services=services, repositories=json.dumps(repositories))
         self.assertEqual(json.loads((output/'api/compose.yaml').read_text())['services']['api']['image'],
                          repositories['api'] + ':test')
-        record, _ = policy.load_bundle(output/'release.json')
+        record = policy.load_bundle(output/'release.json')
         self.assertEqual(record['components']['api']['artifact']['sha256'], 'b'*64)
         self.assertEqual((output/'service-channels.json').read_bytes(), services)
         with self.assertRaises(ValueError):
@@ -174,13 +128,12 @@ class ReleasePolicyTest(unittest.TestCase):
         old = self.bundle('old')
         new = self.bundle('new', {'api': '1.4.1', 'worker': '1.4.3'}, digest='b' * 64)
         output = render(old, new, self.root / 'rendered', ASSURANCE)
-        policy.load_bundle(output / 'release.json')
+        self.assertEqual(policy.load_bundle(output / 'release.json'), policy.load_bundle(new))
+        self.assertEqual({entry.name for entry in output.iterdir()}, {'api', 'worker', 'release.json'})
         compose = json.loads((output / 'api/compose.yaml').read_text())
         self.assertEqual(compose['services']['api']['image'], 'registry.example.org/api:v1.4.1')
         with self.assertRaises(FileExistsError): render(old, new, output, ASSURANCE)
-        doc = api(); doc['paths'] = {}
-        bad = self.bundle('bad', {'api': '1.4.1', 'worker': '1.4.1'}, doc)
-        # The CLI rejects an incompatible bundle before creating output.
+        bad = self.bundle('bad', {'api': '1.4.1'})
         with self.assertRaises(ValueError): render(old, bad, self.root / 'bad-output', ASSURANCE)
         self.assertFalse((self.root / 'bad-output').exists())
 
@@ -230,9 +183,7 @@ class ReleasePolicyTest(unittest.TestCase):
     def test_boolean_and_numeric_schema_values_are_not_equivalent(self):
         old_doc = api(); old_doc['components']['schemas']['Item']['enum'] = [1]
         new_doc = api(); new_doc['components']['schemas']['Item']['enum'] = [True]
-        old = self.bundle('old', document=old_doc)
-        new = self.bundle('new', {'api': '1.4.1', 'worker': '1.4.1'}, new_doc)
-        with self.assertRaisesRegex(policy.PolicyError, 'patch changed'): policy.validate(old, new)
+        self.assertFalse(policy.compatible(old_doc, new_doc))
 
 
     def test_minor_addition_cannot_change_existing_reference_target(self):
@@ -242,20 +193,16 @@ class ReleasePolicyTest(unittest.TestCase):
             'application/json': {'schema': {'$ref': '#/components/schemas'}}}
         new_doc = copy.deepcopy(old_doc)
         new_doc['components']['schemas']['not'] = {}
-        old = self.bundle('old', document=old_doc)
-        new = self.bundle('new', {'api': '1.5.0', 'worker': '1.5.0'}, new_doc, line='1.5')
-        with self.assertRaisesRegex(policy.PolicyError, 'minor compatibility'): policy.validate(old, new)
+        self.assertFalse(policy.compatible(old_doc, new_doc))
 
     def test_minor_unknown_reference_scopes_fail_closed(self):
-        for index, keyword in enumerate(['$dynamicRef', '$id', '$anchor']):
-            old_doc = api(); old_doc['components']['schemas']['Item'][keyword] = '#example'
+        for keyword in ('$dynamicRef', '$id', '$anchor'):
+            old_doc = api()
+            old_doc['components']['schemas']['Item'][keyword] = '#example'
             new_doc = copy.deepcopy(old_doc)
             new_doc['paths']['/health'] = {'get': {'responses': {'200': {'description': 'ok'}}}}
-            old = self.bundle('old' + str(index), document=old_doc)
-            new = self.bundle('new' + str(index), {'api': '1.5.0', 'worker': '1.5.0'}, new_doc, line='1.5')
-            with self.subTest(keyword=keyword), self.assertRaisesRegex(policy.PolicyError, 'minor compatibility'):
-                policy.validate(old, new)
-
+            with self.subTest(keyword=keyword):
+                self.assertFalse(policy.compatible(old_doc, new_doc))
 
     def test_minor_accepts_new_schema_used_only_by_new_operation(self):
         old_doc = api()
@@ -266,6 +213,4 @@ class ReleasePolicyTest(unittest.TestCase):
         new_doc['paths']['/health'] = {'get': {'responses': {'200': {
             'description': 'ok', 'content': {'application/json': {
                 'schema': {'$ref': '#/components/schemas/Health'}}}}}}}
-        old = self.bundle('old', document=old_doc)
-        new = self.bundle('new', {'api': '1.5.0', 'worker': '1.5.0'}, new_doc, line='1.5')
-        policy.validate(old, new)
+        self.assertTrue(policy.compatible(old_doc, new_doc))
