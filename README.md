@@ -50,14 +50,9 @@ been removed. Automatic package or template prereleases are not published.
 Fleet test container tags are documented in [docs/fleet-test-publication.md](docs/fleet-test-publication.md).
 See [test bundles](docs/test-bundles.md) for the current policy.
 
-### Additive Python module releases
-
-For complete `packaged_file_sha256` runtime manifests, a minor release may add
-ordinary Python modules within an existing package. Every existing file hash and
-all other contract fields must remain unchanged. New package initializers, entry
-points, native/data files, case collisions, package shadowing and new namespaces
-are rejected. Patch releases still require identical contracts. Consumer tests
-remain necessary; byte compatibility does not establish live provider behavior.
+A version tag identifies a release, and the whole wheel or image digest verifies
+the artifact. Component CI checks patch compatibility through its service and
+consumer contracts. See [coordinated releases](docs/releases.md).
 
 The [minimum bundle](profiles/minimum/README.md) includes a tenant-scoped reference API, Python client, local test issuer, and Compose and Helm installation instructions.
 

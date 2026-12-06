@@ -86,7 +86,7 @@ def image_identity(component, *, accepted=False):
 
 
 def verify_gateway(previous, candidate, *, export=read_openapi):
-    accepted, _ = load_bundle(previous)
+    accepted = load_bundle(previous)
     baseline = accepted['components'].get(COMPONENT)
     image, digest = image_identity(candidate)
     if baseline is None or baseline['version'] == candidate['version']:

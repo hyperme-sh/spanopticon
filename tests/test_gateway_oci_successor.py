@@ -1,7 +1,6 @@
 import copy
 import json
 from pathlib import Path
-import shutil
 from subprocess import CalledProcessError
 from types import SimpleNamespace
 import sys
@@ -86,8 +85,8 @@ class GatewayOciSuccessorTest(unittest.TestCase):
             self.assertNotIn('sensitive', str(error.exception))
 
     def test_candidate_and_accepted_tags_come_from_spanopticon_inventory(self):
-        accepted = load_bundle(ACCEPTED)[0]['components'][policy.COMPONENT]
-        candidate = load_bundle(CANDIDATE)[0]['components'][policy.COMPONENT]
+        accepted = load_bundle(ACCEPTED)['components'][policy.COMPONENT]
+        candidate = load_bundle(CANDIDATE)['components'][policy.COMPONENT]
         self.before['info']['version'] = accepted['version']
         self.after['info']['version'] = candidate['version']
         export = Mock(side_effect=[self.before, self.after])
@@ -110,7 +109,7 @@ class GatewayOciSuccessorTest(unittest.TestCase):
     def test_historical_accepted_digest_is_verified_using_its_version_tag(self):
         accepted = json.loads(ACCEPTED.read_text())
         baseline = accepted['components'][policy.COMPONENT]
-        candidate = load_bundle(CANDIDATE)[0]['components'][policy.COMPONENT]
+        candidate = load_bundle(CANDIDATE)['components'][policy.COMPONENT]
         original_tag = baseline['artifact']['uri']
         baseline_digest = 'sha256:' + baseline['artifact']['sha256']
         baseline['artifact']['uri'] = f'{policy.IMAGE_REPOSITORY}@{baseline_digest}'
@@ -120,7 +119,6 @@ class GatewayOciSuccessorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             previous = Path(directory) / 'release.json'
             previous.write_text(json.dumps(accepted))
-            shutil.copyfile(ACCEPTED.parent / baseline['contract'], previous.parent / baseline['contract'])
             policy.admit(
                 previous, CANDIDATE, f'v{candidate["version"]}',
                 verify=lambda path, component: policy.verify_gateway(path, component, export=export),
@@ -129,7 +127,7 @@ class GatewayOciSuccessorTest(unittest.TestCase):
 
     def test_first_gateway_inventory_entry_requires_valid_runtime_openapi(self):
         baseline = ROOT / 'examples/releases/accepted/release.json'
-        candidate = load_bundle(CANDIDATE)[0]['components'][policy.COMPONENT]
+        candidate = load_bundle(CANDIDATE)['components'][policy.COMPONENT]
         self.after['info']['version'] = candidate['version']
         image = candidate['artifact']['uri']
         digest = 'sha256:' + candidate['artifact']['sha256']
@@ -141,7 +139,7 @@ class GatewayOciSuccessorTest(unittest.TestCase):
             policy.verify_gateway(baseline, candidate, export=export)
 
     def test_gateway_requires_the_owner_version_tag(self):
-        candidate = load_bundle(CANDIDATE)[0]['components'][policy.COMPONENT]
+        candidate = load_bundle(CANDIDATE)['components'][policy.COMPONENT]
         candidate['artifact']['uri'] = policy.IMAGE_REPOSITORY + ':test'
         export = Mock()
         with self.assertRaisesRegex(ValueError, 'owner OCI version tag'):

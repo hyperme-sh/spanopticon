@@ -43,10 +43,7 @@ def exercise(case):
             return path
         def bundle(folder, version, python='>=3.11', tag='py3-none-any'):
             artifact = wheel(folder, version, python, tag)
-            contract = b'{"synthetic_api":1}'
-            (folder / 'contract.json').write_bytes(contract)
-            component = {'version': version, 'contract': 'contract.json',
-                         'contract_sha256': hashlib.sha256(contract).hexdigest(),
+            component = {'version': version,
                          'installer_artifact': artifact.name,
                          'artifact': {'kind': 'package', 'uri': 'https://example.invalid/' + artifact.name,
                                       'sha256': hashlib.sha256(artifact.read_bytes()).hexdigest()}}

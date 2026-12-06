@@ -56,7 +56,6 @@ class ComponentImageAdmissionTest(unittest.TestCase):
         accepted = json.loads(self.previous.read_text())
         worker = self.bundle['components']['worker']
         accepted['components']['worker'] = json.loads(json.dumps(worker))
-        shutil.copyfile(self.candidate.parent / worker['contract'], self.previous.parent / worker['contract'])
         accepted['components']['worker']['artifact']['uri'] = (
             f'ghcr.io/hyperme-sh/worker@{self.digest}'
         )
@@ -81,7 +80,7 @@ class ComponentImageAdmissionTest(unittest.TestCase):
     def test_coordinated_admission_checks_gateway_openapi(self):
         previous = ROOT / 'releases/accepted/release.json'
         candidate = ROOT / 'releases/candidate/release.json'
-        component = load_bundle(candidate)[0]['components']['hypermesh-gateway']
+        component = load_bundle(candidate)['components']['hypermesh-gateway']
         identity = component['artifact']['uri'], 'sha256:' + component['artifact']['sha256']
         verify_gateway = Mock(return_value=identity)
         self.assertEqual(admit(previous, candidate, verify=self.verify, verify_gateway_image=verify_gateway),
