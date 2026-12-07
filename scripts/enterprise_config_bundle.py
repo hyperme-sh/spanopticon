@@ -16,14 +16,19 @@ from deployment.publish import Registry
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("publish")
+    push = commands.add_parser("publish")
+    push.add_argument("--source-checkout", type=Path)
+    push.add_argument("--source-revision")
     fetch = commands.add_parser("resolve")
     fetch.add_argument("profile", choices=PROFILES)
     fetch.add_argument("selector")
     args = parser.parse_args()
     try:
         if args.command == "publish":
-            result = publish(ROOT / "profiles/enterprise")
+            if (args.source_checkout is None) != (args.source_revision is None):
+                parser.error("--source-checkout and --source-revision must be supplied together")
+            source = ROOT if args.source_checkout is None else args.source_checkout
+            result = publish(source / "profiles/enterprise", source_revision=args.source_revision)
         else:
             registry = Registry(repository(args.profile), os.environ.get("GHCR_USERNAME"), os.environ.get("GHCR_TOKEN"))
             result = resolve(args.profile, args.selector, registry)
