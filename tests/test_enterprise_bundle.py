@@ -7,6 +7,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 import yaml
 
@@ -37,6 +38,18 @@ class LocalLayout:
 
 
 class EnterpriseBundles(TestCase):
+    PUBLICATION_ENV = {
+        "GITHUB_REPOSITORY": "hyperme-sh/spanopticon",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_WORKFLOW_REF": bundle.WORKFLOW,
+        "GITHUB_ACTOR": "cchamilt",
+        "GITHUB_TRIGGERING_ACTOR": "cchamilt",
+        "GITHUB_SHA": "b" * 40,
+        "GITHUB_RUN_ID": "7",
+        "GHCR_USERNAME": "unit",
+        "GHCR_TOKEN": "unit",
+    }
+
     def test_each_preset_contains_only_its_configuration_and_resolves_exact_tag(self):
         for profile in bundle.PROFILES:
             with self.subTest(profile=profile), TemporaryDirectory() as scratch:
@@ -72,6 +85,45 @@ class EnterpriseBundles(TestCase):
     def test_only_the_main_publication_workflow_can_publish(self):
         with self.assertRaisesRegex(ValueError, "Only the main"):
             bundle.publish(".", {"GITHUB_EVENT_NAME": "pull_request"})
+
+    def test_manual_publication_requires_an_owner_dispatch_from_main(self):
+        dispatch = self.PUBLICATION_ENV | {"GITHUB_EVENT_NAME": "workflow_dispatch"}
+        for rejected in (
+            {"GITHUB_REF": "refs/heads/feature"},
+            {"GITHUB_REPOSITORY": "other/spanopticon"},
+            {"GITHUB_WORKFLOW_REF": "other.yml"},
+            {"GITHUB_ACTOR": "another-user"},
+            {"GITHUB_TRIGGERING_ACTOR": "another-user"},
+            {"GITHUB_EVENT_NAME": "push"},
+        ):
+            with self.subTest(rejected=rejected), self.assertRaisesRegex(ValueError, "Only the main"):
+                bundle.publish(PRESETS, dispatch | rejected, source_revision=SHA)
+        for revision in (None, "main"):
+            with self.subTest(revision=revision), self.assertRaisesRegex(ValueError, "Only the main"):
+                bundle.publish(PRESETS, dispatch, source_revision=revision)
+
+    def test_manual_publication_packages_only_spanopticon_from_the_approved_source(self):
+        env = self.PUBLICATION_ENV | {"GITHUB_EVENT_NAME": "workflow_dispatch"}
+        repo = bundle.repository("spanopticon")
+        reference = repo + "@sha256:" + "c" * 64
+        result = {"bundle_reference": reference, "source_revision": SHA}
+        with (
+            patch.object(bundle, "package", return_value=reference) as package,
+            patch.object(bundle, "Registry") as registry,
+            patch.object(bundle, "resolve", return_value=result) as resolve,
+            patch.object(bundle, "run") as run,
+        ):
+            registry.return_value.optional_manifest.return_value = None
+            self.assertEqual(bundle.publish(PRESETS, env, source_revision=SHA), {"spanopticon": result})
+
+        self.assertEqual(package.call_count, 1)
+        root, profile, candidate, revision, _ = package.call_args.args
+        self.assertEqual((root, profile, candidate, revision), (PRESETS, "spanopticon", TAG, SHA))
+        registry.assert_called_once_with(repo, "unit", "unit")
+        self.assertEqual([call.args[:2] for call in resolve.call_args_list],
+                         [("spanopticon", TAG), ("spanopticon", "test")])
+        self.assertIn(f"{repo}:{TAG}", run.call_args_list[1].args[0])
+        self.assertEqual(run.call_args_list[2].args[0][:4], ["oras", "tag", reference, "test"])
 
     def test_the_crypto_sdk_is_not_a_publishable_base_preset(self):
         self.assertCountEqual(bundle.PROFILES, ("s3rch", "hyperme", "spanopticon"))

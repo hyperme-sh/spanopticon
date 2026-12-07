@@ -133,14 +133,21 @@ def resolve(profile, selector, client):
     return {**metadata, "bundle_reference": f"{repo}@{manifest_digest}"}
 
 
-def publish(root, env=None):
+def publish(root, env=None, *, source_revision=None):
     env = os.environ if env is None else env
+    event = env.get("GITHUB_EVENT_NAME")
+    automatic = event == "push" and source_revision is None
+    manual = (event == "workflow_dispatch"
+              and env.get("GITHUB_ACTOR") == env.get("GITHUB_TRIGGERING_ACTOR") == "cchamilt"
+              and b.matches(r"[0-9a-f]{40}", source_revision))
     b.require(env.get("GITHUB_REPOSITORY") == "hyperme-sh/spanopticon"
-              and env.get("GITHUB_EVENT_NAME") == "push"
               and env.get("GITHUB_REF") == "refs/heads/main"
-              and env.get("GITHUB_WORKFLOW_REF") == WORKFLOW,
+              and env.get("GITHUB_WORKFLOW_REF") == WORKFLOW
+              and (automatic or manual),
               "Only the main enterprise configuration workflow may publish")
-    revision, run_id = env["GITHUB_SHA"], env["GITHUB_RUN_ID"]
+    revision = source_revision if manual else env["GITHUB_SHA"]
+    profiles = ("spanopticon",) if manual else PROFILES
+    run_id = env["GITHUB_RUN_ID"]
     candidate = f"0.24.0-test.{run_id}"
     user, token = env["GHCR_USERNAME"], env["GHCR_TOKEN"]
     records = {}
@@ -149,7 +156,7 @@ def publish(root, env=None):
         auth = str(scratch / "auth.json")
         run(["oras", "login", "ghcr.io", "--registry-config", auth, "--username", user, "--password-stdin"],
             input_bytes=token.encode())
-        for profile in PROFILES:
+        for profile in profiles:
             repo = repository(profile)
             layout = scratch / profile
             expected = package(root, profile, candidate, revision, layout)
