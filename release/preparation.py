@@ -10,7 +10,8 @@ from release.accepted import verify_accepted_record
 from release.installer import snapshot, compatible, verify_direct_urls, is_wheel
 
 
-def prepare(candidate, provenance, source_root, *, baseline_root=None, repository=None, fetch=None):
+def prepare(candidate, provenance, source_root, *, baseline_root=None, repository=None, fetch=None,
+            approved_owner_runtime=None):
     """Check source and locked inputs alongside locally available artifact bytes.
 
     This deliberately makes no claim that the supplied bytes were built from the
@@ -65,8 +66,11 @@ def prepare(candidate, provenance, source_root, *, baseline_root=None, repositor
                 record.get('installed_direct_urls', {}).get(name, {}), candidate.parent, extras=extras)
     if baseline_root is None and (source_root / 'releases/accepted').exists():
         baseline_root = source_root
+    require(baseline_root is not None or approved_owner_runtime is None,
+            "Approved owner runtime requires an accepted baseline")
     if baseline_root is not None:
-        verify_accepted_record(baseline_root, repository, required=True, fetch=fetch)
+        verify_accepted_record(baseline_root, repository, required=True, fetch=fetch,
+                               approved_owner_runtime=approved_owner_runtime)
         previous = Path(baseline_root) / 'releases/accepted/release.json'
         old = load_bundle(previous)
         validate(previous, candidate)

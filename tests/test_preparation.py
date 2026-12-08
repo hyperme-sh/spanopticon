@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from release.accepted import ApprovedOwnerRuntime
 from release.preparation import prepare
 from scripts.prepare_release import main
 
@@ -61,6 +62,20 @@ class PreparationTest(unittest.TestCase):
                 main([*args, '--provenance', str(self.output / 'other.json')])
             main([*args, '--provenance', str(self.provenance)])
         self.assertEqual(json.loads(stdout.getvalue())['source_revision'], self.record['source_revision'])
+
+    def test_cli_passes_separately_supplied_approval_to_preparation(self):
+        repository = 'hyperme-sh/user-service'
+        tag, revision, digest = 'v0.1.4', 'b' * 40, 'sha256:' + 'e' * 64
+        args = ['--candidate', str(self.candidate), '--source-root', str(self.source),
+                '--baseline-root', str(self.root), '--repository', repository, '--baseline-tag', tag]
+        with (patch('scripts.prepare_release.prepare', return_value={}) as mocked_prepare,
+              patch('sys.stdout', io.StringIO()), patch('sys.stderr', io.StringIO())):
+            with self.assertRaises(SystemExit):
+                main(args)
+            mocked_prepare.assert_not_called()
+            main([*args, '--baseline-revision', revision, '--baseline-digest', digest])
+        self.assertEqual(mocked_prepare.call_args.kwargs['approved_owner_runtime'],
+                         ApprovedOwnerRuntime(repository, tag, revision, digest))
 
     def test_refuses_a_linked_preparation_file(self):
         target = self.output / 'actual.json'

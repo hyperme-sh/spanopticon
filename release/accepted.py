@@ -7,6 +7,7 @@ OCI version tag and checked against the accepted artifact digest and source.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import hashlib
 import os
@@ -27,6 +28,21 @@ OWNER_RUNTIME_REPOSITORIES = {
     "hyperme-sh/auth-service",
     "hyperme-sh/user-service",
 }
+
+
+@dataclass(frozen=True)
+class ApprovedOwnerRuntime:
+    """Prior release binding supplied by the caller's independent trusted state.
+
+    Do not derive the binding from the checkout being checked or current OCI tag
+    lookup. The verifier matches it to the immutable release and tag and uses
+    its whole-image digest only as an expected value after the version is selected.
+    """
+
+    repository: str
+    tag: str
+    revision: str
+    digest: str
 
 
 def owner_runtime_reference(repository, tag):
@@ -135,15 +151,22 @@ def component_name(repository):
     return FORMER_REPOSITORIES.get(repository, repository).split("/")[1]
 
 
-def verify_accepted_record(root, repository, *, required=False, fetch=None, fetch_asset=None, verify_runtime=None):
-    """Return the stable version, or None when no accepted record is present."""
+def verify_accepted_record(root, repository, *, required=False, fetch=None, fetch_asset=None,
+                           verify_runtime=None, approved_owner_runtime=None):
+    """Return the stable version, or None when no accepted record is present.
+
+    Owner OCI baselines require an ApprovedOwnerRuntime obtained independently
+    of the baseline checkout. Neither its own manifest nor a live registry tag
+    lookup is an approval source.
+    """
     root = Path(root).resolve()
     require(isinstance(repository, str) and REPOSITORY.fullmatch(repository), "Invalid repository identity")
     folder = root / "releases/accepted"
     manifest = folder / "release.json"
     provenance_path = folder / "provenance.json"
     if not manifest.exists() and not provenance_path.exists():
-        require(not required, "No accepted stable release; test qualification is not a stable baseline")
+        require(not required and approved_owner_runtime is None,
+                "No accepted stable release; test qualification is not a stable baseline")
         return None
     require(manifest.is_file() and provenance_path.is_file(), "Accepted stable release requires manifest and provenance")
     require(manifest.resolve().is_relative_to(root) and provenance_path.resolve().is_relative_to(root), "Accepted record escapes checkout")
@@ -190,8 +213,13 @@ def verify_accepted_record(root, repository, *, required=False, fetch=None, fetc
         published_tag = owner_runtime_reference(repository, tag)
         require(container_reference(artifact, component["version"]) == published_tag,
                 "Accepted owner runtime must match the stable OCI version tag")
-        (verify_runtime or verify_owner_runtime)(published_tag, repository, revision, "sha256:" + artifact["sha256"])
+        require(isinstance(approved_owner_runtime, ApprovedOwnerRuntime),
+                "Independently approved owner runtime required")
+        require(approved_owner_runtime == ApprovedOwnerRuntime(repository, tag, revision, "sha256:" + artifact["sha256"]),
+                "Approved owner runtime differs from the accepted version, source, or digest")
+        (verify_runtime or verify_owner_runtime)(published_tag, repository, revision, approved_owner_runtime.digest)
         return component["version"]
+    require(approved_owner_runtime is None, "Approved owner runtime applies only to an owner OCI baseline")
     assets = release.get("assets")
     expected = provenance.get("assets")
     require(isinstance(assets, list) and isinstance(expected, dict) and expected, "Published asset provenance required")

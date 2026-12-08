@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch, Mock
 from urllib.error import HTTPError
 
-from release.accepted import github_asset, verify_accepted_record
+from release.accepted import ApprovedOwnerRuntime, github_asset, verify_accepted_record
 
 
 class AcceptedBaselineTest(unittest.TestCase):
@@ -158,20 +158,21 @@ class AcceptedBaselineTest(unittest.TestCase):
                       f'repos/{repository}/git/ref/tags/v0.2.0': self.reference}
         return component
 
-    def verify_runtime(self, repository, registry):
+    def verify_runtime(self, repository, registry, approval):
         (self.folder / 'release.json').write_text(json.dumps(self.bundle))
         (self.folder / 'provenance.json').write_text(json.dumps(self.provenance))
         download = Mock(side_effect=AssertionError("Owner runtime must not read a GitHub release asset"))
         self.addCleanup(download.assert_not_called)
         return verify_accepted_record(self.root, repository, fetch=self.fetch, fetch_asset=download,
-                                      verify_runtime=registry)
+                                      verify_runtime=registry, approved_owner_runtime=approval)
 
     def test_first_owner_runtime_uses_the_stable_registry_tag_without_release_assets(self):
         repository = 'hyperme-sh/auth-service'
         image = 'ghcr.io/' + repository + '/runtime'
         component = self.owner_runtime(repository, image + ':v0.2.0')
         registry = Mock(return_value='sha256:' + 'e' * 64)
-        self.assertEqual(self.verify_runtime(repository, registry), '0.2.0')
+        approval = ApprovedOwnerRuntime(repository, 'v0.2.0', 'b' * 40, 'sha256:' + 'e' * 64)
+        self.assertEqual(self.verify_runtime(repository, registry, approval), '0.2.0')
         registry.assert_called_once_with(image + ':v0.2.0', repository, 'b' * 40, 'sha256:' + 'e' * 64)
 
         # The historical digest reference and legacy asset metadata are not selectors.
@@ -179,7 +180,7 @@ class AcceptedBaselineTest(unittest.TestCase):
         self.provenance.update(assets={'runtime.json': 'sha256:' + 'f' * 64},
                                container_provenance_asset='runtime.json')
         registry.reset_mock()
-        self.assertEqual(self.verify_runtime(repository, registry), '0.2.0')
+        self.assertEqual(self.verify_runtime(repository, registry, approval), '0.2.0')
         registry.assert_called_once_with(image + ':v0.2.0', repository, 'b' * 40, 'sha256:' + 'e' * 64)
 
     def test_owner_runtime_requires_matching_immutable_release_and_current_version_tag(self):
@@ -187,24 +188,42 @@ class AcceptedBaselineTest(unittest.TestCase):
         image = 'ghcr.io/' + repository + '/runtime'
         component = self.owner_runtime(repository, image + ':v0.2.1')
         registry = Mock()
+        approval = ApprovedOwnerRuntime(repository, 'v0.2.0', 'b' * 40, 'sha256:' + 'e' * 64)
         with self.assertRaisesRegex(ValueError, 'stable OCI version tag'):
-            self.verify_runtime(repository, registry)
+            self.verify_runtime(repository, registry, approval)
         registry.assert_not_called()
         component['artifact']['uri'] = image + ':v0.2.0'
         self.release['immutable'] = False
         with self.assertRaisesRegex(ValueError, 'release must be immutable'):
-            self.verify_runtime(repository, registry)
+            self.verify_runtime(repository, registry, approval)
         registry.assert_not_called()
         self.release['immutable'] = True
         self.reference['object']['sha'] = 'c' * 40
         with self.assertRaisesRegex(ValueError, 'source differs'):
-            self.verify_runtime(repository, registry)
+            self.verify_runtime(repository, registry, approval)
         registry.assert_not_called()
         self.reference['object']['sha'] = 'b' * 40
         self.provenance.pop('revision')
         with self.assertRaisesRegex(ValueError, 'source revision must be immutable'):
-            self.verify_runtime(repository, registry)
+            self.verify_runtime(repository, registry, approval)
         registry.assert_not_called()
+
+    def test_owner_record_must_match_independent_approval_before_registry_read(self):
+        repository = 'hyperme-sh/user-service'
+        image = 'ghcr.io/' + repository + '/runtime:v0.2.0'
+        self.owner_runtime(repository, image)
+        expected = (repository, 'v0.2.0', 'b' * 40, 'sha256:' + 'e' * 64)
+        registry = Mock()
+        with self.assertRaisesRegex(ValueError, 'Independently approved owner runtime required'):
+            self.verify_runtime(repository, registry, None)
+        for index, wrong in enumerate(('hyperme-sh/auth-service', 'v0.2.1', 'c' * 40, 'sha256:' + 'f' * 64)):
+            verifier_input = list(expected)
+            verifier_input[index] = wrong
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, 'differs from the accepted'):
+                self.verify_runtime(repository, registry, ApprovedOwnerRuntime(*verifier_input))
+        registry.assert_not_called()
+        self.assertEqual(self.verify_runtime(repository, registry, ApprovedOwnerRuntime(*expected)), '0.2.0')
+        registry.assert_called_once_with(image, repository, expected[2], expected[3])
 
     def test_container_provenance_must_bind_the_owner_source_version_and_image(self):
         original = self.container()
