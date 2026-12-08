@@ -1,7 +1,11 @@
 import copy
+import json
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
-from scripts.owner_runtime_patch import compare, previous_release, PolicyError
+from release.accepted import verify_owner_runtime
+from scripts.owner_runtime_patch import baseline_image, compare, main, openapi, previous_release, PolicyError
 
 
 class OwnerRuntimePatchTests(unittest.TestCase):
@@ -21,6 +25,69 @@ class OwnerRuntimePatchTests(unittest.TestCase):
         with self.assertRaisesRegex(PolicyError, "immutable"):
             previous_release("hyperme-sh/user-service", "v0.1.5",
                              lambda _: [{**stable, "immutable": False}])
+
+    def test_baseline_resolves_only_the_prior_stable_version_and_source(self):
+        repository = 'hyperme-sh/auth-service'
+        release = {"tag_name": "v0.1.4", "immutable": True, "prerelease": False, "draft": False}
+        fetch = Mock(side_effect=[
+            [{**release, "assets": [{"name": "runtime.json", "digest": "not a selector"}]}],
+            {"sha": "a" * 40},
+        ])
+        self.assertEqual(baseline_image(repository, "v0.1.5", fetch=fetch),
+                         (f"ghcr.io/{repository}/runtime:v0.1.4", "a" * 40))
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+            f"repos/{repository}/releases?per_page=100&page=1",
+            f"repos/{repository}/commits/v0.1.4",
+        ])
+
+    def test_verify_candidate_pulls_tag_then_checks_digest_and_source(self):
+        repository = 'hyperme-sh/auth-service'
+        image = f"ghcr.io/{repository}/runtime:v0.1.5"
+        digest = "sha256:" + "c" * 64
+        revision = "a" * 40
+        labels = {"org.opencontainers.image.source": f"https://github.com/{repository}",
+                  "org.opencontainers.image.revision": revision}
+        pull = SimpleNamespace(stdout=f"Pulling image\nDigest: {digest}\n")
+        inspect = SimpleNamespace(stdout=json.dumps(labels))
+        result = SimpleNamespace(stdout=b'{"openapi":"3.1.0"}')
+        run = Mock(side_effect=[pull, inspect, result])
+        self.assertEqual(openapi(image, repository, revision, expected_digest=digest, run=run), {"openapi": "3.1.0"})
+        commands = [item.args[0] for item in run.call_args_list]
+        self.assertEqual(commands[0], ["docker", "pull", image])
+        self.assertEqual(commands[1][-1], image)
+        self.assertIn("--pull=never", commands[2])
+        self.assertIn(image, commands[2])
+        self.assertTrue(all(digest not in command for command in commands))
+
+        with self.assertRaisesRegex(PolicyError, "differs from the verified OCI digest"):
+            verify_owner_runtime(image, repository, revision, "sha256:" + "d" * 64,
+                                 run=Mock(return_value=pull))
+        with self.assertRaisesRegex(PolicyError, "no unique OCI digest"):
+            verify_owner_runtime(image, repository, revision, digest,
+                                 run=Mock(return_value=SimpleNamespace(stdout="no digest")))
+        for bad_labels in ({}, {**labels, "org.opencontainers.image.revision": "b" * 40},
+                           {**labels, "org.opencontainers.image.source": "https://github.com/example/other"}):
+            with self.subTest(labels=bad_labels), self.assertRaisesRegex(PolicyError, "expected source revision"):
+                verify_owner_runtime(image, repository, revision, digest,
+                                     run=Mock(side_effect=[pull, SimpleNamespace(stdout=json.dumps(bad_labels))]))
+
+    def test_main_uses_version_tags_for_candidate_and_baseline(self):
+        repository = 'hyperme-sh/auth-service'
+        revision = "a" * 40
+        prior_revision = "b" * 40
+        digest = "sha256:" + "c" * 64
+        release = {"tag_name": "v0.1.4", "immutable": True, "prerelease": False, "draft": False}
+        document = {"openapi": "3.1.0", "info": {"title": "Owner"}, "paths": {"/devices": {"get": {}}}}
+        with patch("scripts.owner_runtime_patch.github",
+                   side_effect=[{"sha": revision}, [release], {"sha": prior_revision}]), \
+             patch("scripts.owner_runtime_patch.openapi",
+                   side_effect=[copy.deepcopy(document), copy.deepcopy(document)]) as export:
+            main(repository, "v0.1.5", revision, digest)
+        self.assertEqual(export.call_args_list[0].args,
+                         (f"ghcr.io/{repository}/runtime:v0.1.4", repository, prior_revision))
+        self.assertEqual(export.call_args_list[1].args,
+                         (f"ghcr.io/{repository}/runtime:v0.1.5", repository, revision))
+        self.assertEqual(export.call_args_list[1].kwargs, {"expected_digest": digest})
 
     def test_preserves_existing_api_and_accepts_qualified_internal_additions(self):
         prior = {

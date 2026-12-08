@@ -1,14 +1,13 @@
 """Admit a qualified owner OCI patch against the most recent immutable stable API."""
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from release.accepted import owner_runtime_reference, verify_owner_runtime
 from release.policy import PolicyError, compatible, require, version
 
 
@@ -51,42 +50,18 @@ def previous_release(repository, target, fetch=github):
     return latest
 
 
-def baseline_image(repository, tag):
-    release = previous_release(repository, tag)
+def baseline_image(repository, tag, *, fetch=github):
+    release = previous_release(repository, tag, fetch)
     previous = release["tag_name"]
-    asset, = (asset for asset in release["assets"] if asset.get("name") == "runtime.json")
-    source = github(f"repos/{repository}/commits/{previous}")["sha"]
+    source = fetch(f"repos/{repository}/commits/{previous}")["sha"]
     require(isinstance(source, str) and SHA.fullmatch(source), "Missing stable tag revision")
-    with tempfile.TemporaryDirectory(prefix="owner-runtime-baseline-") as directory:
-        subprocess.run(["gh", "release", "download", previous, "--repo", repository,
-                        "--pattern", "runtime.json", "--dir", directory], check=True, timeout=60)
-        path = Path(directory) / "runtime.json"
-        require(path.stat().st_size <= 65536, "Stable runtime metadata is oversized")
-        raw = path.read_bytes()
-    require("sha256:" + hashlib.sha256(raw).hexdigest() == asset.get("digest"),
-            "Stable runtime metadata differs from the immutable release asset")
-    image = f"ghcr.io/{repository}/runtime"
-    doc = json.loads(raw)
-    require(type(doc.get("schema_version")) is int and doc["schema_version"] == 1
-            and doc.get("version") == previous and doc.get("repository") == image and doc.get("revision") == source
-            and isinstance(doc.get("digest"), str) and DIGEST.fullmatch(doc["digest"]),
-            "Stable runtime metadata does not bind the prior source and OCI image")
-    return image + "@" + doc["digest"], source
+    return owner_runtime_reference(repository, previous), source
 
 
-def openapi(image, repository, revision, *, run=subprocess.run):
-    run(["docker", "pull", image], check=True, capture_output=True, timeout=180)
-    inspect = run(["docker", "image", "inspect", "--format", "{{json .Config.Labels}}", image],
-                  check=True, capture_output=True, text=True, timeout=30)
-    labels = json.loads(inspect.stdout)
-    source = labels.get("org.opencontainers.image.source")
-    source_matches = source == f"https://github.com/{repository}"
-    # Retained User images carry the revision but predate a source URL label.
-    source_matches |= repository == "hyperme-sh/user-service" and source is None
-    require(source_matches and labels.get("org.opencontainers.image.revision") == revision,
-            "The OCI image does not identify the expected source revision")
+def openapi(image, repository, revision, *, expected_digest=None, run=subprocess.run):
+    verify_owner_runtime(image, repository, revision, expected_digest, run=run)
     code = f"import json; from {OWNERS[repository]}.app import app; print(json.dumps(app.openapi()))"
-    exported = run(["docker", "run", "--rm", "--network", "none", "--read-only",
+    exported = run(["docker", "run", "--rm", "--pull=never", "--network", "none", "--read-only",
                     "--tmpfs", "/tmp:rw,nosuid,nodev,size=32m", "--cap-drop", "ALL",
                     "--security-opt", "no-new-privileges", "--entrypoint", "python",
                     image, "-I", "-B", "-c", code], check=True, capture_output=True, text=True, timeout=60)
@@ -112,9 +87,10 @@ def main(repository, tag, revision, digest):
             and SHA.fullmatch(revision) and DIGEST.fullmatch(digest), "Exact patch tag, source and OCI digest required")
     require(github(f"repos/{repository}/commits/{tag}")["sha"] == revision,
             "Candidate OCI source differs from the exact patch tag")
-    old_image, old_source = baseline_image(repository, tag)
-    new_image = f"ghcr.io/{repository}/runtime@{digest}"
-    compare(openapi(old_image, repository, old_source), openapi(new_image, repository, revision))
+    old_image, old_source = baseline_image(repository, tag, fetch=github)
+    new_image = owner_runtime_reference(repository, tag)
+    compare(openapi(old_image, repository, old_source),
+            openapi(new_image, repository, revision, expected_digest=digest))
     print(f"{repository} {tag} preserves the existing OpenAPI contract of its immutable stable runtime.")
 
 
