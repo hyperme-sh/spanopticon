@@ -3,11 +3,11 @@
 Development snapshots can qualify artifacts, but cannot reserve a stable version.
 The GitHub API, rather than candidate-controlled provenance flags, establishes
 the release channel and immutable tag target. Owner runtimes are selected by
-OCI version tag and checked against the accepted artifact digest and source.
+the owner's immutable published version tag. OCI content hashes only verify
+the bytes retrieved after selection.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import hashlib
 import os
@@ -18,7 +18,7 @@ import urllib.request
 from urllib.parse import urlparse
 from pathlib import Path
 
-from release.policy import PolicyError, container_reference, json_document, load_bundle, require, version
+from release.policy import PolicyError, json_document, load_bundle, require, version
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
@@ -30,21 +30,6 @@ OWNER_RUNTIME_REPOSITORIES = {
 }
 
 
-@dataclass(frozen=True)
-class ApprovedOwnerRuntime:
-    """Prior release binding supplied by the caller's independent trusted state.
-
-    Do not derive the binding from the checkout being checked or current OCI tag
-    lookup. The verifier matches it to the immutable release and tag and uses
-    its whole-image digest only as an expected value after the version is selected.
-    """
-
-    repository: str
-    tag: str
-    revision: str
-    digest: str
-
-
 def owner_runtime_reference(repository, tag):
     require(repository in OWNER_RUNTIME_REPOSITORIES, "Unexpected OCI owner repository")
     require(isinstance(tag, str) and tag.startswith("v"), "Owner runtime requires a version tag")
@@ -52,34 +37,56 @@ def owner_runtime_reference(repository, tag):
     return f"ghcr.io/{repository}/runtime:{tag}"
 
 
-def verify_owner_runtime(reference, repository, revision, expected_digest, *, run=subprocess.run):
-    """Pull and verify the owner OCI version tag without resolving by digest."""
+def verify_published_owner_tag(repository, tag, *, fetch=None):
+    """Use the owning GitHub repository's stable immutable release tag as authority."""
+    reference = owner_runtime_reference(repository, tag)
+    fetch = fetch or github_json
+    published = fetch(f"repos/{repository}/releases/tags/{tag}")
+    require(published.get("tag_name") == tag, "Published release tag mismatch")
+    require(published.get("prerelease") is False and published.get("draft") is False,
+            "Owner runtime must be a published stable release")
+    require(published.get("immutable") is True, "Owner runtime release must be immutable")
+    verify_tag_ref(repository, tag, fetch)
+    return reference
+
+
+def verify_tag_ref(repository, tag, fetch):
+    reference = fetch(f"repos/{repository}/git/ref/tags/{tag}")
+    require(reference.get("ref") == "refs/tags/" + tag, "Stable tag reference mismatch")
+    target = reference.get("object", {})
+    seen = set()
+    for _ in range(4):
+        sha = target.get("sha")
+        require(isinstance(sha, str) and SHA.fullmatch(sha) and sha not in seen, "Invalid stable tag target")
+        seen.add(sha)
+        if target.get("type") == "commit":
+            return sha
+        require(target.get("type") == "tag", "Unsupported stable tag target")
+        target = fetch(f"repos/{repository}/git/tags/{sha}").get("object", {})
+    raise PolicyError("Stable tag chain exceeds limit")
+
+
+def verify_owner_runtime(reference, repository, *, run=subprocess.run):
+    """Pull only the selected tag and return the local identity of its verified bytes."""
     require(isinstance(reference, str)
             and reference == owner_runtime_reference(repository, reference.rpartition(":")[2]),
             "Unexpected owner runtime version reference")
-    require(isinstance(revision, str) and SHA.fullmatch(revision), "Exact owner source revision required")
-    require(isinstance(expected_digest, str) and DIGEST.fullmatch(expected_digest),
-            "Invalid expected owner runtime digest")
     try:
         pulled = run(["docker", "pull", reference], check=True, capture_output=True, text=True, timeout=180)
         digests = [line.removeprefix("Digest: ") for line in pulled.stdout.splitlines()
                    if line.startswith("Digest: ")]
         require(len(digests) == 1 and DIGEST.fullmatch(digests[0]), "Owner runtime tag has no unique OCI digest")
-        require(digests[0] == expected_digest,
-                "Owner runtime tag differs from the verified OCI digest")
-        inspected = run(["docker", "image", "inspect", "--format", "{{json .Config.Labels}}", reference],
+        inspected = run(["docker", "image", "inspect", "--format", "{{json .}}", reference],
                         check=True, capture_output=True, text=True, timeout=30)
-        labels = json.loads(inspected.stdout)
+        image = json.loads(inspected.stdout)
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
         raise PolicyError("Unable to verify the owner OCI version tag") from None
-    require(isinstance(labels, dict), "Owner runtime has no OCI source labels")
-    source = labels.get("org.opencontainers.image.source")
-    source_matches = source == f"https://github.com/{repository}"
-    # Retained User images predate this source URL label but still carry the revision.
-    source_matches |= repository == "hyperme-sh/user-service" and source is None
-    require(source_matches and labels.get("org.opencontainers.image.revision") == revision,
-            "The OCI image does not identify the expected source revision")
-    return digests[0]
+    require(isinstance(image, dict) and isinstance(image.get("RepoDigests"), list)
+            and f"ghcr.io/{repository}/runtime@{digests[0]}" in image["RepoDigests"],
+            "Locally inspected image differs from the selected pull")
+    image_id = image.get("Id")
+    require(isinstance(image_id, str) and DIGEST.fullmatch(image_id), "Owner runtime has no local image ID")
+    return image_id
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -152,20 +159,19 @@ def component_name(repository):
 
 
 def verify_accepted_record(root, repository, *, required=False, fetch=None, fetch_asset=None,
-                           verify_runtime=None, approved_owner_runtime=None):
-    """Return the stable version, or None when no accepted record is present.
-
-    Owner OCI baselines require an ApprovedOwnerRuntime obtained independently
-    of the baseline checkout. Neither its own manifest nor a live registry tag
-    lookup is an approval source.
-    """
-    root = Path(root).resolve()
+                           verify_runtime=None, baseline_tag=None):
+    """Verify an explicitly selected owner tag or an unrelated package/container record."""
     require(isinstance(repository, str) and REPOSITORY.fullmatch(repository), "Invalid repository identity")
+    if baseline_tag is not None:
+        reference = verify_published_owner_tag(repository, baseline_tag, fetch=fetch)
+        (verify_runtime or verify_owner_runtime)(reference, repository)
+        return baseline_tag[1:]
+    root = Path(root).resolve()
     folder = root / "releases/accepted"
     manifest = folder / "release.json"
     provenance_path = folder / "provenance.json"
     if not manifest.exists() and not provenance_path.exists():
-        require(not required and approved_owner_runtime is None,
+        require(not required,
                 "No accepted stable release; test qualification is not a stable baseline")
         return None
     require(manifest.is_file() and provenance_path.is_file(), "Accepted stable release requires manifest and provenance")
@@ -174,6 +180,8 @@ def verify_accepted_record(root, repository, *, required=False, fetch=None, fetc
     name = component_name(repository)
     require(set(bundle["components"]) == {name}, "Accepted record must contain its owning component")
     component = bundle["components"][name]
+    require(not (repository in OWNER_RUNTIME_REPOSITORIES and component["artifact"]["kind"] == "container"),
+            "Accepted owner runtime requires an explicit stable version tag")
     provenance = json_document(provenance_path)
     allowed_sources = {repository, FORMER_REPOSITORIES.get(repository, repository)}
     historical_repository = provenance.get("repository") if isinstance(provenance, dict) else None
@@ -191,35 +199,8 @@ def verify_accepted_record(root, repository, *, required=False, fetch=None, fetc
     require(release.get("prerelease") is False and release.get("draft") is False,
             "A prerelease or draft cannot be an accepted stable baseline")
     require(release.get("immutable") is True, "Accepted stable release must be immutable")
-    reference = fetch(f"repos/{repository}/git/ref/tags/{tag}")
-    require(reference.get("ref") == "refs/tags/" + tag, "Stable tag reference mismatch")
-    target = reference.get("object", {})
-    seen = set()
-    for _ in range(4):
-        sha = target.get("sha")
-        require(isinstance(sha, str) and SHA.fullmatch(sha) and sha not in seen, "Invalid stable tag target")
-        seen.add(sha)
-        if target.get("type") == "commit":
-            require(sha == revision, "Stable tag source differs from accepted provenance")
-            break
-        require(target.get("type") == "tag", "Unsupported stable tag target")
-        target = fetch(f"repos/{repository}/git/tags/{sha}").get("object", {})
-    else:
-        raise PolicyError("Stable tag chain exceeds limit")
+    require(verify_tag_ref(repository, tag, fetch) == revision, "Stable tag source differs from accepted provenance")
     artifact = component["artifact"]
-    if artifact["kind"] == "container" and repository in OWNER_RUNTIME_REPOSITORIES:
-        # Legacy inventory entries remain readable, but never select OCI bytes by digest
-        # or by a release attachment.
-        published_tag = owner_runtime_reference(repository, tag)
-        require(container_reference(artifact, component["version"]) == published_tag,
-                "Accepted owner runtime must match the stable OCI version tag")
-        require(isinstance(approved_owner_runtime, ApprovedOwnerRuntime),
-                "Independently approved owner runtime required")
-        require(approved_owner_runtime == ApprovedOwnerRuntime(repository, tag, revision, "sha256:" + artifact["sha256"]),
-                "Approved owner runtime differs from the accepted version, source, or digest")
-        (verify_runtime or verify_owner_runtime)(published_tag, repository, revision, approved_owner_runtime.digest)
-        return component["version"]
-    require(approved_owner_runtime is None, "Approved owner runtime applies only to an owner OCI baseline")
     assets = release.get("assets")
     expected = provenance.get("assets")
     require(isinstance(assets, list) and isinstance(expected, dict) and expected, "Published asset provenance required")

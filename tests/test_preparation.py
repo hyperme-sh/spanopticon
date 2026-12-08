@@ -8,7 +8,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release.accepted import ApprovedOwnerRuntime
 from release.preparation import prepare
 from scripts.prepare_release import main
 
@@ -63,19 +62,40 @@ class PreparationTest(unittest.TestCase):
             main([*args, '--provenance', str(self.provenance)])
         self.assertEqual(json.loads(stdout.getvalue())['source_revision'], self.record['source_revision'])
 
-    def test_cli_passes_separately_supplied_approval_to_preparation(self):
+    def test_cli_and_preparation_verify_owner_baseline_by_tag_only(self):
         repository = 'hyperme-sh/user-service'
-        tag, revision, digest = 'v0.1.4', 'b' * 40, 'sha256:' + 'e' * 64
+        tag = 'v1.0.0'
+        data = json.loads(self.candidate.read_text())
+        component = data['components'].pop('package')
+        component.update(version='1.0.1')
+        component['artifact'].update(kind='container', uri='ghcr.io/' + repository + '/runtime:v1.0.1')
+        data['components']['user-service'] = component
+        self.candidate.write_text(json.dumps(data))
+        self.record['artifacts']['user-service'] = self.record['artifacts'].pop('package')
+        self.provenance.write_text(json.dumps(self.record))
         args = ['--candidate', str(self.candidate), '--source-root', str(self.source),
-                '--baseline-root', str(self.root), '--repository', repository, '--baseline-tag', tag]
-        with (patch('scripts.prepare_release.prepare', return_value={}) as mocked_prepare,
-              patch('sys.stdout', io.StringIO()), patch('sys.stderr', io.StringIO())):
+                '--repository', repository, '--baseline-tag', tag]
+        with (patch.dict(os.environ, RELEASE_PREPARATION_FILE=str(self.provenance)),
+              patch('release.accepted.github_json', side_effect=[
+                  {'tag_name': tag, 'immutable': True, 'draft': False, 'prerelease': False},
+                  {'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': 'a' * 40}},
+              ]) as fetch,
+              patch('release.accepted.verify_owner_runtime') as verify_runtime,
+              patch('sys.stdout', io.StringIO()) as stdout, patch('sys.stderr', io.StringIO())):
+            main(args)
             with self.assertRaises(SystemExit):
-                main(args)
-            mocked_prepare.assert_not_called()
-            main([*args, '--baseline-revision', revision, '--baseline-digest', digest])
-        self.assertEqual(mocked_prepare.call_args.kwargs['approved_owner_runtime'],
-                         ApprovedOwnerRuntime(repository, tag, revision, digest))
+                main([*args, '--baseline-revision', 'ignored'])
+        self.assertEqual(json.loads(stdout.getvalue())['baseline'], 'verified-stable')
+        self.assertEqual(fetch.call_count, 2)
+        verify_runtime.assert_called_once_with('ghcr.io/' + repository + '/runtime:' + tag, repository)
+
+    def test_owner_tag_cannot_skip_existing_package_preparation_checks(self):
+        self.provenance.write_text(json.dumps(self.record))
+        with patch('release.preparation.verify_accepted_record') as verify_baseline:
+            with self.assertRaisesRegex(ValueError, 'owning container'):
+                prepare(self.candidate, self.provenance, self.source,
+                        repository='hyperme-sh/user-service', baseline_tag='v1.0.0')
+        verify_baseline.assert_not_called()
 
     def test_refuses_a_linked_preparation_file(self):
         target = self.output / 'actual.json'
