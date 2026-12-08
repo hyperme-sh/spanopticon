@@ -1,4 +1,12 @@
-"""Admit a qualified owner OCI patch against the most recent immutable stable API."""
+"""Admit a qualified owner OCI patch against the most recent immutable stable API.
+
+The caller supplies the approved prior tag, source revision and whole-image
+digest from trusted owner state, independent of the candidate checkout and
+the registry's current tag lookup. Select by version tag and verify each
+image's digest before reading its API. A missing approved prior binding
+stops admission; a release asset or a digest observed from the pull is not
+an approved prior binding.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -58,7 +66,7 @@ def baseline_image(repository, tag, *, fetch=github):
     return owner_runtime_reference(repository, previous), source
 
 
-def openapi(image, repository, revision, *, expected_digest=None, run=subprocess.run):
+def openapi(image, repository, revision, *, expected_digest, run=subprocess.run):
     verify_owner_runtime(image, repository, revision, expected_digest, run=run)
     code = f"import json; from {OWNERS[repository]}.app import app; print(json.dumps(app.openapi()))"
     exported = run(["docker", "run", "--rm", "--pull=never", "--network", "none", "--read-only",
@@ -81,15 +89,23 @@ def compare(previous, candidate):
     require(compatible(previous, candidate), "The patch changes an existing OpenAPI operation or schema")
 
 
-def main(repository, tag, revision, digest):
+def main(repository, tag, revision, digest, *, baseline_tag=None, baseline_revision=None, baseline_digest=None):
     require(repository in OWNERS, "Unexpected OCI owner repository")
     require(re.fullmatch(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag)
             and SHA.fullmatch(revision) and DIGEST.fullmatch(digest), "Exact patch tag, source and OCI digest required")
+
+    require(isinstance(baseline_tag, str)
+            and isinstance(baseline_revision, str) and SHA.fullmatch(baseline_revision)
+            and isinstance(baseline_digest, str) and DIGEST.fullmatch(baseline_digest),
+            "Approved prior version tag, source revision, and OCI digest required")
+    approved_baseline_image = owner_runtime_reference(repository, baseline_tag)
     require(github(f"repos/{repository}/commits/{tag}")["sha"] == revision,
             "Candidate OCI source differs from the exact patch tag")
     old_image, old_source = baseline_image(repository, tag, fetch=github)
+    require(old_image == approved_baseline_image and old_source == baseline_revision,
+            "Approved baseline differs from the latest immutable stable release")
     new_image = owner_runtime_reference(repository, tag)
-    compare(openapi(old_image, repository, old_source),
+    compare(openapi(old_image, repository, old_source, expected_digest=baseline_digest),
             openapi(new_image, repository, revision, expected_digest=digest))
     print(f"{repository} {tag} preserves the existing OpenAPI contract of its immutable stable runtime.")
 
@@ -100,6 +116,9 @@ if __name__ == "__main__":
     parser.add_argument("tag")
     parser.add_argument("revision")
     parser.add_argument("digest")
+    parser.add_argument("--baseline-tag", required=True, help="approved prior immutable version tag")
+    parser.add_argument("--baseline-revision", required=True, help="approved prior release source revision")
+    parser.add_argument("--baseline-digest", required=True, help="independently approved prior whole-image digest")
     try:
         main(**vars(parser.parse_args()))
     except (PolicyError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

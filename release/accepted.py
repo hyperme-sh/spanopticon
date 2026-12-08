@@ -36,20 +36,20 @@ def owner_runtime_reference(repository, tag):
     return f"ghcr.io/{repository}/runtime:{tag}"
 
 
-def verify_owner_runtime(reference, repository, revision, expected_digest=None, *, run=subprocess.run):
+def verify_owner_runtime(reference, repository, revision, expected_digest, *, run=subprocess.run):
     """Pull and verify the owner OCI version tag without resolving by digest."""
     require(isinstance(reference, str)
             and reference == owner_runtime_reference(repository, reference.rpartition(":")[2]),
             "Unexpected owner runtime version reference")
     require(isinstance(revision, str) and SHA.fullmatch(revision), "Exact owner source revision required")
-    require(expected_digest is None or (isinstance(expected_digest, str) and DIGEST.fullmatch(expected_digest)),
+    require(isinstance(expected_digest, str) and DIGEST.fullmatch(expected_digest),
             "Invalid expected owner runtime digest")
     try:
         pulled = run(["docker", "pull", reference], check=True, capture_output=True, text=True, timeout=180)
         digests = [line.removeprefix("Digest: ") for line in pulled.stdout.splitlines()
                    if line.startswith("Digest: ")]
         require(len(digests) == 1 and DIGEST.fullmatch(digests[0]), "Owner runtime tag has no unique OCI digest")
-        require(expected_digest is None or digests[0] == expected_digest,
+        require(digests[0] == expected_digest,
                 "Owner runtime tag differs from the verified OCI digest")
         inspected = run(["docker", "image", "inspect", "--format", "{{json .Config.Labels}}", reference],
                         check=True, capture_output=True, text=True, timeout=30)

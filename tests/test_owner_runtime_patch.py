@@ -71,10 +71,28 @@ class OwnerRuntimePatchTests(unittest.TestCase):
                 verify_owner_runtime(image, repository, revision, digest,
                                      run=Mock(side_effect=[pull, SimpleNamespace(stdout=json.dumps(bad_labels))]))
 
+    def test_retained_user_image_may_omit_source_url_but_still_needs_digest_and_revision(self):
+        repository = 'hyperme-sh/user-service'
+        image = f"ghcr.io/{repository}/runtime:v0.1.4"
+        revision = "a" * 40
+        digest = "sha256:" + "c" * 64
+        pull = SimpleNamespace(stdout=f"Digest: {digest}\n")
+        labels = SimpleNamespace(stdout=json.dumps({"org.opencontainers.image.revision": revision}))
+        for expected in (None, "invalid"):
+            run = Mock()
+            with self.subTest(expected=expected), self.assertRaisesRegex(PolicyError, "Invalid expected"):
+                verify_owner_runtime(image, repository, revision, expected, run=run)
+            run.assert_not_called()
+        self.assertEqual(verify_owner_runtime(image, repository, revision, digest,
+                                              run=Mock(side_effect=[pull, labels])), digest)
+        with self.assertRaisesRegex(PolicyError, "expected source revision"):
+            verify_owner_runtime(image, repository, "b" * 40, digest, run=Mock(side_effect=[pull, labels]))
+
     def test_main_uses_version_tags_for_candidate_and_baseline(self):
         repository = 'hyperme-sh/auth-service'
         revision = "a" * 40
         prior_revision = "b" * 40
+        prior_digest = "sha256:" + "e" * 64
         digest = "sha256:" + "c" * 64
         release = {"tag_name": "v0.1.4", "immutable": True, "prerelease": False, "draft": False}
         document = {"openapi": "3.1.0", "info": {"title": "Owner"}, "paths": {"/devices": {"get": {}}}}
@@ -82,12 +100,36 @@ class OwnerRuntimePatchTests(unittest.TestCase):
                    side_effect=[{"sha": revision}, [release], {"sha": prior_revision}]), \
              patch("scripts.owner_runtime_patch.openapi",
                    side_effect=[copy.deepcopy(document), copy.deepcopy(document)]) as export:
-            main(repository, "v0.1.5", revision, digest)
+            main(repository, "v0.1.5", revision, digest, baseline_tag="v0.1.4",
+                 baseline_revision=prior_revision, baseline_digest=prior_digest)
         self.assertEqual(export.call_args_list[0].args,
                          (f"ghcr.io/{repository}/runtime:v0.1.4", repository, prior_revision))
+        self.assertEqual(export.call_args_list[0].kwargs, {"expected_digest": prior_digest})
         self.assertEqual(export.call_args_list[1].args,
                          (f"ghcr.io/{repository}/runtime:v0.1.5", repository, revision))
         self.assertEqual(export.call_args_list[1].kwargs, {"expected_digest": digest})
+
+    def test_no_openapi_read_without_an_independently_approved_exact_baseline(self):
+        repository = 'hyperme-sh/auth-service'
+        revision = "a" * 40
+        prior_revision = "b" * 40
+        digest = "sha256:" + "c" * 64
+        prior = {"tag_name": "v0.1.4", "immutable": True, "prerelease": False, "draft": False}
+        approved = {"baseline_tag": "v0.1.4", "baseline_revision": prior_revision,
+                    "baseline_digest": "sha256:" + "d" * 64}
+        for patch_values, reason in (
+            ({"baseline_digest": None}, "Approved prior"),
+            ({"baseline_digest": "invalid"}, "Approved prior"),
+            ({"baseline_tag": "v0.1.3"}, "differs from the latest immutable"),
+            ({"baseline_revision": "e" * 40}, "differs from the latest immutable"),
+        ):
+            with self.subTest(patch_values=patch_values), \
+                 patch("scripts.owner_runtime_patch.github",
+                       side_effect=[{"sha": revision}, [prior], {"sha": prior_revision}]), \
+                 patch("scripts.owner_runtime_patch.openapi") as export, \
+                 self.assertRaisesRegex(PolicyError, reason):
+                main(repository, "v0.1.5", revision, digest, **{**approved, **patch_values})
+            export.assert_not_called()
 
     def test_preserves_existing_api_and_accepts_qualified_internal_additions(self):
         prior = {
