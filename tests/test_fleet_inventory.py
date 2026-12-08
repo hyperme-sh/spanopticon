@@ -89,3 +89,13 @@ class FleetInventoryTest(unittest.TestCase):
             )
             self.assertIn(f'"image":"{PORTAL_IMAGE}:test"', helm)
             self.assertIn('"spanopticon.sh/helm-revision":"1"', helm)
+
+    @unittest.skipUnless(os.environ.get("CHECK_ENTERPRISE_RENDER") == "1", "Native render check runs in CI")
+    def test_gateway_chart_sets_ephemeral_storage_request_and_limit(self):
+        deployment = subprocess.check_output(
+            ["helm", "template", "gateway-test", str(ROOT / "fleet/gateway/chart"),
+             "--show-only", "templates/gateway.yaml"],
+            text=True,
+        )
+        self.assertRegex(deployment, r"requests: \{[^}\n]*ephemeral-storage: 64Mi\}")
+        self.assertRegex(deployment, r"limits: \{[^}\n]*ephemeral-storage: 256Mi\}")

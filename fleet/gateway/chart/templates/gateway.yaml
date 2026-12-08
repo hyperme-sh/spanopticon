@@ -36,8 +36,8 @@ spec:
             httpGet: {path: /api/v1/health/, port: http}
             initialDelaySeconds: 20
           resources:
-            requests: {cpu: 100m, memory: 256Mi}
-            limits: {cpu: '1', memory: 1Gi}
+            requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 64Mi}
+            limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 256Mi}
           volumeMounts: [{name: tmp, mountPath: /tmp}]
       volumes: [{name: tmp, emptyDir: {medium: Memory, sizeLimit: 16Mi}}]
 ---
