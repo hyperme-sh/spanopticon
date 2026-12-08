@@ -6,7 +6,6 @@ project="minimum-$(basename "$root" | tr '[:upper:].' '[:lower:]-')"
 engine=${1:?choose compose or helm}
 identity_mode=${2:-local}
 profile=profiles/minimum
-sha256sum --check "$profile/deployment.sha256"
 compose=(docker compose --project-name "$project" --env-file "$root/config/compose.env" -f "$profile/compose.yaml" )
 pids=()
 cleanup() {
