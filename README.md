@@ -8,6 +8,8 @@ repositories.
 See [coordinated releases](docs/releases.md) for shared major/minor versions,
 independent patches and the compatibility gate.
 
+The [network genesis contract](docs/network-genesis.md) defines network root rotation and recovery.
+
 Start with [architecture](docs/architecture.md), then
 [generate a deployment](docs/deployment.md). The generator produces Docker Compose
 and Kubernetes manifests for an image you supply by an explicit tag.
