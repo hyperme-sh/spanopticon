@@ -132,7 +132,8 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(self.client.token,'scoped-token')
             self.assertTrue(read.call_args.args[1]['Authorization'].startswith('Basic '))
         for challenge in [self.challenge().replace('ghcr.io/token','evil.invalid/token'),self.challenge().replace(':pull',':push'),
-                          self.challenge().replace('example/plane','other/plane')]:
+                          self.challenge().replace('example/plane','other/plane'), self.challenge()+',service="ghcr.io"',
+                          self.challenge()+',invalid']:
             with patch.object(self.client,'_read') as read,self.assertRaises(ValueError):self.client._authenticate(challenge)
             read.assert_not_called()
 
