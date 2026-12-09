@@ -142,39 +142,42 @@ class AcceptedBaselineTest(unittest.TestCase):
         self.assertNotEqual(self.provenance['assets']['container-provenance.json'], 'sha256:'+'e'*64)
         self.assertEqual(self.verify(), '0.24.0')
 
-    def test_first_owner_runtime_asset_binds_the_exact_stable_oci_digest(self):
-        repository = 'hyperme-sh/auth-service'
-        image = 'ghcr.io/' + repository + '/runtime'
-        sha = 'e' * 64
-        component = self.bundle['components'].pop('component')
-        self.bundle['line'] = '0.2'
-        component.update(version='0.2.0', artifact={
-            'kind': 'container', 'sha256': sha, 'uri': image + '@sha256:' + sha,
-        })
-        self.bundle['components']['auth-service'] = component
-        self.provenance.update(repository=repository, tag='v0.2.0', container_provenance_asset='runtime.json')
-        self.release['tag_name'] = 'v0.2.0'
+    def owner_runtime(self, repository):
+        self.release.update(tag_name='v0.2.0', assets=[])
         self.reference['ref'] = 'refs/tags/v0.2.0'
-        self.extra = {f'repos/{repository}/releases/7': self.release,
-                      f'repos/{repository}/git/ref/tags/v0.2.0': self.reference}
-        (self.folder / 'release.json').write_text(json.dumps(self.bundle))
-        document = {'schema_version': 1, 'repository': image, 'revision': 'b' * 40,
-                    'version': 'v0.2.0', 'digest': 'sha256:' + sha}
+        return {f'repos/{repository}/releases/tags/v0.2.0': self.release,
+                f'repos/{repository}/git/ref/tags/v0.2.0': self.reference}.__getitem__
 
-        def verify(contents):
-            raw = json.dumps(contents).encode()
-            digest = 'sha256:' + hashlib.sha256(raw).hexdigest()
-            self.provenance['assets'] = {'runtime.json': digest}
-            self.release['assets'] = [{'id': 11, 'name': 'runtime.json', 'digest': digest}]
-            (self.folder / 'provenance.json').write_text(json.dumps(self.provenance))
-            return verify_accepted_record(self.root, repository, fetch=self.fetch, fetch_asset=lambda *_: raw)
+    def test_owner_runtime_only_needs_a_tag_not_an_accepted_checkout_or_release_asset(self):
+        repository = 'hyperme-sh/auth-service'
+        fetch = self.owner_runtime(repository)
+        registry = Mock()
+        download = Mock(side_effect=AssertionError("Owner runtime must not read a GitHub release asset"))
+        self.release['assets'] = [{'name': 'runtime.json', 'digest': 'not a selector'}]
+        self.assertEqual(verify_accepted_record(None, repository, baseline_tag='v0.2.0',
+                                               fetch=fetch, fetch_asset=download, verify_runtime=registry), '0.2.0')
+        registry.assert_called_once_with('ghcr.io/hyperme-sh/auth-service/runtime:v0.2.0', repository)
+        download.assert_not_called()
 
-        self.assertEqual(verify(document), '0.2.0')
-        for field, value in (('repository', image + '-other'), ('revision', 'c' * 40),
-                             ('version', 'v0.2.1'), ('digest', 'sha256:' + 'a' * 64),
-                             ('schema_version', True)):
-            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'does not bind'):
-                verify({**document, field: value})
+    def test_owner_runtime_rejects_wrong_or_unapproved_tag_before_registry_read(self):
+        repository = 'hyperme-sh/acl-service'
+        fetch = self.owner_runtime(repository)
+        registry = Mock()
+        def check(*, tag='v0.2.0', repo=repository):
+            return verify_accepted_record(None, repo, baseline_tag=tag, fetch=fetch, verify_runtime=registry)
+        for changes, reason in (({'immutable': False}, 'must be immutable'), ({'draft': True}, 'published stable'),
+                                ({'prerelease': True}, 'published stable'), ({'tag_name': 'v0.2.1'}, 'tag mismatch')):
+            original = dict(self.release)
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, reason):
+                self.release.update(changes)
+                check()
+            self.release.update(original)
+        for tag in ('latest', 'v0.2.0-rc.1', 'v00.2.0'):
+            with self.subTest(tag=tag), self.assertRaises(ValueError): check(tag=tag)
+        with self.assertRaisesRegex(ValueError, 'Unexpected OCI owner'): check(repo='other/acl-service')
+        self.reference['ref'] = 'refs/tags/v0.2.1'
+        with self.assertRaisesRegex(ValueError, 'tag reference mismatch'): check()
+        registry.assert_not_called()
 
     def test_container_provenance_must_bind_the_owner_source_version_and_image(self):
         original = self.container()

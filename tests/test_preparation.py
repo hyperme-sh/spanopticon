@@ -62,6 +62,41 @@ class PreparationTest(unittest.TestCase):
             main([*args, '--provenance', str(self.provenance)])
         self.assertEqual(json.loads(stdout.getvalue())['source_revision'], self.record['source_revision'])
 
+    def test_cli_and_preparation_verify_owner_baseline_by_tag_only(self):
+        repository = 'hyperme-sh/user-service'
+        tag = 'v1.0.0'
+        data = json.loads(self.candidate.read_text())
+        component = data['components'].pop('package')
+        component.update(version='1.0.1')
+        component['artifact'].update(kind='container', uri='ghcr.io/' + repository + '/runtime:v1.0.1')
+        data['components']['user-service'] = component
+        self.candidate.write_text(json.dumps(data))
+        self.record['artifacts']['user-service'] = self.record['artifacts'].pop('package')
+        self.provenance.write_text(json.dumps(self.record))
+        args = ['--candidate', str(self.candidate), '--source-root', str(self.source),
+                '--repository', repository, '--baseline-tag', tag]
+        with (patch.dict(os.environ, RELEASE_PREPARATION_FILE=str(self.provenance)),
+              patch('release.accepted.github_json', side_effect=[
+                  {'tag_name': tag, 'immutable': True, 'draft': False, 'prerelease': False},
+                  {'ref': 'refs/tags/' + tag, 'object': {'type': 'commit', 'sha': 'a' * 40}},
+              ]) as fetch,
+              patch('release.accepted.verify_owner_runtime') as verify_runtime,
+              patch('sys.stdout', io.StringIO()) as stdout, patch('sys.stderr', io.StringIO())):
+            main(args)
+            with self.assertRaises(SystemExit):
+                main([*args, '--baseline-revision', 'ignored'])
+        self.assertEqual(json.loads(stdout.getvalue())['baseline'], 'verified-stable')
+        self.assertEqual(fetch.call_count, 2)
+        verify_runtime.assert_called_once_with('ghcr.io/' + repository + '/runtime:' + tag, repository)
+
+    def test_owner_tag_cannot_skip_existing_package_preparation_checks(self):
+        self.provenance.write_text(json.dumps(self.record))
+        with patch('release.preparation.verify_accepted_record') as verify_baseline:
+            with self.assertRaisesRegex(ValueError, 'owning container'):
+                prepare(self.candidate, self.provenance, self.source,
+                        repository='hyperme-sh/user-service', baseline_tag='v1.0.0')
+        verify_baseline.assert_not_called()
+
     def test_refuses_a_linked_preparation_file(self):
         target = self.output / 'actual.json'
         target.write_text(json.dumps(self.record))

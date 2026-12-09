@@ -5,12 +5,14 @@ import re
 import subprocess
 from urllib.parse import urlsplit, unquote
 
-from release.policy import contract_path, json_document, load_bundle, require, validate
-from release.accepted import verify_accepted_record
+from release.policy import contract_path, json_document, load_bundle, require, validate, version
+from release.accepted import (OWNER_RUNTIME_REPOSITORIES, component_name, owner_runtime_reference,
+                              verify_accepted_record)
 from release.installer import snapshot, compatible, verify_direct_urls, is_wheel
 
 
-def prepare(candidate, provenance, source_root, *, baseline_root=None, repository=None, fetch=None):
+def prepare(candidate, provenance, source_root, *, baseline_root=None, repository=None, fetch=None,
+            baseline_tag=None):
     """Check source and locked inputs alongside locally available artifact bytes.
 
     This deliberately makes no claim that the supplied bytes were built from the
@@ -63,9 +65,19 @@ def prepare(candidate, provenance, source_root, *, baseline_root=None, repositor
             verify_direct_urls(installers[name]['requires_dist'],
                 record.get('direct_urls', {}).get(name, {}),
                 record.get('installed_direct_urls', {}).get(name, {}), candidate.parent, extras=extras)
-    if baseline_root is None and (source_root / 'releases/accepted').exists():
+    if baseline_tag is not None:
+        require(repository in OWNER_RUNTIME_REPOSITORIES, 'Owner baseline tag requires an owner runtime repository')
+        name = component_name(repository)
+        require(set(bundle['components']) == {name}, 'Owner baseline tag applies only to the owning container')
+        component = bundle['components'][name]
+        require(component['artifact']['kind'] == 'container' and
+                component['artifact']['uri'] == owner_runtime_reference(repository, 'v' + component['version']),
+                'Owner candidate must name the owning OCI version tag')
+        stable = verify_accepted_record(None, repository, baseline_tag=baseline_tag, fetch=fetch)
+        require(version(component['version']) >= version(stable), f'{name}: version rollback')
+    elif baseline_root is None and (source_root / 'releases/accepted').exists():
         baseline_root = source_root
-    if baseline_root is not None:
+    if baseline_tag is None and baseline_root is not None:
         verify_accepted_record(baseline_root, repository, required=True, fetch=fetch)
         previous = Path(baseline_root) / 'releases/accepted/release.json'
         old = load_bundle(previous)
@@ -92,5 +104,5 @@ def prepare(candidate, provenance, source_root, *, baseline_root=None, repositor
             compatible(snapshot(prior, old['components'][name]['artifact']['uri']), installer)
     return {'schema_version': 1, 'source_revision': revision,
             'components': sorted(bundle['components']), 'locks': locks, 'installers': installers,
-            'baseline': 'verified-stable' if baseline_root is not None else 'none',
+            'baseline': 'verified-stable' if baseline_root is not None or baseline_tag is not None else 'none',
             'purpose': 'preparation-inputs-only', 'publication_authorized': False}
