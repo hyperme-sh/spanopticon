@@ -54,7 +54,11 @@ class GHCR:
     def _authenticate(self, challenge):
         expected = f'repository:{self.path}:pull'
         b.require(isinstance(challenge, str) and challenge.startswith('Bearer '), 'Unsupported GHCR authentication challenge')
-        fields = dict(re.findall(r'([a-z]+)="([^"\r\n]*)"', challenge[7:]))
+        fields = {}
+        for parameter in challenge[7:].split(','):
+            match = re.fullmatch(r'([a-z]+)="([^"\r\n]*)"', parameter.strip(' \t'))
+            b.require(match is not None and match[1] not in fields, 'Invalid GHCR challenge parameter')
+            fields[match[1]] = match[2]
         b.require(fields == {'realm': 'https://ghcr.io/token', 'service': 'ghcr.io', 'scope': expected},
                   'Unexpected GHCR authentication scope or endpoint')
         headers = {'Accept': 'application/json'}

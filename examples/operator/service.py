@@ -133,10 +133,12 @@ def create_app():
                     pass
                 await asyncio.sleep(1)
         task = asyncio.create_task(relay())
-        yield
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
     app = FastAPI(title="Cedar TEST operator", lifespan=lifespan)
 
