@@ -201,16 +201,15 @@ class QualifyTests(unittest.TestCase):
     def test_missing_inventory_is_not_a_fixture_fallback(self):
         (self.source/'test.json').unlink()
         with self.assertRaises(FileNotFoundError):inputs(self.source)
-    def test_workflow_no_pr_secrets_or_publication_and_success_dependency(self):
+    def test_optional_fleet_checks_have_no_pr_secrets_or_publication(self):
         root=Path(__file__).resolve().parents[1]
         workflow=yaml.load((root/'.github/workflows/qualify-fleet.yml').read_text(),Loader=yaml.BaseLoader)
         jobs=workflow['jobs']
         self.assertIn("github.event_name == 'push'",jobs['qualify']['if'])
         self.assertNotIn('secrets.',json.dumps(jobs['validate']))
-        self.assertEqual(jobs['publish']['needs'],'qualify')
-        self.assertEqual(jobs['publish']['permissions']['packages'],'write')
+        self.assertNotIn('publish', jobs)
         for name,job in jobs.items():self.assertNotIn('environment',job)
-        self.assertIn('No qualification or publication occurred',json.dumps(jobs['inventory']))
+        self.assertIn('No fleet checks ran',json.dumps(jobs['inventory']))
 
 
 if __name__=='__main__':unittest.main()
