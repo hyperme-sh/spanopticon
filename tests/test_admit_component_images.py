@@ -78,8 +78,8 @@ class ComponentImageAdmissionTest(unittest.TestCase):
                 self.assertEqual(command.call_args.args[0], ['docker', 'pull', image])
 
     def test_coordinated_admission_checks_gateway_openapi(self):
-        previous = ROOT / 'releases/accepted/release.json'
-        candidate = ROOT / 'releases/candidate/release.json'
+        previous = ROOT / 'tests/fixtures/gateway-releases/accepted.json'
+        candidate = ROOT / 'tests/fixtures/gateway-releases/candidate.json'
         component = load_bundle(candidate)['components']['hypermesh-gateway']
         identity = component['artifact']['uri'], 'sha256:' + component['artifact']['sha256']
         verify_gateway = Mock(return_value=identity)

@@ -29,15 +29,6 @@ docker compose -f fleet/plane/compose.yaml up -d --wait
 helm upgrade --install plane-test fleet/plane/chart --set existingSecret=plane-test --wait
 ```
 
-For artifact qualification, CI verifies the retained archive and selects the
-exact owner image recorded in `../owner-images/hypermesh-plane.json`.
-`python3 scripts/qualify_plane_runtime.py --directory <verified-artifact> --engine
-compose` checks catalog readiness, exact source identity, refusal of a tenant
-header as authority, absent billing routes and plane restart. The `helm` engine
-creates/removes a task-owned kind cluster and checks installation and an
-idempotent chart upgrade. Generated test secrets and resources are cleaned up;
-receipts contain no credential values. Chart version `0.0.0` is a source placeholder.
-
 This is core database/startup qualification. External owner services, genuine
 assurance, authorized tenant journeys, durable data, upgrades between distinct
 versions, rollback, backup/restore and production configuration remain separate.

@@ -1,10 +1,10 @@
 name: Feedback intake contracts
 on:
   pull_request:
-    paths: ['intake/**', '.github/workflows/intake.yml']
+    paths: ['intake/**', '.github/workflows/intake.yml', '.github/workflows/publish-intake.yml']
   push:
     branches: [main]
-    paths: ['intake/**', '.github/workflows/intake.yml']
+    paths: ['intake/**', '.github/workflows/intake.yml', '.github/workflows/publish-intake.yml']
 permissions:
   contents: read
 jobs:

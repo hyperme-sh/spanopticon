@@ -8,15 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import gateway_oci_successor as policy
 from release.policy import load_bundle
 
-ACCEPTED = ROOT / 'releases/accepted/release.json'
-CANDIDATE = ROOT / 'releases/candidate/release.json'
+ACCEPTED = ROOT / 'tests/fixtures/gateway-releases/accepted.json'
+CANDIDATE = ROOT / 'tests/fixtures/gateway-releases/candidate.json'
 
 
 class GatewayOciSuccessorTest(unittest.TestCase):
@@ -145,23 +143,3 @@ class GatewayOciSuccessorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'owner OCI version tag'):
             policy.verify_gateway(ACCEPTED, candidate, export=export)
         export.assert_not_called()
-
-
-class ReleaseWorkflowTest(unittest.TestCase):
-    def test_spanopticon_manually_runs_admission_from_its_own_inventory(self):
-        workflows = ROOT / '.github/workflows'
-        for name in ('component-release.yml', 'initial-oci-release.yml', 'gateway-oci-successor.yml'):
-            self.assertFalse((workflows / name).exists(), name)
-        for name in ('admit-component-images.yml', 'admit-gateway-image.yml', 'release-policy.yml'):
-            with self.subTest(name=name):
-                document = yaml.load((workflows / name).read_text(), Loader=yaml.BaseLoader)
-                self.assertEqual(set(document['on']), {'workflow_dispatch'})
-                self.assertTrue(all(value == 'read' for value in document['permissions'].values()))
-                job, = document['jobs'].values()
-                self.assertIn("github.repository == 'hyperme-sh/spanopticon'", job['if'])
-                self.assertIn("github.ref == 'refs/heads/main'", job['if'])
-                checkout, validation = job['steps']
-                self.assertEqual(checkout['with']['ref'], '${{ github.sha }}')
-                self.assertNotIn('repository', checkout['with'])
-                self.assertIn('--previous releases/accepted/release.json', validation['run'])
-                self.assertIn('--candidate releases/candidate/release.json', validation['run'])

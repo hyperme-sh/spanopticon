@@ -44,24 +44,12 @@ private service implementations.
 The documentation, templates and generator in this repository are licensed under
 the [Apache License, Version 2.0](LICENSE).
 
-## Template release channels
+## Feedback intake release channel
 
-Main template validation remains. The former Test bundles workflow that
-published `0.24.0-test.N` GitHub prereleases and promoted a gold candidate has
-been removed. Automatic package or template prereleases are not published.
-Fleet test container tags are documented in [docs/fleet-test-publication.md](docs/fleet-test-publication.md).
-See [test bundles](docs/test-bundles.md) for the current policy.
-
-A version tag identifies a release, and the whole wheel or image digest verifies
-the artifact. Component CI checks patch compatibility through its service and
-consumer contracts. See [coordinated releases](docs/releases.md).
-
-The [minimum bundle](profiles/minimum/README.md) includes a tenant-scoped reference API, Python client, local test issuer, and Compose and Helm installation instructions.
-
-The default-off [human feedback intake](intake/README.md) provides machine-authenticated,
-tenant-scoped PostgreSQL submission, consent, review, retention and privacy-request
-APIs. GitHub forwarding requires an explicit human disposition and separately
-configured installation credentials; client controls remain with Hypermesh #79.
+Every merge to main publishes the next patch in the major.minor from `VERSION`.
+GHCR and ACR receive the same `vX.Y.Z` image and `latest` alias. Infra uses the
+notified TEST channel to select the semver image. The service readiness endpoint
+is `/health/ready`.
 
 ## Open-source install
 

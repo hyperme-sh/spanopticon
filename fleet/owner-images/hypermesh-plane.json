@@ -1,9 +1,0 @@
-{
-  "schema": 2,
-  "source": "ghcr.io/hyperme-sh/spanopticon-hypermesh-plane",
-  "owner": "hypermesh-plane",
-  "source_revision": "a4c612be1d005ee3ae1b565227f1489d4d9926fc",
-  "manifest_digest": "sha256:95cde2049c460fe37626e4036378bc200099f2f8c93c630b346dc433811fc072",
-  "config_digest": "sha256:7105699f1937cba96cb18a34816f6110c72d53b2783b52c1015545176836015f",
-  "destination": "ghcr.io/hyperme-sh/spanopticon-hypermesh-plane"
-}

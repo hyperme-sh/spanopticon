@@ -32,8 +32,6 @@ jobs:
         run: |
           python3 scripts/new_plane.py example --repository registry.example.org/team/plane --image registry.example.org/team/plane:test --assurance-config examples/assurance/kyc.json --output "$RUNNER_TEMP/plane-example"
           SPANOPTICON_SECRET_KYC_CLIENT_FILE=/dev/null docker compose -f "$RUNNER_TEMP/plane-example/compose.yaml" config --quiet
-      - name: Compare the checked-in release inventories
-        run: python3 scripts/check_release.py --previous releases/accepted/release.json --candidate releases/candidate/release.json
       - name: Check and render a synthetic coordinated release
         run: |
           python3 scripts/check_release.py --previous examples/releases/accepted/release.json --candidate examples/releases/candidate/release.json
