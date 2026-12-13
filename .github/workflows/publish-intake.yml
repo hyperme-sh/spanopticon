@@ -39,6 +39,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Install the OCI copy utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
       - name: Build the feedback intake image
         run: |
           docker build -f intake/Dockerfile             --label "org.opencontainers.image.revision=$GITHUB_SHA"             -t spanopticon-intake:ci .
