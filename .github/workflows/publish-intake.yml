@@ -33,28 +33,50 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     outputs:
-      digest: ${{ steps.publish.outputs.digest }}
+      digest: ${{ steps.recover.outputs.digest || steps.publish.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Recover the image published earlier in this run
+        id: recover
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/intake
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          PUBLICATION_JOB_NAME: Published Spanopticon intake
+        run: bash scripts/recover-version-image.sh
       - name: Install the OCI copy utility
+        if: steps.recover.outputs.digest == ''
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends skopeo
       - name: Build the feedback intake image
+        if: steps.recover.outputs.digest == ''
         run: |
           docker build -f intake/Dockerfile             --label "org.opencontainers.image.revision=$GITHUB_SHA"             -t spanopticon-intake:ci .
       - name: Publish feedback intake to GHCR
+        if: steps.recover.outputs.digest == ''
         id: publish
         env:
           VERSION_TAG: ${{ needs.tag.outputs.version }}
           LOCAL_IMAGE: spanopticon-intake:ci
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/publish-version-image.sh
+  evidence:
+    needs: image
+    name: Published Spanopticon intake ${{ needs.image.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
   mirror:
-    needs: [tag, image]
+    needs: [tag, image, evidence]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

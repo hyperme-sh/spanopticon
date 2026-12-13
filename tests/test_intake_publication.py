@@ -18,7 +18,7 @@ class AzureRuntimeContract(unittest.TestCase):
         self.assertNotIn("workflow_dispatch:", trigger)
         self.assertNotIn("workflow_run:", trigger)
         self.assertIn("queue: max", WORKFLOW)
-        self.assertIn("needs: [tag, image]", WORKFLOW)
+        self.assertIn("needs: [tag, image, evidence]", WORKFLOW)
         self.assertIn("docker build -f intake/Dockerfile", WORKFLOW)
         self.assertIn("ghcr.io/hyperme-sh/spanopticon/intake", WORKFLOW)
         self.assertIn("needs: [tag, mirror]", WORKFLOW)
