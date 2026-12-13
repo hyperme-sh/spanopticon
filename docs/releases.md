@@ -1,81 +1,13 @@
-# Coordinated releases
+# Service releases and configuration
 
-Every participating repository uses the same **major/minor** version. Patch
-numbers advance independently: a `1.4` bundle can contain `1.4.2` and `1.4.9`.
-A coordinated minor release advances every participating component to `1.5.x`.
-A breaking API change requires a new major version, including before `1.0`.
-Pre-release versions are not supported by this initial stable-release gate.
+Plane, Gateway and feedback intake publish on independent release lines. The
+intake runtime publishes its next patch to GHCR and ACR after each merge to
+main. Infra resolves the TEST channel to a semver tag and deploys it.
+Production uses the explicitly selected version and verifies service health.
 
-GitHub `test-<commit>` prereleases are development artifact snapshots. A wheel's
-embedded package version does not publish or reserve that stable version.
-
-Spanopticon keeps its GHCR version-tag inventory in this repository. The proposed
-versions are in `releases/candidate/release.json` and accepted versions are in
-`releases/accepted/release.json`. Each record names the release line, component
-versions, published image tags and whole-artifact digests. The bundle commit
-records the exact candidate and accepted inputs. The example bundles are synthetic.
-
-```sh
-python3 scripts/check_release.py \
-  --previous /path/to/accepted/release.json \
-  --candidate /path/to/candidate/release.json
-```
-
-Both files are required. The gate never silently substitutes the PR base or HEAD
-for the last accepted release, and has no skip/waiver switch. Initial bootstrap
-must be produced from tested artifacts and recorded provenance,
-then recorded as an immutable accepted bundle before subsequent releases can use
-this check. Bootstrap does not require a human approval step.
-
-## Version and artifact checks
-
-- Existing versions keep their original artifact digest, and versions cannot
-  roll back.
-- Component versions must match the bundle's major/minor. Membership changes wait
-  for a coordinated minor, and removal requires a major release.
-
-Each component's CI checks patch compatibility through service contracts and
-consumer tests. Exported API documents may be checked directly against verified
-artifacts. The release inventory compares version and artifact metadata.
-
-## Release pipeline
-
-1. Build and qualify each component in its owning repository. Publish its GHCR
-   image under the exact version tag, such as `v1.4.2`. Keep existing signing
-   and attestations in the owner pipeline. Component CI may cut the next patch
-   tag on each merge. Minor, major and channel changes require explicit approval.
-2. Record the proposed versions, image tags and verified digests in
-   Spanopticon's candidate inventory. Keep the last accepted versions in the
-   accepted inventory until admission has completed.
-3. Manually run **Coordinated release policy** on Spanopticon's main branch for
-   a version and artifact inventory comparison, or run **Admit component images in
-   Spanopticon** to include the registry and runtime checks. Both read the
-   accepted and candidate files at the workflow's main commit. The image
-   admission workflow pulls each GHCR version tag and checks its manifest
-   digest. Spanopticon records the accepted versions after admission.
-4. Run the Spanopticon consumer checks on the admitted release inputs before
-   bundle publication or promotion. Running TEST services continue to track
-   their moving channels.
-
-Image admission uses the repository's Actions token for GHCR reads. A
-restricted package must grant that token read access. Admission fails when a
-tag is unavailable or resolves to different bytes. It reads the published
-images and inventories without changing tags, releases or deployments.
-
-## Gateway image admission
-
-The Gateway inventory starts with accepted `v0.2.0` and candidate `v0.2.1`.
-It records the resolved digest of each published tag. Both **Admit component
-images in Spanopticon** and **Admit the published Gateway image in Spanopticon**
-verify the Gateway runtime API. The Gateway-only workflow takes the version tag
-recorded in the candidate inventory.
-
-Spanopticon pulls the candidate by version tag and verifies the recorded
-manifest digest before reading OpenAPI from the local image with networking
-disabled. For a successor, it also verifies the accepted image by tag and
-checks that the OpenAPI contract is preserved apart from its reported version.
-When Gateway first appears in the inventory, admission validates the candidate
-runtime contract. Gateway publishes its tag through its own CI.
+Use component semver tags in deployment configuration. Image digests are
+resolved at pull time. The inventory examples below are synthetic fixtures for
+the optional template renderer.
 
 ## Render a validated bundle
 

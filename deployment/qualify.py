@@ -1,4 +1,4 @@
-"""Qualify reviewed fleet assets through both deployment consumers before publication."""
+"""Verify optional fleet assets through both deployment consumers."""
 import json
 from html.parser import HTMLParser
 import os
@@ -14,6 +14,15 @@ from deployment.runtime import deploy, selection, assets, compose_check, helm_ch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from assemble_test_bundle import assemble
 from assurance import settings
+
+INDEPENDENT_IMAGES = frozenset({
+    'ghcr.io/hyperme-sh/plane/runtime',
+    'ghcr.io/hyperme-sh/plane/core',
+    'ghcr.io/hyperme-sh/hypermesh-plane/runtime',
+    'ghcr.io/hyperme-sh/hypermesh-plane/core',
+    'ghcr.io/hyperme-sh/gateway/runtime',
+    'ghcr.io/hyperme-sh/hypermesh-gateway/runtime',
+})
 
 PORTAL_IMAGE = 'ghcr.io/hyperme-sh/controlplane-portal/runtime'
 PORTAL_FOOTER = (
@@ -75,7 +84,12 @@ def qualification_image_digests(components):
         b.validate_component(component)
         image = component['image']
         expected = component.get('image_digest')
-        b.require(b.matches(b.DIGEST, expected), f'{name}: reviewed qualification image digest required')
+        repository, _, tag = image.rpartition(':')
+        if repository in INDEPENDENT_IMAGES:
+            b.require(b.matches('v' + b.VERSION, tag), 'Plane and Gateway require an explicit semver tag')
+            b.require('image_digest' not in component, 'Plane and Gateway resolve image digests at pull time')
+        else:
+            b.require(b.matches(b.DIGEST, expected), f'{name}: reviewed qualification image digest required')
         b.require(images.setdefault(image, expected) == expected, f'{image}: conflicting image digests')
     return images
 
@@ -129,7 +143,11 @@ def preload_fleet_images(components, docker_context, kube_context, execute):
     for image, expected in images.items():
         pulled = execute(['docker', '--context', docker_context, 'pull', image])
         digests = [line for line in pulled.splitlines() if line.startswith(b'Digest: ')]
-        b.require(digests == [f'Digest: {expected}'.encode()], f'{image}: pulled manifest digest differs')
+        if expected is None:
+            b.require(len(digests) == 1 and b.matches(b.DIGEST, digests[0].decode().removeprefix('Digest: ')),
+                      f'{image}: missing pulled manifest digest')
+        else:
+            b.require(digests == [f'Digest: {expected}'.encode()], f'{image}: pulled manifest digest differs')
     execute(['kind', 'load', 'docker-image', *images, '--name', kube_context.removeprefix('kind-')])
 
 

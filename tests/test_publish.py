@@ -141,16 +141,5 @@ class PublishTests(unittest.TestCase):
         for code in (401,403,429,500):
             with patch('deployment.registry.GHCR._read',side_effect=HTTPError('https://ghcr.io/',code,'',{},None)):
                 with self.assertRaises(ValueError):client.optional_manifest('test')
-    def test_workflow_has_same_run_artifact_and_serialized_test_only_writes(self):
-        root=Path(__file__).resolve().parents[1]
-        workflow=yaml.load((root/'.github/workflows/publish-fleet-test.yml').read_text(),Loader=yaml.BaseLoader)
-        self.assertEqual(set(workflow['on']),{'workflow_call'})
-        job=workflow['jobs']['publish'];self.assertNotIn('environment',job)
-        self.assertEqual(job['permissions']['contents'],'read');self.assertEqual(job['permissions']['packages'],'write')
-        self.assertEqual(job['concurrency']['cancel-in-progress'],'false')
-        download=next(s for s in job['steps'] if s.get('uses','').startswith('actions/download-artifact@'))
-        self.assertEqual(download['with']['name'],'fleet-test-bundle-${{ github.run_attempt }}')
-        self.assertNotIn('run-id',download['with'])
-
 
 if __name__=='__main__':unittest.main()

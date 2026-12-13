@@ -131,6 +131,18 @@ class QualifyTests(unittest.TestCase):
         self.env['FLEET_TEST_CREDENTIALS']='{}'
         with self.assertRaises(ValueError):self.run_qualification()
         self.assertFalse(self.calls);self.assertFalse(self.applies)
+    def test_independently_versioned_plane_and_gateway_use_semver_only(self):
+        from deployment.qualify import qualification_image_digests
+
+        for repository in ('ghcr.io/hyperme-sh/plane/core', 'ghcr.io/hyperme-sh/hypermesh-gateway/runtime'):
+            with self.subTest(repository=repository):
+                component = {'image': repository + ':v0.2.4', 'version': '0.2.4', 'source_revision': '1' * 40}
+                self.assertEqual(qualification_image_digests({'service': component}), {component['image']: None})
+                with self.assertRaisesRegex(ValueError, 'resolve image digests at pull time'):
+                    qualification_image_digests({'service': {**component, 'image_digest': MANIFEST_DIGEST}})
+                with self.assertRaisesRegex(ValueError, 'explicit semver tag'):
+                    qualification_image_digests({'service': {**component, 'image': repository + ':test'}})
+
     def test_missing_reviewed_digest_prevents_pulls_and_credential_mounts(self):
         del self.declaration['components']['api']['image_digest']
         (self.source/'test.json').write_text(json.dumps(self.declaration))
@@ -201,16 +213,15 @@ class QualifyTests(unittest.TestCase):
     def test_missing_inventory_is_not_a_fixture_fallback(self):
         (self.source/'test.json').unlink()
         with self.assertRaises(FileNotFoundError):inputs(self.source)
-    def test_workflow_no_pr_secrets_or_publication_and_success_dependency(self):
+    def test_optional_fleet_checks_have_no_pr_secrets_or_publication(self):
         root=Path(__file__).resolve().parents[1]
         workflow=yaml.load((root/'.github/workflows/qualify-fleet.yml').read_text(),Loader=yaml.BaseLoader)
         jobs=workflow['jobs']
         self.assertIn("github.event_name == 'push'",jobs['qualify']['if'])
         self.assertNotIn('secrets.',json.dumps(jobs['validate']))
-        self.assertEqual(jobs['publish']['needs'],'qualify')
-        self.assertEqual(jobs['publish']['permissions']['packages'],'write')
+        self.assertNotIn('publish', jobs)
         for name,job in jobs.items():self.assertNotIn('environment',job)
-        self.assertIn('No qualification or publication occurred',json.dumps(jobs['inventory']))
+        self.assertIn('No fleet checks ran',json.dumps(jobs['inventory']))
 
 
 if __name__=='__main__':unittest.main()

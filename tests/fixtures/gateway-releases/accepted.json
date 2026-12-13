@@ -7,7 +7,7 @@
       "artifact": {
         "kind": "container",
         "uri": "ghcr.io/hyperme-sh/hypermesh-gateway/runtime:v0.2.0",
-        "sha256": "a8f7b52d9a7589acbf1cef4d644c8a9350810e8312616eef6a886777bd4e9ea4"
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     }
   }

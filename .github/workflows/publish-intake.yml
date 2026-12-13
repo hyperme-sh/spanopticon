@@ -1,0 +1,128 @@
+name: Publish feedback intake TEST
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: spanopticon-intake-test-publication
+  cancel-in-progress: false
+  queue: max
+env:
+  GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/intake
+  ACR_IMAGE: acrfybercg47.azurecr.io/spanopticon-intake
+jobs:
+  tag:
+    if: github.repository == 'hyperme-sh/spanopticon'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - id: tag
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/allocate-test-tag.py)
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+  image:
+    needs: tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    outputs:
+      digest: ${{ steps.recover.outputs.digest || steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Recover the image published earlier in this run
+        id: recover
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/intake
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          PUBLICATION_JOB_NAME: Published Spanopticon intake
+        run: bash scripts/recover-version-image.sh
+      - name: Install the OCI copy utility
+        if: steps.recover.outputs.digest == ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: Build the feedback intake image
+        if: steps.recover.outputs.digest == ''
+        run: |
+          docker build -f intake/Dockerfile             --label "org.opencontainers.image.revision=$GITHUB_SHA"             -t spanopticon-intake:ci .
+      - name: Publish feedback intake to GHCR
+        if: steps.recover.outputs.digest == ''
+        id: publish
+        env:
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          LOCAL_IMAGE: spanopticon-intake:ci
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-version-image.sh
+  evidence:
+    needs: image
+    name: Published Spanopticon intake ${{ needs.image.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
+  mirror:
+    needs: [tag, image, evidence]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      advanced: ${{ steps.mirror.outputs.advanced }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Scope Azure CLI configuration to this run
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/intake-azure" >> "$GITHUB_ENV"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.SPANOPTICON_INTAKE_ACR_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Mirror intake bytes and publish latest in both registries
+        id: mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/intake-registry.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          az acr login --name acrfybercg47 --expose-token --query accessToken -o tsv |
+            docker login acrfybercg47.azurecr.io --username 00000000-0000-0000-0000-000000000000 --password-stdin
+          bash scripts/mirror-test-image.sh
+  dispatch:
+    needs: [tag, mirror]
+    if: needs.mirror.outputs.advanced == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Notify Infra of the TEST publication
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_TEST_DISPATCH_TOKEN }}
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Configure the Infra TEST repository dispatch credential}"
+          gh api --method POST repos/FyberLabs/infra/dispatches \
+            -f event_type=service-tag-published \
+            -f "client_payload[repo]=$GITHUB_REPOSITORY" \
+            -f "client_payload[tag]=$VERSION_TAG"

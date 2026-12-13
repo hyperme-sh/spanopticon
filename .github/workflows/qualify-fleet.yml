@@ -1,4 +1,4 @@
-name: Qualify fleet test bundle
+name: Check optional fleet test configuration
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ jobs:
             echo 'available=true' >> "$GITHUB_OUTPUT"
           else
             echo 'available=false' >> "$GITHUB_OUTPUT"
-            echo 'Fleet inventory is not configured. No qualification or publication occurred.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Fleet inventory is not configured. No fleet checks ran.' >> "$GITHUB_STEP_SUMMARY"
           fi
   validate:
     needs: inventory
@@ -74,24 +74,9 @@ jobs:
         env:
           FLEET_TEST_CREDENTIALS: ${{ secrets.FLEET_TEST_CREDENTIALS }}
         run: python3 scripts/qualify_fleet.py --kube-context "kind-$KIND_NAME"
-      # Same-run handoff for publish-fleet-test. GHCR keeps the qualified bytes.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: fleet-test-bundle-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/fleet-test-bundle
-          if-no-files-found: error
-          retention-days: 1
       - name: Remove task-owned cluster
         if: always()
         run: |
           if command -v kind >/dev/null; then
             kind delete cluster --name "$KIND_NAME"
           fi
-  publish:
-    needs: qualify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      actions: read
-      packages: write
-    uses: ./.github/workflows/publish-fleet-test.yml
