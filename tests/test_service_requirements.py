@@ -26,3 +26,15 @@ class ServiceRequirementsTests(TestCase):
                     if config.get("env_file"):
                         self.assertIn(doc["compose"]["env_file"], config["env_file"])
         self.assertEqual(seen, set(details))
+
+    def test_conditional_settings(self):
+        docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
+
+        def required_for(service, **settings):
+            items = yaml.safe_load((docs / f"{service}.yaml").read_text())["requirements"]
+            return {item["name"] for item in items if item.get("required_when") == settings}
+
+        self.assertEqual(required_for("plane", ACCOUNTING_BACKEND="http"),
+                         {"ACCOUNTING_URL", "ACCOUNTING_TOKEN"})
+        self.assertEqual(required_for("verification", role="worker", VERIFICATION_DELIVERY_MODE="operator"),
+                         {"VERIFICATION_ADAPTER_SOCKET"})

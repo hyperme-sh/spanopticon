@@ -18,12 +18,14 @@ requirements:
     notes: Maps to S3RCH_* and PANOPTICON_* variables documented in FyberLabs/s3r.ch.
   - name: S3RCH_SESSION_SIGNING_KEY_FILE
     delivery: secret_file
-    required: one_of:s3rch_production_session
+    required: false
+    required_when: {NODE_ENV: production}
     purpose: HMAC key for session cookies in production (minimum 32 bytes on disk).
     notes: Production images expect file mounts; development may use S3RCH_SESSION_SIGNING_KEY inline.
   - name: S3RCH_MEDIA_SIGNING_KEY_FILE
     delivery: secret_file
-    required: one_of:s3rch_production_media
+    required: false
+    required_when: {NODE_ENV: production}
     purpose: Separate HMAC key for public feed media admission.
     notes: Pair with S3RCH_SESSION_SIGNING_KEY_FILE for production identity mode.
   - name: GUN_FILE

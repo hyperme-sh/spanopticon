@@ -33,7 +33,7 @@ requirements:
     notes: Compose sets from PLANE_ACCOUNTING_BACKEND or inline internal for opensource.
   - name: ACCOUNTING_DATABASE_URL
     delivery: environment
-    required: one_of:plane_accounting_internal
+    required: false
     purpose: PostgreSQL URL for internal quota ledger tables.
     notes: Plane defaults this to DATABASE_URL when backend is internal.
   - name: PLANE_ACCOUNTING_BACKEND
@@ -43,12 +43,14 @@ requirements:
     notes: Set in shell or compose .env when not using opensource inline value.
   - name: ACCOUNTING_URL
     delivery: environment
-    required: one_of:plane_accounting_http
+    required: false
+    required_when: {ACCOUNTING_BACKEND: http}
     purpose: HTTP accounting adapter base URL when ACCOUNTING_BACKEND=http.
     notes: Requires ACCOUNTING_TOKEN via secret configuration.
   - name: ACCOUNTING_TOKEN
-    delivery: secret_file
-    required: one_of:plane_accounting_http
+    delivery: environment
+    required: false
+    required_when: {ACCOUNTING_BACKEND: http}
     purpose: Bearer token for external accounting service.
     notes: Supply through plane.env or Kubernetes Secret keys.
   - name: USER_AUTHORITY_URL

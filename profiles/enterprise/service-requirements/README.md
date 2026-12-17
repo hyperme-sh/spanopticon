@@ -20,8 +20,9 @@ Detail files document individual settings with:
 | Field | Meaning |
 | --- | --- |
 | `name` | Environment variable, secret path, or env file path |
-| `delivery` | `environment` (plain env var), `secret_file` (path mounted or referenced as `*_FILE`), or `env_file` (whole Compose `env_file`) |
+| `delivery` | `environment` (plain env var), `secret_file` (path mounted or referenced as `*_FILE`), `compose_host` (host interpolation), or `env_file` (whole Compose `env_file`) |
 | `required` | `true`, `false`, or `one_of:<group>` when any member of the group satisfies startup |
+| `required_when` | When all listed settings match, this field is mandatory. Apply defaults first. Each matching requirement must be supplied. |
 | `purpose` | Why the process needs the value |
 | `notes` | Compose/Helm-specific guidance |
 
