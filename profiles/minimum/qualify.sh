@@ -39,7 +39,7 @@ case $identity_mode in
     start_keycloak() {
       keycloak_id=$(docker run -d -p "$1:8080" --mount "type=volume,src=$realm_volume,dst=/opt/keycloak/data" \
         --mount "type=bind,src=$2/realm.json,dst=/opt/keycloak/data/import/minimum.json,readonly" \
-        quay.io/keycloak/keycloak:26.5 start-dev --import-realm)
+        quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 start-dev --import-realm)
       issuer_endpoint=$(docker port "$keycloak_id" 8080/tcp)
       export IDENTITY_ISSUER="http://$issuer_endpoint/realms/minimum" IDENTITY_AUDIENCE=minimum-api IDENTITY_ALGORITHM=RS256
       curl -fsS --retry 36 --retry-all-errors --retry-delay 2 "$IDENTITY_ISSUER/.well-known/openid-configuration" -o "$root/discovery.json"
