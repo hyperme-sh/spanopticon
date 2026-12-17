@@ -46,6 +46,12 @@ def package(root, profile, candidate, revision, output):
              f"helm/values.{profile}.yaml", "helm/templates/workloads.yaml",
              "render_compose_haproxy.py", "helm/files/haproxy-image",
              "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml"]
+    files.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
+    index = yaml.safe_load((root / "service-requirements/manifest.yaml").read_text())
+    for service in index["services"]:
+        detail = service["detail"]
+        b.require(b.matches(r"[a-z0-9-]+\.yaml", detail), "Invalid service guide filename")
+        files.append(f"service-requirements/{detail}")
     if profile == "spanopticon":
         files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
     entries = {name: (root / name).read_bytes() for name in files}
