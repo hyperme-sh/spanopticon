@@ -1,0 +1,63 @@
+service: plane
+image: ghcr.io/hyperme-sh/hypermesh-plane/core
+source_repo: hyperme-sh/hypermesh-plane
+source_docs:
+  - profiles/enterprise/README.md#accounting
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
+  profiles: [plane]
+  compose_environment:
+    ACCOUNTING_BACKEND: ${PLANE_ACCOUNTING_BACKEND:-internal}
+  inline_environment:
+    opensource:
+      ACCOUNTING_BACKEND: internal
+      USER_SCOPED_AUTHORITY_REQUIRED: "1"
+helm:
+  secret: plane-secrets
+  accounting_config_map: true
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/plane.env
+    delivery: env_file
+    required: true
+    purpose: Plane Core database and accounting settings.
+    notes: Helm stores credentials in plane-secrets and accounting backend in a release ConfigMap.
+  - name: DATABASE_URL
+    delivery: environment
+    required: true
+    purpose: Primary PostgreSQL URL for Plane Core schema.
+    notes: Run image guarded schema startup/migrations before serving production traffic.
+  - name: ACCOUNTING_BACKEND
+    delivery: environment
+    required: true
+    purpose: Selects internal quota ledger, none (lab), or external http accounting.
+    notes: Compose sets from PLANE_ACCOUNTING_BACKEND or inline internal for opensource.
+  - name: ACCOUNTING_DATABASE_URL
+    delivery: environment
+    required: one_of:plane_accounting_internal
+    purpose: PostgreSQL URL for internal quota ledger tables.
+    notes: Plane defaults this to DATABASE_URL when backend is internal.
+  - name: PLANE_ACCOUNTING_BACKEND
+    delivery: environment
+    required: false
+    purpose: Compose interpolation variable copied into ACCOUNTING_BACKEND on plane service.
+    notes: Set in shell or compose .env when not using opensource inline value.
+  - name: ACCOUNTING_URL
+    delivery: environment
+    required: one_of:plane_accounting_http
+    purpose: HTTP accounting adapter base URL when ACCOUNTING_BACKEND=http.
+    notes: Requires ACCOUNTING_TOKEN via secret configuration.
+  - name: ACCOUNTING_TOKEN
+    delivery: secret_file
+    required: one_of:plane_accounting_http
+    purpose: Bearer token for external accounting service.
+    notes: Supply through plane.env or Kubernetes Secret keys.
+  - name: USER_AUTHORITY_URL
+    delivery: environment
+    required: false
+    purpose: HTTPS User authority for quota and lease checks when scoped authority is required.
+    notes: Documented for open-source portal+plane installs in enterprise README.
+  - name: USER_SCOPED_AUTHORITY_REQUIRED
+    delivery: environment
+    required: false
+    purpose: When 1, Plane verifies scoped User authority on quota operations.
+    notes: Enabled in compose.opensource.yaml and matching Helm values.

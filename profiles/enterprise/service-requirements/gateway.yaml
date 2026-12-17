@@ -1,0 +1,56 @@
+service: gateway
+image: ghcr.io/hyperme-sh/hypermesh-gateway/runtime
+source_repo: hyperme-sh/gateway
+source_docs:
+  - README.md#configuration
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/gateway.env
+  profiles: [gateway]
+helm:
+  secret: gateway-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/gateway.env
+    delivery: env_file
+    required: true
+    purpose: Hypermesh data-plane gateway configuration.
+    notes: WireGuard deployments need elevated capabilities or host socket mode documented in gateway README.
+  - name: HYPERMESH_TICKET_ED25519_PUBLIC_KEY
+    delivery: environment
+    required: true
+    purpose: Base64-encoded 32-byte public key for lease ticket verification.
+    notes: Gateway never receives Plane signing private key.
+  - name: API_KEYS_INTERNAL_TOKEN
+    delivery: secret_file
+    required: true
+    purpose: Secret for live API-key validation against the API-keys service.
+    notes: Required for production; pair with HYPERMESH_REQUIRE_KEY_VALIDATE=1.
+  - name: HYPERMESH_API_KEYS_URL
+    delivery: environment
+    required: true
+    purpose: Base URL of API-keys service for revocation checks.
+    notes: Defaults to http://api-keys-service:8000 in examples.
+  - name: HYPERMESH_CONTROL_PLANE_URL
+    delivery: environment
+    required: false
+    purpose: Plane/Hypermesh control-plane origin for ticket and tunnel pulls.
+    notes: Empty with unset gateway secret selects in-process stand-in for health only.
+  - name: HYPERMESH_GATEWAY_SERVICE_SECRET
+    delivery: secret_file
+    required: false
+    purpose: Bearer credential for assignment refresh and operator routes.
+    notes: Required when HYPERMESH_ASSIGNMENT_REFRESH_S is non-zero.
+  - name: HYPERMESH_TENANT_IDS
+    delivery: environment
+    required: false
+    purpose: Comma-separated tenant UUIDs to watch for tickets and tunnels.
+    notes: Defaults to marketplace tenant when unset.
+  - name: HYPERMESH_WG_PRIVATE_KEY_FILE
+    delivery: secret_file
+    required: false
+    purpose: Durable WireGuard identity for direct WireGuard mode.
+    notes: Use host socket mode instead when HYPERMESH_WG_HOST_SOCKET is set.
+  - name: FORWARDED_ALLOW_IPS
+    delivery: environment
+    required: false
+    purpose: Trusted reverse-proxy CIDRs when behind HAProxy.
+    notes: Set by haproxy compose overlay for gateway service.

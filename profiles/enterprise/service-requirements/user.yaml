@@ -1,0 +1,44 @@
+service: user
+image: ghcr.io/hyperme-sh/user-service/runtime
+source_repo: hyperme-sh/user-service
+source_docs:
+  - README.md#practical-use
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/user.env
+  profiles: [user]
+  inline_environment:
+    opensource:
+      USER_SCOPED_AUTHORITY_REQUIRED: "1"
+helm:
+  secret: user-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/user.env
+    delivery: env_file
+    required: true
+    purpose: User directory and operator API configuration.
+    notes: s3r.ch shared sign-in requires DATABASE_URL here; see enterprise README.
+  - name: DATABASE_URL
+    delivery: environment
+    required: true
+    purpose: User owner PostgreSQL database (postgresql+asyncpg URL).
+    notes: Follow User Service startup instructions for schema initialization.
+  - name: KEYCLOAK_ISSUER
+    delivery: environment
+    required: true
+    purpose: Issuer string that must match tenant-session and Keycloak tokens.
+    notes: Keep consistent with Auth and Edge even when JWKS host differs inside containers.
+  - name: KEYCLOAK_JWKS_URL
+    delivery: environment
+    required: true
+    purpose: JWKS URL for validating inbound bearer tokens.
+    notes: Use host-reachable address from inside the container network namespace.
+  - name: SERVICE_NAME
+    delivery: environment
+    required: false
+    purpose: Reported service name on /version.
+    notes: Typical value user-service.
+  - name: USER_SCOPED_AUTHORITY_REQUIRED
+    delivery: environment
+    required: false
+    purpose: When 1, Plane and Portal require scoped User authority contracts.
+    notes: compose.opensource.yaml and Helm values.opensource set this explicitly.

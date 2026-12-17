@@ -1,0 +1,94 @@
+schema_version: 1
+description: >
+  Machine-readable index of enterprise Compose services and their startup
+  requirement documents. Pair each compose env_file with files under
+  SPANOPTICON_CONFIG_DIR; pair Helm releases with the Secret names in
+  profiles/enterprise/helm/values.*.yaml.
+compose_files:
+  compose.spanopticon.yaml:
+    path: profiles/enterprise/compose.spanopticon.yaml
+    services:
+      portal:
+        profile: portal
+        detail: portal.yaml
+      edge:
+        profile: edge
+        detail: edge.yaml
+      auth:
+        profile: auth
+        detail: auth.yaml
+      user:
+        profile: user
+        detail: user.yaml
+      acl:
+        profile: acl
+        detail: acl.yaml
+      storage:
+        profile: storage
+        detail: storage.yaml
+      gateway:
+        profile: gateway
+        detail: gateway.yaml
+      plane:
+        profile: plane
+        detail: plane.yaml
+      payment:
+        profile: payment
+        detail: payment.yaml
+      verification:
+        profile: verification
+        detail: verification.yaml
+  compose.opensource.yaml:
+    path: profiles/enterprise/compose.opensource.yaml
+    services:
+      portal:
+        detail: portal.yaml
+      edge:
+        detail: edge.yaml
+      auth:
+        detail: auth.yaml
+      user:
+        detail: user.yaml
+      acl:
+        detail: acl.yaml
+      storage:
+        detail: storage.yaml
+      gateway:
+        detail: gateway.yaml
+      plane:
+        detail: plane.yaml
+  compose.hyperme.yaml:
+    path: profiles/enterprise/compose.hyperme.yaml
+    services:
+      hyperme-web:
+        detail: hyperme-web.yaml
+  compose.s3rch.yaml:
+    path: profiles/enterprise/compose.s3rch.yaml
+    services:
+      s3rch-web:
+        detail: s3rch-web.yaml
+services:
+  - name: portal
+    detail: portal.yaml
+  - name: edge
+    detail: edge.yaml
+  - name: auth
+    detail: auth.yaml
+  - name: user
+    detail: user.yaml
+  - name: acl
+    detail: acl.yaml
+  - name: storage
+    detail: storage.yaml
+  - name: gateway
+    detail: gateway.yaml
+  - name: plane
+    detail: plane.yaml
+  - name: payment
+    detail: payment.yaml
+  - name: verification
+    detail: verification.yaml
+  - name: hyperme-web
+    detail: hyperme-web.yaml
+  - name: s3rch-web
+    detail: s3rch-web.yaml

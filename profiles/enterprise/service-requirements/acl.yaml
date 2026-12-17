@@ -1,0 +1,61 @@
+service: acl
+image: ghcr.io/hyperme-sh/acl-service/runtime
+source_repo: hyperme-sh/acl-service
+source_docs:
+  - README.md
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/acl.env
+  profiles: [acl]
+helm:
+  secret: acl-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/acl.env
+    delivery: env_file
+    required: true
+    purpose: ACL owner database and SociACL witness configuration.
+    notes: Network genesis and statement routes need additional JSON binding files documented in the service README.
+  - name: DATABASE_URL
+    delivery: environment
+    required: true
+    purpose: PostgreSQL URL for ACL owner schema (postgresql+psycopg or async variant per image).
+    notes: Use a dedicated schema; runtime role must not bypass RLS.
+  - name: KEYCLOAK_ISSUER
+    delivery: environment
+    required: true
+    purpose: Token issuer for authenticated ACL administration routes.
+    notes: Match realm used by portal and Edge.
+  - name: KEYCLOAK_JWKS_URL
+    delivery: environment
+    required: true
+    purpose: JWKS endpoint for inbound JWT validation.
+    notes: Container must reach this URL at startup for JWKS cache.
+  - name: JWT_SECRET
+    delivery: secret_file
+    required: true
+    purpose: HS256 secret for service-issued ACL tokens where applicable.
+    notes: Generate per environment; documented in ACL README local example.
+  - name: REFRESH_TOKEN_SECRET
+    delivery: secret_file
+    required: true
+    purpose: Separate secret for refresh-token handling in ACL routes.
+    notes: Distinct from JWT_SECRET in service examples.
+  - name: SERVICE_NAME
+    delivery: environment
+    required: false
+    purpose: Version and health identity string.
+    notes: Typical value acl-service.
+  - name: SOCIACL_WITNESS_POLICY_PAYLOAD_FILE
+    delivery: secret_file
+    required: false
+    purpose: Signed witness policy payload for SociACL admission.
+    notes: Required when operating signed statement graphs; paths are absolute private files.
+  - name: SOCIACL_WITNESS_POLICY_SIGNATURE_FILE
+    delivery: secret_file
+    required: false
+    purpose: Detached signature for witness policy payload.
+    notes: Loaded at startup when witness signing is enabled.
+  - name: SOCIACL_WITNESS_POLICY_ROOT_FILE
+    delivery: secret_file
+    required: false
+    purpose: Trusted root for witness policy verification.
+    notes: Keep off world-readable mounts.

@@ -1,0 +1,55 @@
+service: payment
+image: ghcr.io/hyperme-sh/payment-service/runtime
+source_repo: hyperme-sh/payment-service
+source_entrypoint: selfhost/entrypoint.py
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/payment.env
+  profiles: [payment]
+helm:
+  secret: payment-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/payment.env
+    delivery: env_file
+    required: true
+    purpose: Compose loads all payment settings from this file via env_file.
+    notes: Create the file before enabling --profile payment.
+  - name: DATABASE_URL
+    delivery: environment
+    required: one_of:payment_database_url
+    purpose: PostgreSQL URL for the payment-owned schema; verified at container startup before the app process starts.
+    notes: Must use a nonprivileged role on a dedicated schema. See entrypoint verify().
+  - name: DATABASE_URL_FILE
+    delivery: secret_file
+    required: one_of:payment_database_url
+    purpose: File containing DATABASE_URL; expanded into DATABASE_URL before startup checks.
+    notes: Mounted path or Compose secret target readable by the container user.
+  - name: PAYMENT_DATABASE_MANAGED_IDENTITY_CLIENT_ID
+    delivery: environment
+    required: false
+    purpose: When set, runs managed-identity database bootstrap before startup verification.
+    notes: Azure deployments only; skips normal verify path until bootstrap completes.
+  - name: "*_SECRET_FILE"
+    delivery: secret_file
+    required: false
+    purpose: Any environment variable ending in _SECRET_FILE is read at startup and exported as the matching *_SECRET variable.
+    notes: Document each secret your deployment uses (for example PAYMENT_PLANE_EVENT_TOKEN_SECRET_FILE) explicitly in operator runbooks.
+  - name: HYPERMESH_TAKE_BPS_P1
+    delivery: environment
+    required: true
+    purpose: Platform take basis points tier 1; startup refuses missing or out-of-range values.
+    notes: Must align with Plane billing configuration.
+  - name: HYPERMESH_TAKE_BPS_P2
+    delivery: environment
+    required: true
+    purpose: Platform take basis points tier 2.
+    notes: Must align with Plane billing configuration.
+  - name: STRIPE_PUBLISHABLE_KEY
+    delivery: environment
+    required: false
+    purpose: Publishable Stripe key returned to authorized card flows when Connect/card features are enabled.
+    notes: Enterprise bundles exclude Payment by default; enable only with owner registry credentials.
+  - name: PAYMENT_PLANE_URL
+    delivery: environment
+    required: false
+    purpose: HTTPS Plane origin for lease-outcome reconciliation sweeps.
+    notes: Pair with PLANE_PAYMENT_READ_TOKEN or _FILE when configuring outcome reads.

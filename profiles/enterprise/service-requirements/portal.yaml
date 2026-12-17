@@ -1,0 +1,60 @@
+service: portal
+image: ghcr.io/hyperme-sh/controlplane-portal/runtime
+source_repo: hyperme-sh/controlplane-portal
+source_docs:
+  - docs/public-preparation.md#operator-managed-installation
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/portal.env
+  profiles: [portal]
+  inline_environment:
+    opensource:
+      NEXT_PUBLIC_PORTAL_INSTALL_MODE: internal
+helm:
+  secret: portal-secrets
+  config_map: portal-config
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/portal.env
+    delivery: env_file
+    required: true
+    purpose: Compose and open-source presets load portal runtime settings from this file.
+    notes: Helm uses portal-secrets plus portal-config ConfigMap for the same keys.
+  - name: AUTH_SECRET
+    delivery: environment
+    required: true
+    purpose: NextAuth session encryption secret for the portal application.
+    notes: Generate a private value; never commit to source control.
+  - name: AUTH_KEYCLOAK_ISSUER
+    delivery: environment
+    required: true
+    purpose: OIDC issuer URL for the Keycloak realm that mints portal user tokens.
+    notes: Register callback https://<portal-host>/api/auth/callback/keycloak on the Portal client.
+  - name: AUTH_KEYCLOAK_ID
+    delivery: environment
+    required: true
+    purpose: Keycloak client id for the portal (typically controlplane-frontend).
+    notes: Public PKCE client; no client secret in the browser.
+  - name: NEXT_PUBLIC_CPEDGE_URL
+    delivery: environment
+    required: true
+    purpose: Browser-reachable HTTPS origin for control-plane Edge API calls.
+    notes: Must match TLS and HAProxy hostnames when using the TLS edge overlay.
+  - name: NEXT_PUBLIC_HYPERMESH_GATEWAY_URL
+    delivery: environment
+    required: true
+    purpose: Browser-reachable HTTPS origin for Hypermesh Gateway (compute marketplace UI).
+    notes: Separate hostname from Edge in typical enterprise layouts.
+  - name: PORTAL_INTERNAL_PLANE_URL
+    delivery: environment
+    required: true
+    purpose: HTTPS Plane Core origin for authenticated quota reads in internal-quota mode.
+    notes: Required for compose.opensource.yaml and NEXT_PUBLIC_PORTAL_INSTALL_MODE=internal.
+  - name: NEXT_PUBLIC_USER_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Browser-reachable User service or Edge origin that serves User authority routes.
+    notes: Open-source install documentation requires this for account console flows.
+  - name: NEXT_PUBLIC_PORTAL_INSTALL_MODE
+    delivery: environment
+    required: false
+    purpose: Selects internal quota versus hosted accounting integrations.
+    notes: compose.opensource.yaml sets internal; keep PORTAL_ACCOUNTING_ENABLED unset in internal mode.

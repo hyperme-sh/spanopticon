@@ -8,6 +8,8 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 | Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
 | Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
+See the [service requirements](service-requirements/README.md) for the environment files, secrets and endpoints used by each preset.
+
 The generic template starts the selected service containers. Configure their
 upstream endpoints, databases and any external identity provider for your
 environment. Follow the Verification deployment instructions when enabling it.
