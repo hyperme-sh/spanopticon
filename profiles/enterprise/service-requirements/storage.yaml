@@ -1,0 +1,41 @@
+service: storage
+image: ghcr.io/hyperme-sh/controlplane-core/storage
+source_repo: hyperme-sh/controlplane-core
+source_docs:
+  - README.md#tenant-storage-process
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/storage.env
+  profiles: [storage]
+helm:
+  secret: storage-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/storage.env
+    delivery: env_file
+    required: true
+    purpose: Storage-only process settings (distinct from monolithic controlplane-core).
+    notes: Storage uses the Plane HTTP API for shared state.
+  - name: HYPERMESH_PLANE_URL
+    delivery: environment
+    required: true
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
+  - name: API_KEY_EXCHANGE_JWT_SECRET
+    delivery: secret_file
+    required: true
+    purpose: Validates exchanged API-key JWTs on object and record routes.
+    notes: Must match Edge and Auth exchange configuration.
+  - name: USER_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: User owner used to validate current tenant administration for storage admin routes.
+    notes: Optional USER_SERVICE_CA_FILE for verified TLS to User.
+  - name: USER_SERVICE_CA_FILE
+    delivery: secret_file
+    required: false
+    purpose: CA bundle for HTTPS User authority checks.
+    notes: Required when User presents a private CA or custom trust chain.

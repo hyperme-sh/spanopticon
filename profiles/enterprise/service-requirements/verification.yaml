@@ -1,0 +1,76 @@
+service: verification
+image: ghcr.io/hyperme-sh/verification/runtime
+source_repo: hyperme-sh/spanopticon
+source_paths:
+  - verification/service.py
+  - verification/store.py
+  - verification/README.md
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/verification.env
+  profiles: [verification]
+helm:
+  secret: verification-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/verification.env
+    delivery: env_file
+    required: true
+    purpose: Contact verification API and worker settings for the published runtime image.
+    notes: Full deployment guide lives in spanopticon verification/README.md; image may bundle API and worker roles.
+  - name: VERIFICATION_DB
+    delivery: environment
+    required: true
+    purpose: Path to SQLite service database file for challenges and delivery status.
+    notes: Use durable volume mount; migration via python -m verification.store.
+  - name: VERIFICATION_KEY_FILE
+    delivery: secret_file
+    required: true
+    purpose: 32-byte verification HMAC secret for challenge issuance.
+    notes: chmod 0400; preserve across restarts on persistent installs.
+  - name: IDENTITY_ISSUER
+    delivery: environment
+    required: true
+    purpose: Expected token issuer for authenticated API routes.
+    notes: Match external IdP realm URL in Kubernetes installs.
+  - name: IDENTITY_AUDIENCE
+    delivery: environment
+    required: true
+    purpose: Audience claim required on access tokens.
+    notes: Dedicated verification audience in production charts.
+  - name: IDENTITY_ALGORITHM
+    delivery: environment
+    required: true
+    purpose: JWT signing algorithm (for example RS256 or EdDSA).
+    notes: Must match issuer configuration.
+  - name: IDENTITY_PUBLIC_KEY_FILE
+    delivery: secret_file
+    required: true
+    purpose: Trusted public key for token signature verification.
+    notes: Kubernetes charts mount issuer.pub from a Secret.
+  - name: VERIFICATION_MAILBOX
+    delivery: environment
+    required: false
+    required_when: {VERIFICATION_DELIVERY_MODE: local, role: worker}
+    purpose: SQLite mailbox database path for local-test delivery worker.
+    notes: Worker-only in compose samples; not mounted on API container in split layouts.
+  - name: VERIFICATION_DELIVERY_MODE
+    delivery: environment
+    required: false
+    purpose: Select local (default) or operator delivery.
+    notes: Set the same mode on the API and worker.
+  - name: VERIFICATION_ADAPTER_DIRECTORY
+    delivery: compose_host
+    required: false
+    required_when: {overlay: verification/compose.operator.yaml}
+    purpose: Directory containing delivery.sock for operator adapter protocol.
+    notes: Compose mounts this host directory read-only at /adapter on the worker.
+  - name: VERIFICATION_ADAPTER_SOCKET
+    delivery: environment
+    required: false
+    required_when: {VERIFICATION_DELIVERY_MODE: operator, role: worker}
+    purpose: Unix socket path inside the worker container.
+    notes: verification/compose.operator.yaml sets /adapter/delivery.sock.
+  - name: VERIFICATION_RECIPIENT_DOMAINS
+    delivery: environment
+    required: false
+    purpose: Comma-separated allowlist for non-.test recipients in operator mode.
+    notes: .test addresses enabled by default in local mode.

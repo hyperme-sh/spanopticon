@@ -1,0 +1,76 @@
+service: edge
+image: ghcr.io/hyperme-sh/controlplane-edge/runtime
+source_repo: hyperme-sh/controlplane-edge
+source_docs:
+  - README.md#practical-use
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/edge.env
+  profiles: [edge]
+helm:
+  secret: edge-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/edge.env
+    delivery: env_file
+    required: true
+    purpose: Edge reverse-proxy and OpenAPI aggregation settings.
+    notes: Unset upstream URLs omit routes and return 503 for those prefixes.
+  - name: KEYCLOAK_ISSUER
+    delivery: environment
+    required: true
+    purpose: Issuer for bearer JWT validation at the gateway.
+    notes: Required together with KEYCLOAK_JWKS_URL for interactive tenants.
+  - name: KEYCLOAK_JWKS_URL
+    delivery: environment
+    required: true
+    purpose: JWKS document for RS256 token verification.
+    notes: Edge opens no database; only HTTP upstream configuration is required.
+  - name: API_KEY_EXCHANGE_JWT_SECRET
+    delivery: secret_file
+    required: true
+    purpose: Validates API-key exchange JWTs minted after gateway key checks.
+    notes: Must match Auth; distinct from API_KEYS_INTERNAL_TOKEN.
+  - name: API_KEYS_INTERNAL_TOKEN
+    delivery: secret_file
+    required: false
+    purpose: Enables API-key validation when CPEDGE_API_KEYS_SERVICE_URL is set.
+    notes: Startup rejects empty or published defaults when secrets are required.
+  - name: CPEDGE_AUTH_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Upstream base URL for /auth routes.
+    notes: Required for browser login flows proxied through Edge.
+  - name: CPEDGE_USER_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Upstream for directory and operator APIs.
+    notes: Required when portal or operators call /api/v1/users via Edge.
+  - name: CPEDGE_API_KEYS_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Upstream for API key validation and exchange.
+    notes: Pair with API_KEYS_INTERNAL_TOKEN for API-key clients.
+  - name: CPEDGE_HYPERMESH_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Upstream for Hypermesh catalog and host-agent routes.
+    notes: Marketplace browsing and host traffic use this prefix.
+  - name: CPEDGE_STORAGE_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Routes tenant object/record storage APIs to controlplane-core storage process.
+    notes: Enable when Spanopticon storage service is deployed.
+  - name: CPEDGE_ACL_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: Routes SociACL statement and delegation APIs.
+    notes: Needed for s3r.ch and ACL-integrated products.
+  - name: CPEDGE_TRUSTED_PROXY_CIDRS
+    delivery: environment
+    required: false
+    purpose: Trusted HAProxy source CIDRs when using render_compose_haproxy.py overlay.
+    notes: Injected automatically by the HAProxy compose generator when enabled.
+  - name: EDGE_VERSIONS_ACCESS
+    delivery: environment
+    required: false
+    purpose: Controls exposure of GET /versions (authenticated, public, or off).
+    notes: Set off on production edges per service README.

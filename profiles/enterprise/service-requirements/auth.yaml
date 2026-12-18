@@ -1,0 +1,71 @@
+service: auth
+image: ghcr.io/hyperme-sh/auth-service/runtime
+source_repo: hyperme-sh/auth-service
+source_docs:
+  - README.md#practical-use
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/auth.env
+  profiles: [auth]
+helm:
+  secret: auth-secrets
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/auth.env
+    delivery: env_file
+    required: true
+    purpose: Authentication service configuration for Compose deployments.
+    notes: For s3r.ch sign-in, see profiles/enterprise/README.md#s3rch-sign-in.
+  - name: HYPERMESH_PLANE_URL
+    delivery: environment
+    required: true
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
+  - name: KEYCLOAK_ISSUER
+    delivery: environment
+    required: true
+    purpose: Realm issuer matching access token iss claims.
+    notes: Auth does not ship Keycloak; point at your operated realm.
+  - name: KEYCLOAK_JWKS_URL
+    delivery: environment
+    required: true
+    purpose: JWKS endpoint for JWT validation mode.
+    notes: Required when AUTH_TOKEN_VALIDATION_MODE=jwt (default).
+  - name: KEYCLOAK_CLIENT_ID
+    delivery: environment
+    required: true
+    purpose: Confidential client used for authorization-code exchange and introspection.
+    notes: Must match AUTH_OIDC_REDIRECT_URI registration.
+  - name: KEYCLOAK_CLIENT_SECRET
+    delivery: secret_file
+    required: true
+    purpose: Client secret for token exchange; may be supplied via env file or mount.
+    notes: Treat as secret; use secret_file delivery when using Compose file secrets.
+  - name: KEYCLOAK_ALLOWED_CLIENT_IDS
+    delivery: environment
+    required: true
+    purpose: Allowed azp values when validating Keycloak access tokens.
+    notes: Include portal, mobile, native, and API-key clients you operate.
+  - name: AUTH_OIDC_REDIRECT_URI
+    delivery: environment
+    required: true
+    purpose: Redirect URI registered for the confidential OAuth client.
+    notes: Browser portal uses a different public client with PKCE.
+  - name: API_KEY_EXCHANGE_JWT_SECRET
+    delivery: secret_file
+    required: true
+    purpose: HS256 secret for API-key session and tenant-session JWTs.
+    notes: Empty or published dev defaults fail closed at startup.
+  - name: AUTH_TOKEN_VALIDATION_MODE
+    delivery: environment
+    required: false
+    purpose: jwt or introspection for Keycloak access tokens.
+    notes: Defaults to jwt when unset in local examples.
+  - name: SERVICE_NAME
+    delivery: environment
+    required: false
+    purpose: Service identity string for metrics and version routes.
+    notes: Typical value auth-service.

@@ -1,0 +1,60 @@
+service: s3rch-web
+image: ${S3RCH_WEB_IMAGE}
+source_repo: FyberLabs/s3r.ch
+source_docs:
+  - docs/configuration.md
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/s3rch-web.env
+  volumes:
+    - s3rch-data:/app/data
+helm:
+  secret: s3rch-web-secrets
+  data_volume: s3rch-data
+requirements:
+  - name: S3RCH_WEB_IMAGE
+    delivery: compose_host
+    required: false
+    purpose: Override the s3r.ch web image before Compose renders the preset.
+    notes: Choose a published image tag in the shell or Compose --env-file.
+  - name: SPANOPTICON_CONFIG_DIR/s3rch-web.env
+    delivery: env_file
+    required: true
+    purpose: Primary configuration for the s3r.ch web process in enterprise Compose.
+    notes: Configure web settings and optional TURN, Oracles and Payments connections here.
+  - name: S3RCH_SESSION_SIGNING_KEY_FILE
+    delivery: secret_file
+    required: false
+    required_when: {NODE_ENV: production}
+    purpose: HMAC key for session cookies in production (minimum 32 bytes on disk).
+    notes: Production images expect file mounts; development may use S3RCH_SESSION_SIGNING_KEY inline.
+  - name: S3RCH_MEDIA_SIGNING_KEY_FILE
+    delivery: secret_file
+    required: false
+    required_when: {NODE_ENV: production}
+    purpose: Separate HMAC key for public feed media admission.
+    notes: Pair with S3RCH_SESSION_SIGNING_KEY_FILE for production identity mode.
+  - name: GUN_FILE
+    delivery: environment
+    required: false
+    purpose: Gun radisk directory; defaults to /app/data/radata with s3rch-data volume.
+    notes: Compose volume s3rch-data must be writable by the container user.
+  - name: S3RCH_OAUTH_ISSUER
+    delivery: environment
+    required: false
+    purpose: OIDC issuer for the configured login provider.
+    notes: Unset leaves SIWE-only login unless S3RCH_LOGIN_PROVIDERS overrides.
+  - name: PANOPTICON_TENANT_ID
+    delivery: environment
+    required: false
+    purpose: Marketplace tenant UUID for optional TURN, Oracles, and Payments hops.
+    notes: All three PANOPTICON_* hop settings must be set together or hops stay disabled.
+  - name: PANOPTICON_API_KEY
+    delivery: secret_file
+    required: false
+    purpose: X-Api-Key for optional TURN, Oracles and Payments requests.
+    notes: Server-only; never expose in browser bundles.
+  - name: S3RCH_SERVICE_CREDENTIAL_FILE
+    delivery: secret_file
+    required: false
+    purpose: Infrastructure credential for ACL statements and identity replay consume.
+    notes: Required when enabling ACL-backed authority or Spanopticon storage backends.

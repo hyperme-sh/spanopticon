@@ -1,0 +1,27 @@
+service: hyperme-web
+image: ${HYPERME_WEB_IMAGE}
+source_repo: hyperme-sh/hypermesh-web
+source_docs:
+  - profiles/enterprise/README.md#compose
+compose:
+  files:
+    - compose.hyperme.yaml
+  env_file: null
+helm:
+  image_value: services.hyperme-web.image
+requirements:
+  - name: HYPERME_WEB_IMAGE
+    delivery: compose_host
+    required: false
+    purpose: Compose interpolation override for the Hyperme.sh web container image reference.
+    notes: Set this in the Compose interpolation environment to a published image you can pull.
+  - name: SPANOPTICON_CONFIG_DIR/hyperme-web.env
+    delivery: env_file
+    required: false
+    purpose: Optional operator env file if you extend compose.hyperme.yaml with env_file.
+    notes: Upstream compose preset ships without env_file; add env_file locally for app settings your image requires.
+  - name: imagePullSecrets
+    delivery: secret_file
+    required: false
+    purpose: Kubernetes pull credentials for private Hyperme web images.
+    notes: Set imagePullSecrets in Helm values when not using a public mirror.

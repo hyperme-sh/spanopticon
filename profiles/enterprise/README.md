@@ -8,8 +8,10 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 | Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
 | Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
+See the [service requirements](service-requirements/README.md) for the environment files, secrets and endpoints used by each preset.
+
 The generic template starts the selected service containers. Configure their
-upstream endpoints, databases and any external identity provider for your
+upstream endpoints, Plane database and any external identity provider for your
 environment. Follow the Verification deployment instructions when enabling it.
 
 - [s3r.ch minimal install](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md)
@@ -24,10 +26,10 @@ The Spanopticon bundle includes `compose.opensource.yaml` and
 Gateway and Plane Core using the versioned public images listed in those files.
 The separately documented TEST templates continue to track their moving channels.
 
-Provision PostgreSQL and an OIDC issuer you operate. Supply the owner services'
-database URLs, authentication settings and upstream endpoints in their
-`<service>.env` files for Compose or the chart's existing ConfigMaps and Secrets
-for Helm. Follow each service's public configuration guide.
+Provision PostgreSQL for Plane and an OIDC issuer you operate. Give only Plane
+the database credentials. Configure Auth, User, ACL, Storage and Payment with
+the [Plane HTTP endpoint](service-requirements/README.md#plane-connection)
+in their Compose environment files or the corresponding Helm settings.
 
 | Image | Source and build |
 | --- | --- |
@@ -100,20 +102,11 @@ credentials from the existing Secret.
 
 ## s3r.ch sign-in
 
-For shared sign-in, connect the s3r.ch web app to Auth and User. PostgreSQL is
-the only backing store for shared sign-in. Auth and User each use their own
-PostgreSQL database, and Auth stores Sign-In with Ethereum (SIWE) challenges in
-its database.
-
-When running Auth and User with the generic Compose file, supply the following
-settings in `SPANOPTICON_CONFIG_DIR`. For Helm, supply the same settings in the
-corresponding service Secrets. Follow the linked service instructions for the
-rest of each service's configuration.
-
-| Environment file | Database setting |
-| --- | --- |
-| `auth.env` | Set `DATABASE_URL` to Auth's `postgresql+asyncpg://` connection URL. SIWE uses this connection by default. If you set `AUTH_SIWE_DATABASE_URL`, point it at the same Auth database. See the [Auth README](https://github.com/hyperme-sh/auth-service/blob/main/README.md#siwe-postgresql-storage). |
-| `user.env` | Set `DATABASE_URL` to User's `postgresql+asyncpg://` connection URL. See the [User README](https://github.com/hyperme-sh/user-service/blob/main/README.md). |
+For shared sign-in, connect the s3r.ch web app to Auth and User. Both services
+use the same Plane HTTP API. In `auth.env` and `user.env`, set
+`HYPERMESH_PLANE_URL` and `PLANE_SERVICE_URL` to the Plane origin reachable
+from those containers. For a shared Compose network, use `http://plane:8000`.
+See [Plane connection](service-requirements/README.md#plane-connection).
 
 Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
 for the web app's session, signing and identity settings. The preset uses no

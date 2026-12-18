@@ -69,6 +69,12 @@ class EnterpriseBundles(TestCase):
                     ]
                     if profile == "spanopticon":
                         expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+                    expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
+                    index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
+                    for service in index["services"]:
+                        path = f"service-requirements/{service['detail']}"
+                        expected.append(path)
+                        self.assertEqual(archive.extractfile(path).read(), (PRESETS / path).read_bytes())
                     self.assertCountEqual(archive.getnames(), expected)
                 selected = bundle.resolve(profile, "test", client)
                 self.assertEqual(selected["candidate"], TAG)
