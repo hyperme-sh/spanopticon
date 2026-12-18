@@ -240,14 +240,13 @@ infrastructure owner.
 
 ## Download a TEST bundle
 
-Each preset has its own GHCR package. Pull the moving `test` tag to get the
-latest published configuration, or substitute its published `0.24.0-test.N`
-tag to retrieve a specific version.
+Each preset has its own GHCR package. Set `BUNDLE_TAG` to the published
+configuration version you want to download.
 
 ```sh
-oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:latest
-oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:latest
-oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:latest
+oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:${BUNDLE_TAG:?}
+oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:${BUNDLE_TAG:?}
+oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:${BUNDLE_TAG:?}
 ```
 
 Extract the downloaded preset archive and run the matching Compose or Helm
