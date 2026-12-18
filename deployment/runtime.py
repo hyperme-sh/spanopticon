@@ -60,11 +60,11 @@ def selection(layout):
     b.require(len(raw)<=b.MAX_METADATA,'Selection exceeds size limit')
     receipt=b.document(raw)
     b.keys(receipt,('schema','channel','selector','next','bundle_reference','candidate'),'test selection')
-    b.require(type(receipt['schema']) is int and receipt['schema']==1 and receipt['channel']=='test','Only test deployments are supported')
+    b.require(type(receipt['schema']) is int and receipt['schema']==1 and receipt['channel']=='latest','Only test deployments are supported')
     b.require(b.matches(b.VERSION,receipt['next']),'Invalid next version')
     lock=b.verify(root,receipt['bundle_reference'])
     b.require(receipt['candidate']==lock['candidate'] and lock['candidate'].startswith(receipt['next']+'-test.'), 'Selection differs from verified bundle')
-    b.require(receipt['selector'] in ('test',lock['candidate']),'Invalid test selector')
+    b.require(receipt['selector'] in ('latest',lock['candidate']),'Invalid test selector')
     # The saved lock is only a cache. Re-derive it from the immutable bytes on every invocation.
     return root,receipt,lock
 
@@ -257,7 +257,7 @@ def deploy(layout,engine,name,assurance,output,*,apply=False,context=None,timeou
                      '--create-namespace','--no-hooks','--skip-crds','--wait','--timeout',str(timeout)+'s','--post-renderer',str(gate)],env=env,timeout=timeout+120)
             observed=command(['helm','status',name,'--namespace',name,'--kube-context',context,'--output','json'],env=env)
         else:observed=b''
-    result={'schema':1,'channel':'test','engine':engine,'name':name,'context':context,
+    result={'schema':1,'channel':'latest','engine':engine,'name':name,'context':context,
             'bundle_reference':receipt['bundle_reference'],'candidate':lock['candidate'],
             'images':{n:c['image'] for n,c in lock['components'].items()},
             'rendered_sha256':hashlib.sha256(rendered).hexdigest(),

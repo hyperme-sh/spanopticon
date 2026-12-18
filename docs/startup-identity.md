@@ -34,7 +34,7 @@ Build the deployment image from `startup/Dockerfile`, supplying the unpacked,
 verified controlplane-keycloak tooling archive as the named `keycloak-owner`
 build context. Install that archive's provider JAR in Keycloak before enabling
 startup. The image contains the native owner command; it does not fetch tooling
-at runtime. Deployment follows a moving TEST image channel with always-pull
+at runtime. Deployment follows the `latest` image tag with always-pull
 behavior. Recorded artifact digests identify downloads; they do not pin peers.
 
 The orchestrator receives the User reconciliation credential, Auth reconciliation

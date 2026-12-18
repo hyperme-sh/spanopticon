@@ -8,7 +8,7 @@ spec = importlib.util.spec_from_file_location("new_plane", Path(__file__).resolv
 generator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generator)
 ASSURANCE = {"mode": "kyc", "providers": {"kyc": {"url": "https://payment.example.invalid", "credential_secret": "kyc-client"}}}
-IMAGE = "ghcr.io/hyperme-sh/spanopticon/runtime:test"
+IMAGE = "ghcr.io/hyperme-sh/spanopticon/runtime:latest"
 
 
 class GeneratorTests(unittest.TestCase):

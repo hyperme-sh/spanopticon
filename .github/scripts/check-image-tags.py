@@ -108,7 +108,7 @@ def main():
             continue
         for number, selector in selectors(path.read_text(encoding="utf-8").splitlines()):
             if DIGEST.search(selector):
-                print(f"{path}:{number}: select the container image with an explicit version or channel tag")
+                print(f"{path}:{number}: select the container image with an explicit version tag or latest")
                 failed = True
     return int(failed)
 

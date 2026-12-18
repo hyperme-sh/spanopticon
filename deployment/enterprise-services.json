@@ -3,7 +3,7 @@
   "services": {
     "portal": {
       "repository": "ghcr.io/hyperme-sh/controlplane-portal/runtime",
-      "channel": "test"
+      "channel": "latest"
     }
   }
 }

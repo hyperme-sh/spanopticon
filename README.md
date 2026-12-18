@@ -18,7 +18,7 @@ publish service images.
 
 ```sh
 python3 scripts/new_plane.py example-plane \
-  --repository registry.example.org/team/plane --image registry.example.org/team/plane:test \
+  --repository registry.example.org/team/plane --image registry.example.org/team/plane:latest \
   --assurance-config examples/assurance/kyc.json \
   --output ./example-plane
 ```
@@ -27,8 +27,8 @@ Replace the example image tag with a qualified application artifact.
 The image must implement the [runtime contract](docs/runtime-contract.md).
 
 For OCI bundle digest verification, see [deployment bundles](docs/deployment-bundles.md).
-[Fetch and deploy a test bundle](docs/test-deployment.md) covers GHCR test-channel
-resolution, local assembly and validated Compose/Helm plan/apply commands.
+[Fetch and deploy a test bundle](docs/test-deployment.md) covers GHCR resolution of
+`latest`, local assembly and validated Compose/Helm plan/apply commands.
 Install `requirements-deployment.txt` before running deployment tools or the full
 test suite; the generator, fetcher and content verifier remain standard-library-only.
 
@@ -48,7 +48,7 @@ the [Apache License, Version 2.0](LICENSE).
 
 Every merge to main publishes the next patch in the major.minor from `VERSION`.
 GHCR and ACR receive the same `vX.Y.Z` image and `latest` alias. Infra uses the
-notified TEST channel to select the semver image. The service readiness endpoint
+`latest` alias to select the matching `vX.Y.Z` image. The service readiness endpoint
 is `/health/ready`.
 
 ## Open-source install

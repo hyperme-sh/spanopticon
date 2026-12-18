@@ -6,7 +6,7 @@ services:
   portal:
     <<: *runtime
     profiles: [portal]
-    image: ${PORTAL_IMAGE:-ghcr.io/hyperme-sh/controlplane-portal/runtime:test}
+    image: ${PORTAL_IMAGE:-ghcr.io/hyperme-sh/controlplane-portal/runtime:latest}
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/portal.env
     expose: ["8080"]
@@ -18,49 +18,49 @@ services:
   edge:
     <<: *runtime
     profiles: [edge]
-    image: ${EDGE_IMAGE:-ghcr.io/hyperme-sh/controlplane-edge/runtime:test}
+    image: ${EDGE_IMAGE:-ghcr.io/hyperme-sh/controlplane-edge/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/edge.env
   auth:
     <<: *runtime
     profiles: [auth]
-    image: ${AUTH_IMAGE:-ghcr.io/hyperme-sh/auth-service/runtime:test}
+    image: ${AUTH_IMAGE:-ghcr.io/hyperme-sh/auth-service/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/auth.env
   user:
     <<: *runtime
     profiles: [user]
-    image: ${USER_IMAGE:-ghcr.io/hyperme-sh/user-service/runtime:test}
+    image: ${USER_IMAGE:-ghcr.io/hyperme-sh/user-service/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/user.env
   acl:
     <<: *runtime
     profiles: [acl]
-    image: ${ACL_IMAGE:-ghcr.io/hyperme-sh/acl-service/runtime:test}
+    image: ${ACL_IMAGE:-ghcr.io/hyperme-sh/acl-service/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/acl.env
   storage:
     <<: *runtime
     profiles: [storage]
-    image: ${STORAGE_IMAGE:-ghcr.io/hyperme-sh/controlplane-core/storage:test}
+    image: ${STORAGE_IMAGE:-ghcr.io/hyperme-sh/controlplane-core/storage:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/storage.env
   gateway:
     <<: *runtime
     profiles: [gateway]
-    image: ${GATEWAY_IMAGE:-ghcr.io/hyperme-sh/hypermesh-gateway/runtime:test}
+    image: ${GATEWAY_IMAGE:-ghcr.io/hyperme-sh/hypermesh-gateway/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/gateway.env
   plane:
     <<: *runtime
     profiles: [plane]
-    image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/core:test}
+    image: ${PLANE_IMAGE:-ghcr.io/hyperme-sh/hypermesh-plane/core:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
@@ -69,14 +69,14 @@ services:
   payment:
     <<: *runtime
     profiles: [payment]
-    image: ${PAYMENT_IMAGE:-ghcr.io/hyperme-sh/payment-service/runtime:test}
+    image: ${PAYMENT_IMAGE:-ghcr.io/hyperme-sh/payment-service/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/payment.env
   verification:
     <<: *runtime
     profiles: [verification]
-    image: ${VERIFICATION_IMAGE:-ghcr.io/hyperme-sh/verification/runtime:test}
+    image: ${VERIFICATION_IMAGE:-ghcr.io/hyperme-sh/verification/runtime:latest}
     expose: ["8000"]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:-./config}/verification.env

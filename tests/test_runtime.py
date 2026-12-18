@@ -26,7 +26,7 @@ class RuntimeTests(unittest.TestCase):
         self.root=Path(self.temp.name)
         self.fixture,self.compose,self.items=runtime_fixture(self.root/'source')
         self.layout=self.root/'download';self.output=self.root/'plan'
-        fetch_test('ghcr.io/example/plane','test','0.24.0',self.layout,FakeRegistry(self.fixture))
+        fetch_test('ghcr.io/example/plane','latest','0.24.0',self.layout,FakeRegistry(self.fixture))
         self.lock=b.verify(self.layout,self.fixture.reference)
 
     def test_both_assets_are_verified_and_no_archive_extraction(self):
@@ -70,7 +70,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(r.compose_check(self.compose,self.lock,ASSURANCE),self.compose)
         for mutate in ['image','build','assurance','health','inventory','hook']:
             document=copy.deepcopy(self.compose);service=document['services']['api']
-            if mutate=='image':service['image']='ghcr.io/example/api:test'
+            if mutate=='image':service['image']='ghcr.io/example/api:latest'
             if mutate=='build':service['build']='.'
             if mutate=='assurance':service['environment']['SPANOPTICON_ASSURANCE_MODE']='kyc'
             if mutate=='health':service['healthcheck']['disable']=True
@@ -93,7 +93,7 @@ class RuntimeTests(unittest.TestCase):
         for mutate in ['image','namespace','cluster','hook','assurance','init','probe','secret']:
             items=copy.deepcopy(self.items);deployment=next(i for i in items if i['kind']=='Deployment')
             pod=deployment['spec']['template']['spec'];container=pod['containers'][0]
-            if mutate=='image':container['image']='ghcr.io/example/api:test'
+            if mutate=='image':container['image']='ghcr.io/example/api:latest'
             if mutate=='namespace':deployment['metadata']['namespace']='production'
             if mutate=='cluster':items.append({'kind':'ClusterRole','metadata':{'name':'bad'}})
             if mutate=='hook':deployment['metadata']['annotations']={'helm.sh/hook':'pre-install'}

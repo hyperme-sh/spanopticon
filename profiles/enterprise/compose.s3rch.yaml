@@ -1,6 +1,6 @@
 services:
   s3rch-web:
-    image: ${S3RCH_WEB_IMAGE:-ghcr.io/fyberlabs/s3r.ch:test}
+    image: ${S3RCH_WEB_IMAGE:-ghcr.io/fyberlabs/s3r.ch:latest}
     pull_policy: always
     restart: unless-stopped
     env_file:

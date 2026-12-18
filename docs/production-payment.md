@@ -11,7 +11,7 @@ PAYMENT_PLAN_FILE=/private/owners.json PAYMENT_RENDER_OUTPUT=/private/payment-ou
 This writes `compose.yaml`, `chart.tgz`, and `bindings.json`. It does not install,
 publish, create secrets, or change any version. Supply the existing chart metadata
 version. The generator rejects enabled billing. This is separate from the generic
-TEST bundle installer and does not change its moving channel policy.
+TEST bundle installer and does not change how it selects `latest`.
 The plan and output default to `owners.json` and `payment-output` in the working
 directory. `--plan` and `--output` confirm the configured paths.
 

@@ -4,7 +4,7 @@ A deployment bundle binds one candidate's component image references to its
 Compose and Helm artifacts. It is separate from the template archive published
 by the current test-bundle workflow. The content verifier checks local OCI blobs and writes a lock.
 [The test deployment tools](test-deployment.md) now provide GHCR fetching,
-one-time test-channel resolution, local assembly and Compose/Helm consumers.
+one-time resolution of `latest`, local assembly and Compose/Helm consumers.
 Fleet publication, chart generation and service-specific runtime qualification
 remain tracked in [#20](https://github.com/hyperme-sh/spanopticon/issues/20).
 
@@ -20,9 +20,9 @@ python3 scripts/lock_deployment.py \
 Replace the uppercase placeholders with a lowercase repository and actual digest.
 The directory contains `blobs/sha256/<hex-digest>` files, as in an OCI image layout.
 The expected manifest digest must come from a trusted, separately resolved bundle
-selection. This command neither resolves `test` nor fetches from GHCR. It does not
+selection. This command neither resolves `latest` nor fetches from GHCR. It does not
 read the layout index or trust a tag stored in it. A future resolver must resolve
-the moving test selector once and fetch that manifest and all referenced blobs by
+`latest` once and fetch that manifest and all referenced blobs by
 digest, then pass the exact reference here.
 
 The verifier checks the raw manifest hash, supported media types, config bytes,
@@ -58,7 +58,7 @@ Metadata is a JSON object with exactly these fields:
 | `components` | Nonempty mapping of DNS-label names to `image`, `version`, `source_revision`, and optional `image_digest` |
 | `deployment_assets` | Exactly `compose` and `helm` descriptors matching the corresponding OCI layers |
 
-Components use explicit tags such as `ghcr.io/owner/image:0.2` or `:test`.
+Components use explicit tags such as `ghcr.io/owner/image:v0.2.0` or `:latest`.
 Compose and Helm use the `image` field directly. Producers may record a resolved
 manifest or index digest as `image_digest` for provenance. Embedded package
 versions and source revisions remain producer declarations.
@@ -87,7 +87,7 @@ A promoted gold bundle preserves the original test candidate and all payload
 bytes. Production channel authorization and release provenance must be established
 by a separate trusted selector; a user-supplied hash or lock cannot establish
 that promotion occurred. The production deployment path must reject an unpromoted
-test selection, never fall back to the test channel, and verify its authorization
+test selection, never fall back to `latest`, and verify its authorization
 before executing any deployment. No production selector exists in this change.
 
 Use [the test deployment tools](test-deployment.md) for the supported fetch and

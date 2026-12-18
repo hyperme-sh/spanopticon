@@ -12,7 +12,7 @@ from deployment.archive import export_test
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repository',required=True)
-    parser.add_argument('--selector',default='test')
+    parser.add_argument('--selector',default='latest')
     parser.add_argument('--next',required=True,dest='next_version')
     destination=parser.add_mutually_exclusive_group(required=True)
     destination.add_argument('--output',type=Path)

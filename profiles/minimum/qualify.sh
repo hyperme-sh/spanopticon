@@ -66,7 +66,7 @@ case $engine in
     kind load docker-image --name "$project" "$image"
     repository=docker.io/library/minimum-reference
     image="$repository:$(git rev-parse HEAD)"
-    if helm template minimum "$profile/chart" --set-string image="evil.invalid/other:test" --set-string imageRepository="$repository" --set tenant=test --set existingSecret=test > "$root/render.log" 2>&1; then
+    if helm template minimum "$profile/chart" --set-string image="evil.invalid/other:latest" --set-string imageRepository="$repository" --set tenant=test --set existingSecret=test > "$root/render.log" 2>&1; then
       echo 'Chart accepted an unapproved repository' >&2
       exit 1
     fi

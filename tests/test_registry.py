@@ -35,7 +35,7 @@ class FetchTests(unittest.TestCase):
         self.root=Path(self.temp.name);self.fixture=BundleFixture(self.root/'source')
         self.client=FakeRegistry(self.fixture);self.target=self.root/'download'
 
-    def fetch(self,selector='test',version='0.24.0'):
+    def fetch(self,selector='latest',version='0.24.0'):
         return fetch_test(self.client.repository,selector,version,self.target,self.client)
 
     def test_archive_command_uses_configured_destination(self):
@@ -51,12 +51,12 @@ class FetchTests(unittest.TestCase):
             for selection in (['--export-archive'], ['--archive', str(archive)]):
                 fetch_command([*args, *selection])
             self.assertEqual(export.call_count, 2)
-            export.assert_called_with(self.client.repository, 'test', '0.24.0', archive, self.client)
+            export.assert_called_with(self.client.repository, 'latest', '0.24.0', archive, self.client)
 
     def test_resolves_tag_once_and_fetches_remaining_content_by_digest(self):
         receipt=self.fetch()
         self.assertEqual(receipt['candidate'],'0.24.0-test.7')
-        self.assertEqual([x for x in self.client.calls if x[0]=='manifests'],[('manifests','test')])
+        self.assertEqual([x for x in self.client.calls if x[0]=='manifests'],[('manifests','latest')])
         self.assertTrue(all(x[1].startswith('sha256:') for x in self.client.calls[1:]))
         self.assertEqual(b.verify(self.target,receipt['bundle_reference'])['candidate'],receipt['candidate'])
         self.assertEqual(json.loads((self.target/'selection.json').read_text()),receipt)
@@ -67,7 +67,7 @@ class FetchTests(unittest.TestCase):
                  for p in self.target.rglob('*') if p.is_file()}
         for suffix in ['.tar.gz', '.zip']:
             output = self.root / ('bundle' + suffix)
-            actual = export_test(self.client.repository, 'test', '0.24.0', output, self.client)
+            actual = export_test(self.client.repository, 'latest', '0.24.0', output, self.client)
             self.assertEqual(actual, receipt)
             if suffix == '.zip':
                 with zipfile.ZipFile(output) as archive:
@@ -76,24 +76,24 @@ class FetchTests(unittest.TestCase):
                 with tarfile.open(output) as archive:
                     self.assertEqual({m.name: archive.extractfile(m).read() for m in archive}, files)
             with self.assertRaises(FileExistsError):
-                export_test(self.client.repository, 'test', '0.24.0', output, self.client)
+                export_test(self.client.repository, 'latest', '0.24.0', output, self.client)
 
     def test_invalid_download_never_publishes_archive(self):
         self.client.bad_blob = True
         output = self.root / 'broken.zip'
         with self.assertRaises(ValueError):
-            export_test(self.client.repository, 'test', '0.24.0', output, self.client)
+            export_test(self.client.repository, 'latest', '0.24.0', output, self.client)
         self.assertFalse(output.exists())
 
     def test_exact_test_selector_is_allowed(self):self.assertEqual(self.fetch('0.24.0-test.7')['candidate'],'0.24.0-test.7')
 
     def test_stable_and_malformed_selectors_rejected_without_fetch(self):
-        for selector in ['latest','prod','0.24.0','0.24.0-test.01','../test','0.25.0-test.7']:
+        for selector in ['test','prod','0.24.0','0.24.0-test.01','../test','0.25.0-test.7']:
             with self.subTest(selector=selector),self.assertRaises(ValueError):self.fetch(selector)
         self.assertFalse(self.client.calls);self.assertFalse(self.target.exists())
 
     def test_next_mismatch_or_mislabelled_tag_has_no_completed_receipt(self):
-        for selector,version in [('test','0.25.0'),('0.24.0-test.8','0.24.0')]:
+        for selector,version in [('latest','0.25.0'),('0.24.0-test.8','0.24.0')]:
             target=self.root/('target-'+version+selector)
             with self.assertRaises(ValueError):fetch_test(self.client.repository,selector,version,target,self.client)
             self.assertFalse((target/'selection.json').exists())
@@ -102,7 +102,7 @@ class FetchTests(unittest.TestCase):
         for field in ['bad_header','bad_blob']:
             with self.subTest(field=field):
                 setattr(self.client,field,True);target=self.root/field
-                with self.assertRaises(ValueError):fetch_test(self.client.repository,'test','0.24.0',target,self.client)
+                with self.assertRaises(ValueError):fetch_test(self.client.repository,'latest','0.24.0',target,self.client)
                 self.assertFalse((target/'selection.json').exists());setattr(self.client,field,False)
 
     def test_refuses_existing_destination(self):
@@ -140,7 +140,7 @@ class TransportTests(unittest.TestCase):
     def test_401_challenge_retries_once_with_scoped_token(self):
         with patch.object(self.client,'_read',side_effect=[HTTPError('https://ghcr.io/',401,'',{'WWW-Authenticate':self.challenge()},None),
                                                         (b'{"token":"scoped"}',{}),(b'data',{})]) as read:
-            self.assertEqual(self.client.get('manifests','test',100),(b'data',{}))
+            self.assertEqual(self.client.get('manifests','latest',100),(b'data',{}))
             self.assertEqual(read.call_args.args[1]['Authorization'],'Bearer scoped')
 
     def test_blob_redirect_strips_credentials(self):
@@ -158,7 +158,7 @@ class TransportTests(unittest.TestCase):
     def test_download_bound_and_error_redaction(self):
         with patch.object(self.client.opener,'open',return_value=Response(b'x'*101)),self.assertRaises(ValueError):self.client._read('https://ghcr.io/a',{},100)
         with patch.object(self.client,'_read',side_effect=HTTPError('https://ghcr.io/?secret-token',403,'secret-token',{},None)):
-            with self.assertRaises(ValueError) as caught:self.client.get('manifests','test',100)
+            with self.assertRaises(ValueError) as caught:self.client.get('manifests','latest',100)
             self.assertNotIn('secret-token',str(caught.exception))
 
     def test_no_credentials_needed_for_public_token(self):

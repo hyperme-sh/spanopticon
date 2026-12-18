@@ -21,12 +21,12 @@ class FleetInventoryTest(unittest.TestCase):
         self.inventory = json.loads((ROOT / "deployment/enterprise-services.json").read_text())
 
     def test_both_engines_preserve_the_channel_and_external_secret_refs(self):
-        self.inventory["services"]["portal"]["channel"] = "1.4"
+        self.inventory["services"]["portal"]["channel"] = "v1.4.0"
         first = generate(self.inventory, "0.1.0")
         self.assertEqual(first, generate(self.inventory, "0.1.0"))
         compose = json.loads(first["compose.json"])
         portal = compose["services"]["portal"]
-        self.assertEqual(portal["image"], f"{PORTAL_IMAGE}:1.4")
+        self.assertEqual(portal["image"], f"{PORTAL_IMAGE}:v1.4.0")
         self.assertEqual(portal["pull_policy"], "always")
         self.assertIn("PORTAL_AUTH_SECRET_FILE", compose["secrets"]["portal-auth"]["file"])
         self.assertNotIn("AUTH_SECRET", portal["environment"])
@@ -51,8 +51,9 @@ class FleetInventoryTest(unittest.TestCase):
 
     def test_rejects_missing_channel_wrong_owner_and_digest_references(self):
         for repo, channel in (
-            (PORTAL_IMAGE, ""), (PORTAL_IMAGE, "test@sha256:" + "a" * 64),
-            ("ghcr.io/example/other", "test"), (f"{PORTAL_IMAGE}@sha256:" + "a" * 64, "test"),
+            (PORTAL_IMAGE, ""), (PORTAL_IMAGE, "test"), (PORTAL_IMAGE, "prod"),
+            (PORTAL_IMAGE, "1.4"), (PORTAL_IMAGE, "latest@sha256:" + "a" * 64),
+            ("ghcr.io/example/other", "latest"), (f"{PORTAL_IMAGE}@sha256:" + "a" * 64, "latest"),
         ):
             self.inventory["services"]["portal"] = {"repository": repo, "channel": channel}
             with self.subTest(repo=repo, channel=channel), self.assertRaises(ValueError):
@@ -81,13 +82,13 @@ class FleetInventoryTest(unittest.TestCase):
         compose = subprocess.check_output(
             ["docker", "compose", "--file", str(output / "compose.json"), "config", "--format", "json"], env=env,
         )
-        self.assertEqual(json.loads(compose)["services"]["portal"]["image"], f"{PORTAL_IMAGE}:test")
+        self.assertEqual(json.loads(compose)["services"]["portal"]["image"], f"{PORTAL_IMAGE}:latest")
         for flags in ([], ["--is-upgrade"]):
             helm = subprocess.check_output(
                 ["helm", "template", "enterprise-portal", str(output / "chart.tgz"), "--namespace", "portal", *flags],
                 text=True,
             )
-            self.assertIn(f'"image":"{PORTAL_IMAGE}:test"', helm)
+            self.assertIn(f'"image":"{PORTAL_IMAGE}:latest"', helm)
             self.assertIn('"spanopticon.sh/helm-revision":"1"', helm)
 
     @unittest.skipUnless(os.environ.get("CHECK_ENTERPRISE_RENDER") == "1", "Native render check runs in CI")

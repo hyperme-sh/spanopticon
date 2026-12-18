@@ -19,6 +19,6 @@ with tempfile.TemporaryDirectory() as root:
            'ownerFiles':{'authEnvironment':str(root/'auth.env'),'aclPrivateDirectory':str(root/'acl:current'),'s3rchEnvironment':str(root/'s3rch.env')}}
     generated=write(value,root/'generated')
     overlay=json.loads((generated/'compose.override.json').read_text())
-    base={'services':{name:{'image':'registry.example/'+name+':test','pull_policy':'always','restart':'unless-stopped'} for name in overlay['services']}}
+    base={'services':{name:{'image':'registry.example/'+name+':latest','pull_policy':'always','restart':'unless-stopped'} for name in overlay['services']}}
     (root/'base.json').write_text(json.dumps(base))
     subprocess.run(['docker','compose','-f',str(root/'base.json'),'-f',str(generated/'compose.override.json'),'config','--quiet'],check=True)

@@ -32,29 +32,29 @@ The token needs read access to that package. GitHub documents the available
 These credentials are for the Python fetcher only: Docker credential helpers and
 Kubernetes `imagePullSecrets` independently handle component image pulls.
 
-## Resolve the test channel once
+## Resolve `latest` once
 
 Replace the example repository with your actual deployment bundle repository:
 
 ```sh
 python scripts/fetch_test_bundle.py \
   --repository ghcr.io/your-org/your-plane \
-  --selector test --next 0.24.0 --output ./candidate
+  --selector latest --next 0.24.0 --output ./candidate
 ```
 
-The selector is either `test` or an exact `0.24.0-test.N`. Stable versions, `prod`
-and `latest` are rejected. The fetcher retrieves the selected manifest once,
+The selector is either `latest` or an exact `0.24.0-test.N`. Stable versions, `prod`
+and `test` are rejected. The fetcher retrieves the selected manifest once,
 checks its digest header against the received bytes, and fetches every remaining
 blob by digest. It verifies the complete bundle before writing `selection.json`.
 The candidate must belong to the requested next version and, for an exact tag,
-match that tag. A channel move during download cannot mix candidate contents.
+match that tag. An update to `latest` during download cannot mix candidate contents.
 
 Only GHCR's fixed token endpoint receives credentials. Blob redirects are limited
 to the GHCR storage host and carry no authorization header. Requests have size and
 time limits. Existing output paths are refused. Failed downloads may leave partial
 blobs but have no completed selection receipt and cannot be deployed.
 
-The resulting selection is test-channel transport evidence, not a signature,
+The resulting selection is a record of the TEST download, not a signature,
 source-build attestation, compatibility proof or production admission. Protect
 local bundle/plan directories as operator-owned inputs. Consumers rehash every
 asset and rederive the lock before use; editing a cached lock does not change the
@@ -66,7 +66,7 @@ Use the same registry selector to produce a tarball or ZIP. For example:
 
 ```sh
 TEST_BUNDLE_ARCHIVE_OUTPUT=./fleet.tar.gz python scripts/fetch_test_bundle.py \
-  --repository ghcr.io/hyperme-sh/spanopticon-fleet-test --selector test --next 0.24.0 --export-archive
+  --repository ghcr.io/hyperme-sh/spanopticon-fleet-test --selector latest --next 0.24.0 --export-archive
 ```
 
 Use a `.zip` suffix for ZIP. `--archive` requests an export and confirms the path

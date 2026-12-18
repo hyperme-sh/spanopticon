@@ -1,7 +1,7 @@
 services:
   s3rch-web:
     enabled: true
-    image: ghcr.io/fyberlabs/s3r.ch:test
+    image: ghcr.io/fyberlabs/s3r.ch:latest
     port: 8080
     healthPath: /api/health
     configMap: s3rch-web-config

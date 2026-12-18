@@ -107,11 +107,11 @@ class ReleasePolicyTest(unittest.TestCase):
         new = self.bundle('new', {'api': '1.4.1', 'worker': '1.4.9'}, digest='b' * 64)
         repositories = {name: 'registry.example.org/' + name for name in ['api', 'worker']}
         services = json.dumps({'schema': 1, 'services': {
-            'api': repositories['api'] + ':test', 'worker': repositories['worker'] + ':1.4.9'}}).encode()
+            'api': repositories['api'] + ':latest', 'worker': repositories['worker'] + ':1.4.9'}}).encode()
         output = render(old, new, self.root / 'channels', ASSURANCE,
                         services=services, repositories=json.dumps(repositories))
         self.assertEqual(json.loads((output/'api/compose.yaml').read_text())['services']['api']['image'],
-                         repositories['api'] + ':test')
+                         repositories['api'] + ':latest')
         record = policy.load_bundle(output/'release.json')
         self.assertEqual(record['components']['api']['artifact']['sha256'], 'b'*64)
         self.assertEqual((output/'service-channels.json').read_bytes(), services)
