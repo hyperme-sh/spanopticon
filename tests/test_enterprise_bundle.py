@@ -274,7 +274,7 @@ class EnterprisePresetRender(TestCase):
         self.assertNotIn("@", image)
         repository, tag = image.rsplit(":", 1)
         self.assertEqual(repository, "ghcr.io/hyperme-sh/hypermesh-plane/core")
-        self.assertEqual(tag, "test")
+        self.assertEqual(tag, "latest")
 
     def test_hosted_payment_requires_an_explicit_selection(self):
         enabled = ("portal", "payment", "verification")
