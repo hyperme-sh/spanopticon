@@ -1,7 +1,7 @@
 # Test startup only: no tickets, providers, credentials, or WireGuard activation.
 services:
   gateway:
-    image: ${GATEWAY_IMAGE:-ghcr.io/hyperme-sh/hypermesh-gateway/runtime:test}
+    image: ${GATEWAY_IMAGE:-ghcr.io/hyperme-sh/hypermesh-gateway/runtime:latest}
     pull_policy: always
     user: '65532:65532'
     read_only: true

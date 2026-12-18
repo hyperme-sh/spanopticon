@@ -10,7 +10,7 @@ class OwnerChannelTests(unittest.TestCase):
         self.runtimes = {'payment-service': {'env_file': ['/private/payment.env'], 'read_only': True},
                          'plane-service': {'env_file': ['/private/plane.env'], 'read_only': True}}
         self.repositories = {name: 'ghcr.io/hyperme-sh/' + name + '/runtime' for name in self.runtimes}
-        self.channels = {name: repo + ':test' for name, repo in self.repositories.items()}
+        self.channels = {name: repo + ':latest' for name, repo in self.repositories.items()}
 
     def test_native_runtime_preserved_without_framework_assurance(self):
         model = compose(self.runtimes, self.channels, self.repositories)
@@ -27,7 +27,7 @@ class OwnerChannelTests(unittest.TestCase):
         self.assertNotEqual(before['services']['payment-service']['image'], after['services']['payment-service']['image'])
 
     def test_absent_foreign_or_digest_configuration_refused(self):
-        for value in ('ghcr.io/foreign/payment:test', self.repositories['payment-service'] + '@sha256:' + 'a'*64, '', None):
+        for value in ('ghcr.io/foreign/payment:latest', self.repositories['payment-service'] + '@sha256:' + 'a'*64, '', None):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 compose(self.runtimes, {**self.channels, 'payment-service': value}, self.repositories)
         for values in ({}, {'plane-service': self.channels['plane-service']}):

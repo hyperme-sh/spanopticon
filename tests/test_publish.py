@@ -41,7 +41,7 @@ class PublishTests(unittest.TestCase):
         self.env={'GITHUB_REPOSITORY':'hyperme-sh/spanopticon','GITHUB_REF':'refs/heads/main',
                   'GITHUB_EVENT_NAME':'push','GITHUB_WORKFLOW_REF':QUALIFIER,'GITHUB_SHA':'a'*40,
                   'GITHUB_RUN_ID':'7','GITHUB_RUN_ATTEMPT':'1','GHCR_USERNAME':'test','GHCR_TOKEN':'secret'}
-        receipt={'channel':'test','result':'tool-wait-succeeded','bundle_reference':self.reference,
+        receipt={'channel':'latest','result':'tool-wait-succeeded','bundle_reference':self.reference,
                  'candidate':'0.24.0-test.7','images':{'api':self.fixture.bundle['components']['api']['image']},
                  'rendered_sha256':'d'*64,'observation_sha256':'e'*64,'assurance_config_sha256':'f'*64}
         self.record={'schema':'spanopticon-fleet-qualification/v1','source_revision':'a'*40,
@@ -52,7 +52,7 @@ class PublishTests(unittest.TestCase):
     def execute(self,args,**kwargs):
         self.commands.append(args)
         if args[1]=='cp':self.client.tags['0.24.0-test.7']=self.fixture
-        if args[1]=='tag':self.client.tags['test']=self.fixture
+        if args[1]=='tag':self.client.tags['latest']=self.fixture
     def publish(self):return publish(self.root,self.env,self.client,self.execute)
     def test_copies_qualified_bytes_then_moves_test_after_full_readback(self):
         result=self.publish()
@@ -60,7 +60,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.commands[1][-3],REPOSITORY+':0.24.0-test.7')
         self.assertIn(str(self.root/'oci')+'@'+self.reference.rsplit('@',1)[1],self.commands[1])
         self.assertFalse(result['stable_published']);self.assertTrue(result['test_channel_advanced'])
-        self.assertEqual(self.client.tags['test'],self.fixture)
+        self.assertEqual(self.client.tags['latest'],self.fixture)
     def test_identical_retry_never_rewrites_candidate_or_alias(self):
         self.publish();self.commands=[];self.publish()
         self.assertEqual([c[1] for c in self.commands],['login'])
@@ -71,13 +71,13 @@ class PublishTests(unittest.TestCase):
         self.assertFalse(self.commands)
     def test_old_run_does_not_move_channel_backwards(self):
         newer=BundleFixture(self.root/'newer');newer.bundle['candidate']='0.24.0-test.8';newer.refresh()
-        self.client.tags['test']=newer
+        self.client.tags['latest']=newer
         self.assertFalse(self.publish()['test_channel_advanced'])
-        self.assertNotIn('tag',[c[1] for c in self.commands]);self.assertIs(self.client.tags['test'],newer)
+        self.assertNotIn('tag',[c[1] for c in self.commands]);self.assertIs(self.client.tags['latest'],newer)
     def test_readback_failure_never_moves_test(self):
         self.client.corrupt=True
         with self.assertRaises(ValueError):self.publish()
-        self.assertNotIn('tag',[c[1] for c in self.commands]);self.assertNotIn('test',self.client.tags)
+        self.assertNotIn('tag',[c[1] for c in self.commands]);self.assertNotIn('latest',self.client.tags)
     def test_auth_or_transport_error_is_not_absence(self):
         with patch.object(self.client,'optional_manifest',side_effect=ValueError('unauthorized')):
             with self.assertRaises(ValueError):self.publish()
@@ -137,9 +137,9 @@ class PublishTests(unittest.TestCase):
     def test_transport_only_manifest_404_is_missing(self):
         client=Registry(REPOSITORY)
         with patch('deployment.registry.GHCR._read',side_effect=HTTPError('https://ghcr.io/',404,'',{},None)):
-            self.assertIsNone(client.optional_manifest('test'))
+            self.assertIsNone(client.optional_manifest('latest'))
         for code in (401,403,429,500):
             with patch('deployment.registry.GHCR._read',side_effect=HTTPError('https://ghcr.io/',code,'',{},None)):
-                with self.assertRaises(ValueError):client.optional_manifest('test')
+                with self.assertRaises(ValueError):client.optional_manifest('latest')
 
 if __name__=='__main__':unittest.main()

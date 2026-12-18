@@ -39,7 +39,7 @@ Set `INTAKE_CONFIG_FILE` to a private copy of `config.example.json`,
 that public key through deployment and restart, as in the existing reference
 service. Component-to-repository routes are operator configuration, never client
 input. Build with `docker build -f intake/Dockerfile .`; the image has no publisher
-credential. Running services use the operator's moving TEST channel.
+credential. Running services use the `latest` tag in TEST.
 
 `python -m intake` binds port 8086 on loopback by default. A non-loopback address
 requires `INTAKE_WIREGUARD_INTERFACE` and an installed `ip` utility; startup checks

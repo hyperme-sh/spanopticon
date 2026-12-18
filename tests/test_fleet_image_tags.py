@@ -21,7 +21,7 @@ class FleetImageTags(unittest.TestCase):
             self.assertTrue(rows)
             for row in rows:
                 self.assertEqual(row['pull_policy'], 'always')
-                self.assertEqual(row['image'], f'${{{owner.upper()}_IMAGE:-{REPOSITORIES[owner]}:test}}')
+                self.assertEqual(row['image'], f'${{{owner.upper()}_IMAGE:-{REPOSITORIES[owner]}:latest}}')
         plane = yaml.safe_load((ROOT / 'fleet/plane/compose.yaml').read_text())
         self.assertEqual(plane['services']['postgres']['image'], 'postgres:17')
 
@@ -29,7 +29,7 @@ class FleetImageTags(unittest.TestCase):
         for owner in ('gateway', 'plane'):
             value=yaml.safe_load((ROOT/f'fleet/{owner}/chart/values.yaml').read_text())
             self.assertEqual(value['imagePullPolicy'], 'Always')
-            self.assertEqual(value['imageReference'], f'{REPOSITORIES[owner]}:test')
+            self.assertEqual(value['imageReference'], f'{REPOSITORIES[owner]}:latest')
             sources=''.join(p.read_text() for p in (ROOT/f'fleet/{owner}/chart/templates').glob('*.yaml'))
             self.assertIn('image: {{ .Values.imageReference }}',sources)
             self.assertNotIn('spanopticon-hypermesh-',sources)

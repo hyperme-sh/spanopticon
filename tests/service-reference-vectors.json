@@ -2,17 +2,17 @@
   "schema": 1,
   "repository": "ghcr.io/hyperme-sh/api/runtime",
   "accepted": [
-    "ghcr.io/hyperme-sh/api/runtime:test",
+    "ghcr.io/hyperme-sh/api/runtime:latest",
     "ghcr.io/hyperme-sh/api/runtime:0.6.1",
     "ghcr.io/hyperme-sh/api/runtime:0.6.0-test.2"
   ],
   "rejected": [
     "ghcr.io/hyperme-sh/api/runtime",
     "ghcr.io/hyperme-sh/api/runtime@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "ghcr.io/hyperme-sh/api/runtime:test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    "ghcr.io/hyperme-sh/api/runtime:test\n",
-    "https://ghcr.io/hyperme-sh/api/runtime:test",
-    "evil.io/hyperme-sh/api/runtime:test",
-    "ghcr.io/hyperme-sh/api/runtime-other:test"
+    "ghcr.io/hyperme-sh/api/runtime:latest@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ghcr.io/hyperme-sh/api/runtime:latest\n",
+    "https://ghcr.io/hyperme-sh/api/runtime:latest",
+    "evil.io/hyperme-sh/api/runtime:latest",
+    "ghcr.io/hyperme-sh/api/runtime-other:latest"
   ]
 }

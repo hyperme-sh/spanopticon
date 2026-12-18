@@ -127,7 +127,7 @@ is excluded from the base bundles.
 The enterprise generator reads `deployment/enterprise-services.json`. Its Portal entry selects
 the owner repository and the registry tag to deploy. Adjust `channel` to use
 another authorized tag on that repository. The included inventory follows
-`ghcr.io/hyperme-sh/controlplane-portal/runtime:test`.
+`ghcr.io/hyperme-sh/controlplane-portal/runtime:latest`.
 
 ```sh
 python3 scripts/render_fleet.py --chart-version 0.1.0 --output portal-bundle

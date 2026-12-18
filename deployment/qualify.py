@@ -117,7 +117,7 @@ def assemble_input(root,output,env):
     b.require(b.matches(r'[0-9a-f]{40}',revision) and b.matches(r'[1-9][0-9]*',run),'Expected source/run identity')
     metadata={'schema':1,'candidate':'0.24.0-test.'+run,'source_revision':revision,'components':declaration['components']}
     reference=assemble(metadata,Path(root)/'compose.json',Path(root)/'chart.tgz',REPOSITORY,output)
-    receipt={'schema':1,'channel':'test','selector':metadata['candidate'],'next':'0.24.0',
+    receipt={'schema':1,'channel':'latest','selector':metadata['candidate'],'next':'0.24.0',
              'bundle_reference':reference,'candidate':metadata['candidate']}
     with open_directory(output) as directory:
         write_new(directory, 'selection.json', (json.dumps(receipt) + '\n').encode())

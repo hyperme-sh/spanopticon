@@ -2,7 +2,7 @@
 
 Plane, Gateway and feedback intake publish on independent release lines. The
 intake runtime publishes its next patch to GHCR and ACR after each merge to
-main. Infra resolves the TEST channel to a semver tag and deploys it.
+main. Infra resolves `latest` to the matching `vX.Y.Z` tag for TEST and deploys it.
 Production uses the explicitly selected version and verifies service health.
 
 Use component semver tags in deployment configuration. Image digests are

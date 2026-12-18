@@ -98,8 +98,8 @@ def package(root, profile, candidate, revision, output):
 
 def resolve(profile, selector, client):
     repo = repository(profile)
-    b.require(client.repository == repo and (selector == "test" or b.matches(CANDIDATE, selector)),
-              "Expected the configuration TEST channel or exact candidate")
+    b.require(client.repository == repo and (selector == "latest" or b.matches(CANDIDATE, selector)),
+              "Expected the latest configuration tag or exact candidate")
     manifest, headers = client.get("manifests", selector, b.MAX_METADATA)
     manifest_digest = digest(manifest)
     b.require(manifest_digest == headers.get("Docker-Content-Digest"), "Configuration manifest digest differs")
@@ -129,7 +129,7 @@ def resolve(profile, selector, client):
     fetch(layers[1])
     b.keys(metadata, ("profile", "candidate", "source_revision", "images"), "configuration metadata")
     b.require(metadata["profile"] == profile and b.matches(CANDIDATE, metadata["candidate"])
-              and (selector == "test" or metadata["candidate"] == selector)
+              and (selector == "latest" or metadata["candidate"] == selector)
               and b.matches(r"[a-f0-9]{40}", metadata["source_revision"]),
               "Configuration package identity differs")
     b.require(isinstance(metadata["images"], dict) and metadata["images"], "Expected service tag references")
@@ -167,11 +167,11 @@ def publish(root, env=None, *, source_revision=None):
             layout = scratch / profile
             expected = package(root, profile, candidate, revision, layout)
             client = Registry(repo, user, token)
-            previous = client.optional_manifest("test")
+            previous = client.optional_manifest("latest")
             advance = True
             if previous:
-                current = resolve(profile, "test", client)
-                b.require(current["bundle_reference"] == f"{repo}@{previous}", "Moving configuration tag changed")
+                current = resolve(profile, "latest", client)
+                b.require(current["bundle_reference"] == f"{repo}@{previous}", "The latest configuration tag changed")
                 prior_id = int(current["candidate"].rsplit(".", 1)[1])
                 advance = prior_id <= int(run_id)
                 b.require(prior_id != int(run_id) or current["bundle_reference"] == expected,
@@ -184,9 +184,9 @@ def publish(root, env=None, *, source_revision=None):
             selected = resolve(profile, candidate, client)
             b.require(selected["bundle_reference"] == expected, "Published configuration differs from local bytes")
             if advance:
-                b.require(client.optional_manifest("test") == previous, "Moving configuration tag changed")
+                b.require(client.optional_manifest("latest") == previous, "The latest configuration tag changed")
                 if expected != f"{repo}@{previous}":
-                    run(["oras", "tag", expected, "test", "--registry-config", auth])
-                b.require(resolve(profile, "test", client) == selected, "Moving configuration tag differs")
+                    run(["oras", "tag", expected, "latest", "--registry-config", auth])
+                b.require(resolve(profile, "latest", client) == selected, "The latest configuration tag differs")
             records[profile] = selected
     return records

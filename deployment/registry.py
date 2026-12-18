@@ -1,4 +1,4 @@
-"""Read-only GHCR transport and single-resolution test-channel fetching."""
+"""Read-only GHCR transport and single-resolution fetching of latest."""
 import base64
 import hashlib
 import json
@@ -72,7 +72,7 @@ class GHCR:
 
     def get(self, kind, identifier, limit):
         b.require(kind in ('manifests', 'blobs'), 'Invalid registry resource kind')
-        b.require(b.matches(b.DIGEST, identifier) or (kind == 'manifests' and b.matches(r'test|'+b.VERSION+r'-test\.(0|[1-9][0-9]*)', identifier)),
+        b.require(b.matches(b.DIGEST, identifier) or (kind == 'manifests' and b.matches(r'latest|'+b.VERSION+r'-test\.(0|[1-9][0-9]*)', identifier)),
                   'Only test selectors and immutable digests are supported')
         url = f'https://ghcr.io/v2/{self.path}/{kind}/{identifier}'
         for attempt in range(2):
@@ -96,8 +96,8 @@ class GHCR:
 def fetch_test(repository, selector, next_version, output, client=None):
     b.require(b.matches(b.REPOSITORY, repository), 'Expected GHCR repository')
     b.require(b.matches(b.VERSION, next_version), 'Expected next MAJOR.MINOR.PATCH')
-    b.require(selector == 'test' or b.matches(re.escape(next_version)+r'-test\.(0|[1-9][0-9]*)', selector),
-              'Only test or an exact test candidate on the declared next version is accepted')
+    b.require(selector == 'latest' or b.matches(re.escape(next_version)+r'-test\.(0|[1-9][0-9]*)', selector),
+              'Only latest or an exact test candidate on the declared next version is accepted')
     client = client or GHCR(repository)
     b.require(client.repository == repository, 'Registry client repository mismatch')
     with new_output(output) as layout, blob_directory(layout, create=True) as blobs:
@@ -130,11 +130,11 @@ def fetch_layout(client, repository, selector, next_version, layout, blobs):
     reference = repository+'@'+digest
     lock = b.verify_blobs(blobs, reference)
     b.require(lock['candidate'].startswith(next_version+'-test.'), 'Resolved test belongs to another next version')
-    b.require(selector == 'test' or selector == lock['candidate'], 'Selected test tag and bundle candidate differ')
+    b.require(selector == 'latest' or selector == lock['candidate'], 'Selected test tag and bundle candidate differ')
     write_new(layout, 'deployment.lock.json', (json.dumps(lock, sort_keys=True, indent=2) + '\n').encode())
     write_new(layout, 'oci-layout', b'{"imageLayoutVersion":"1.0.0"}\n')
     # Written last: consumers refuse partial downloads. This is transport identity, not production admission.
-    selection = {'schema':1,'channel':'test','selector':selector,'next':next_version,
+    selection = {'schema':1,'channel':'latest','selector':selector,'next':next_version,
                  'bundle_reference':reference,'candidate':lock['candidate']}
     write_new(layout, 'selection.json', (json.dumps(selection, sort_keys=True, indent=2) + '\n').encode())
     return selection

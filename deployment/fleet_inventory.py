@@ -132,8 +132,8 @@ def inspect_inventory(inventory):
     b.keys(services, ("portal",), "Portal TEST fleet")
     portal = services["portal"]
     b.keys(portal, ("repository", "channel"), "Portal owner source")
-    b.require(portal["repository"] == PORTAL_IMAGE and isinstance(portal["channel"], str),
-              "Expected the Portal owner's registry and an explicit channel")
+    b.require(portal["repository"] == PORTAL_IMAGE and b.matches("latest|v" + b.VERSION, portal["channel"]),
+              "Expected the Portal owner's registry and latest or vX.Y.Z tag")
     return reference(f'{portal["repository"]}:{portal["channel"]}', PORTAL_IMAGE)
 
 

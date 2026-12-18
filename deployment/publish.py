@@ -1,4 +1,4 @@
-"""Publish already-qualified fleet bytes to GHCR's test channel only."""
+"""Publish already-qualified fleet bytes to GHCR as a candidate and latest."""
 import hashlib
 import json
 import os
@@ -43,7 +43,7 @@ def admitted(root, env):
     b.keys(receipts, ('compose','helm'), 'runtime receipts')
     for engine, receipt in receipts.items():
         b.require(isinstance(receipt,dict) and receipt.get('engine') == engine
-                  and receipt.get('channel') == 'test'
+                  and receipt.get('channel') == 'latest'
                   and receipt.get('result') == 'tool-wait-succeeded'
                   and receipt.get('bundle_reference') == lock['bundle_reference']
                   and receipt.get('candidate') == lock['candidate']
@@ -101,12 +101,12 @@ def publish(root, env=None, client=None, execute=run):
         scratch = Path(directory)
         existing = client.optional_manifest(candidate)
         b.require(existing is None or existing == digest, 'Immutable test candidate already has different bytes')
-        current = client.optional_manifest('test')
+        current = client.optional_manifest('latest')
         previous = None
         if current:
             # Verify the current channel fully before deciding whether it may advance.
-            previous = fetch_test(REPOSITORY,'test','0.24.0',scratch/'previous',client)
-            b.require(previous['bundle_reference'] == REPOSITORY+'@'+current, 'Test channel changed during publication')
+            previous = fetch_test(REPOSITORY,'latest','0.24.0',scratch/'previous',client)
+            b.require(previous['bundle_reference'] == REPOSITORY+'@'+current, 'The latest tag changed during publication')
             old_number = int(previous['candidate'].rsplit('.',1)[1])
             number = int(candidate.rsplit('.',1)[1])
             b.require(old_number != number or current == digest, 'Candidate counter collision')
@@ -115,15 +115,15 @@ def publish(root, env=None, client=None, execute=run):
         if existing is None:
             execute(['oras','cp','--from-oci-layout',str(root/'oci')+'@'+digest,
                      REPOSITORY+':'+candidate,'--to-registry-config',config])
-        # Read every blob back before exposing a moving channel alias.
+        # Read every blob back before exposing latest.
         fetched = fetch_test(REPOSITORY,candidate,'0.24.0',scratch/'candidate',client)
         b.require(fetched['bundle_reference'] == reference, 'Published candidate differs from qualified bytes')
         advance = previous is None or int(previous['candidate'].rsplit('.',1)[1]) <= int(candidate.rsplit('.',1)[1])
-        b.require(client.optional_manifest('test') == current, 'Test channel changed; retry under the shared publication lock')
+        b.require(client.optional_manifest('latest') == current, 'The latest tag changed; retry under the shared publication lock')
         if advance and current != digest:
-            execute(['oras','tag',reference,'test','--registry-config',config])
+            execute(['oras','tag',reference,'latest','--registry-config',config])
         if advance:
-            fetched = fetch_test(REPOSITORY,'test','0.24.0',scratch/'channel',client)
+            fetched = fetch_test(REPOSITORY,'latest','0.24.0',scratch/'channel',client)
             b.require(fetched['bundle_reference'] == reference, 'Test alias read-back differs')
     return {'schema':1,'repository':REPOSITORY,'candidate':candidate,'bundle_reference':reference,
             'source_revision':lock['source_revision'],'run_id':env['GITHUB_RUN_ID'],

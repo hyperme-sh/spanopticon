@@ -42,7 +42,7 @@ class QualifyTests(unittest.TestCase):
             return self.portal_html
 
     def add_portal_component(self, repo=PORTAL_IMAGE):
-        image=repo+':test'
+        image=repo+':latest'
         portal={'image':image,'version':'0.1.0','source_revision':'1'*40,'image_digest':MANIFEST_DIGEST}
         self.declaration['components']['portal']=portal
         self.compose['services']['portal']={'image':image,'healthcheck':{'test':['CMD','node','--version']}}
@@ -64,7 +64,7 @@ class QualifyTests(unittest.TestCase):
         variable='SPANOPTICON_SECRET_VERIFICATION_TEST_CLIENT_FILE'
         self.assertEqual(Path(os.environ[variable]).read_text(),'synthetic-secret')
         lock=json.loads((layout/'deployment.lock.json').read_text())
-        return {'schema':1,'channel':'test','engine':engine,'name':name,'context':kwargs['context'],
+        return {'schema':1,'channel':'latest','engine':engine,'name':name,'context':kwargs['context'],
                 'bundle_reference':lock['bundle_reference'],'candidate':lock['candidate'],
                 'images':{n:c['image'] for n,c in lock['components'].items()},
                 'result':'tool-wait-succeeded','rendered_sha256':'d'*64,
@@ -141,7 +141,7 @@ class QualifyTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'resolve image digests at pull time'):
                     qualification_image_digests({'service': {**component, 'image_digest': MANIFEST_DIGEST}})
                 with self.assertRaisesRegex(ValueError, 'explicit semver tag'):
-                    qualification_image_digests({'service': {**component, 'image': repository + ':test'}})
+                    qualification_image_digests({'service': {**component, 'image': repository + ':latest'}})
 
     def test_missing_reviewed_digest_prevents_pulls_and_credential_mounts(self):
         del self.declaration['components']['api']['image_digest']

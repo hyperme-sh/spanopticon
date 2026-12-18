@@ -76,11 +76,13 @@ class EnterpriseBundles(TestCase):
                         expected.append(path)
                         self.assertEqual(archive.extractfile(path).read(), (PRESETS / path).read_bytes())
                     self.assertCountEqual(archive.getnames(), expected)
-                selected = bundle.resolve(profile, "test", client)
+                with self.assertRaises(ValueError):
+                    bundle.resolve(profile, "test", client)
+                selected = bundle.resolve(profile, "latest", client)
                 self.assertEqual(selected["candidate"], TAG)
                 self.assertEqual(selected["bundle_reference"], first)
                 self.assertRegex(selected["images"]["haproxy"], r"^docker\.io/library/haproxy:[0-9]+\.[0-9]+-alpine$")
-                self.assertTrue(all(image.endswith(":test") for name, image in selected["images"].items()
+                self.assertTrue(all(image.endswith(":latest") for name, image in selected["images"].items()
                                     if name != "haproxy"))
                 with self.assertRaisesRegex(ValueError, "identity differs"):
                     bundle.resolve(profile, "0.24.0-test.8", client)
@@ -127,9 +129,9 @@ class EnterpriseBundles(TestCase):
         self.assertEqual((root, profile, candidate, revision), (PRESETS, "spanopticon", TAG, SHA))
         registry.assert_called_once_with(repo, "unit", "unit")
         self.assertEqual([call.args[:2] for call in resolve.call_args_list],
-                         [("spanopticon", TAG), ("spanopticon", "test")])
+                         [("spanopticon", TAG), ("spanopticon", "latest")])
         self.assertIn(f"{repo}:{TAG}", run.call_args_list[1].args[0])
-        self.assertEqual(run.call_args_list[2].args[0][:4], ["oras", "tag", reference, "test"])
+        self.assertEqual(run.call_args_list[2].args[0][:4], ["oras", "tag", reference, "latest"])
 
     def test_the_crypto_sdk_is_not_a_publishable_base_preset(self):
         self.assertCountEqual(bundle.PROFILES, ("s3rch", "hyperme", "spanopticon"))
@@ -274,7 +276,7 @@ class EnterprisePresetRender(TestCase):
         self.assertNotIn("@", image)
         repository, tag = image.rsplit(":", 1)
         self.assertEqual(repository, "ghcr.io/hyperme-sh/hypermesh-plane/core")
-        self.assertEqual(tag, "test")
+        self.assertEqual(tag, "latest")
 
     def test_hosted_payment_requires_an_explicit_selection(self):
         enabled = ("portal", "payment", "verification")

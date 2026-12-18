@@ -24,7 +24,7 @@ environment. Follow the Verification deployment instructions when enabling it.
 The Spanopticon bundle includes `compose.opensource.yaml` and
 `helm/values.opensource.yaml`. Both start Portal, Edge, Auth, User, ACL, Storage,
 Gateway and Plane Core using the versioned public images listed in those files.
-The separately documented TEST templates continue to track their moving channels.
+The separately documented TEST templates continue to track each service’s `latest` tag.
 
 Provision PostgreSQL for Plane and an OIDC issuer you operate. Give only Plane
 the database credentials. Configure Auth, User, ACL, Storage and Payment with
@@ -90,9 +90,9 @@ Plane accepts three `ACCOUNTING_BACKEND` settings.
 - `http` uses the configured accounting service. Set `ACCOUNTING_URL` and
   supply `ACCOUNTING_TOKEN` through the service's secret configuration.
 
-Plane runs the public core image, `ghcr.io/hyperme-sh/hypermesh-plane/core:test`,
+Plane runs the public core image, `ghcr.io/hyperme-sh/hypermesh-plane/core:latest`,
 in both Compose (`PLANE_IMAGE`) and Helm (`services.plane.image`). It follows
-plane's moving TEST channel, pulls without registry credentials and does not
+Plane's `latest` tag, pulls without registry credentials and does not
 include the billing package. Select plane images by tag, not digest.
 
 Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
@@ -240,19 +240,17 @@ infrastructure owner.
 
 ## Download a TEST bundle
 
-Each preset has its own GHCR package. Pull the moving `test` tag to get the
+Each preset has its own GHCR package. Pull the `latest` tag to get the
 latest published configuration, or substitute its published `0.24.0-test.N`
 tag to retrieve a specific version.
 
 ```sh
-oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:test
-oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:test
-oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:test
+oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:latest
+oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:latest
+oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:latest
 ```
 
 Extract the downloaded preset archive and run the matching Compose or Helm
 command above. The separate `bundle.json` records the exact configuration tag
 and the service image tags the files use. The bundle and service tags move
-independently. Today the presets follow the latest image on each configured TEST
-channel. After the v0.24 development line, the presets will recommend a specific
-major-version channel for each service.
+independently. Each TEST service tracks its own `latest` tag.

@@ -1,8 +1,8 @@
 # Add this one-shot service to deployment startup after owner migrations/readiness.
-# The supplied image follows the existing moving TEST channel.
+# The supplied image follows latest for TEST.
 services:
   startup-identity:
-    image: ${STARTUP_IMAGE:?Provide the moving TEST startup image}
+    image: ${STARTUP_IMAGE:?Provide the startup image tagged latest}
     pull_policy: always
     user: '65532:65532'
     read_only: true
