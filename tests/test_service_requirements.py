@@ -43,7 +43,7 @@ class ServiceRequirementsTests(TestCase):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         index = yaml.safe_load((docs / "manifest.yaml").read_text())
         clients = {"auth", "user", "acl", "storage", "payment"}
-        self.assertTrue(clients | {"plane"} <= {item["name"] for item in index["services"]})
+        self.assertLessEqual(clients | {"plane"}, {item["name"] for item in index["services"]})
         for item in index["services"]:
             with self.subTest(service=item["name"]):
                 doc = yaml.safe_load((docs / item["detail"]).read_text())
