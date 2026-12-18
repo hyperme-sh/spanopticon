@@ -1,5 +1,5 @@
 service: hyperme-web
-image: ${HYPERME_WEB_IMAGE:-acrfybercg47.azurecr.io/hypermesh/web:test}
+image: ${HYPERME_WEB_IMAGE}
 source_repo: hyperme-sh/hypermesh-web
 source_docs:
   - profiles/enterprise/README.md#compose
@@ -11,10 +11,10 @@ helm:
   image_value: services.hyperme-web.image
 requirements:
   - name: HYPERME_WEB_IMAGE
-    delivery: environment
+    delivery: compose_host
     required: false
     purpose: Compose interpolation override for the Hyperme.sh web container image reference.
-    notes: Default image is in a private registry; set to a tag you can pull before docker compose up.
+    notes: Set this in the Compose interpolation environment to a published image you can pull.
   - name: SPANOPTICON_CONFIG_DIR/hyperme-web.env
     delivery: env_file
     required: false

@@ -14,11 +14,16 @@ requirements:
     required: true
     purpose: Authentication service configuration for Compose deployments.
     notes: For s3r.ch sign-in, see profiles/enterprise/README.md#s3rch-sign-in.
-  - name: DATABASE_URL
+  - name: HYPERMESH_PLANE_URL
     delivery: environment
     required: true
-    purpose: Auth owner PostgreSQL database (postgresql+asyncpg URL).
-    notes: SIWE and issuance metadata use this database; provision a dedicated DB per environment.
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
   - name: KEYCLOAK_ISSUER
     delivery: environment
     required: true

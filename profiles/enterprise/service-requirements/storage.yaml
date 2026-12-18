@@ -13,12 +13,17 @@ requirements:
     delivery: env_file
     required: true
     purpose: Storage-only process settings (distinct from monolithic controlplane-core).
-    notes: Run schema migration job with migrate.py before serving; service does not auto-migrate.
-  - name: DATABASE_URL
+    notes: Storage uses the Plane HTTP API for shared state.
+  - name: HYPERMESH_PLANE_URL
     delivery: environment
     required: true
-    purpose: PostgreSQL URL for the storage runtime role with tenant RLS enforced.
-    notes: Provision schema and runtime role via controlplane-db migrations and Terraform.
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
   - name: API_KEY_EXCHANGE_JWT_SECRET
     delivery: secret_file
     required: true

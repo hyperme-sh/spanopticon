@@ -53,6 +53,22 @@ Interpolation variables such as `HYPERME_WEB_IMAGE`, `PLANE_ACCOUNTING_BACKEND`,
 and image overrides live in the shell environment or a compose `--env-file` that
 is separate from per-service `*.env` files.
 
+## Plane connection
+
+Plane owns the only Hypermesh PostgreSQL database. Supply `DATABASE_URL` only
+in `plane.env`. Auth, User, ACL, Storage and Payment call Plane over HTTP.
+Set both variables below in each enabled client's environment file
+(`auth.env`, `user.env`, `acl.env`, `storage.env` and `payment.env`).
+
+```dotenv
+HYPERMESH_PLANE_URL=http://plane:8000
+PLANE_SERVICE_URL=http://plane:8000
+```
+
+The example uses Compose service discovery. If Plane runs elsewhere, set
+both values to its reachable API origin. For Helm, use the corresponding
+service settings and keep the database credential in `plane-secrets`.
+
 ## Compose secrets (file delivery)
 
 When a detail file marks `delivery: secret_file`, prefer Docker Compose
@@ -65,8 +81,8 @@ Typical patterns:
 
 1. **Env file only** — put `KEY=value` lines in `SPANOPTICON_CONFIG_DIR/<service>.env`
    when the value is not a file path.
-2. **File path in env** — set `DATABASE_URL_FILE=/run/secrets/database-url` in
-   the service env file and mount the secret at `/run/secrets/database-url`.
+2. **File path in env** — set `VERIFICATION_KEY_FILE=/run/secrets/verification-key` in
+   `verification.env` and mount the secret at `/run/secrets/verification-key`.
 3. **Compose secret** — declare a secret in an override file and map it into the
    service `secrets:` section; reference the mount path in `*_FILE` variables.
 
@@ -88,7 +104,7 @@ to Secret volume mounts and `*_FILE` environment variables pointing at those pat
 2. Read `manifest.yaml` for the service list in that preset.
 3. For each enabled service, open its detail YAML and provision required settings
    in `SPANOPTICON_CONFIG_DIR` (or Helm Secrets).
-4. Follow linked `source_docs` for databases, Keycloak clients, and migrations.
+4. Follow linked `source_docs` for Plane setup and Keycloak clients.
 5. Start Compose from `profiles/enterprise/` with the documented `--profile`
    flags and optional HAProxy override.
 

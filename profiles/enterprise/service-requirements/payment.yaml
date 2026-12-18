@@ -13,21 +13,16 @@ requirements:
     required: true
     purpose: Compose loads all payment settings from this file via env_file.
     notes: Create the file before enabling --profile payment.
-  - name: DATABASE_URL
+  - name: HYPERMESH_PLANE_URL
     delivery: environment
-    required: one_of:payment_database_url
-    purpose: PostgreSQL URL for the payment-owned schema; verified at container startup before the app process starts.
-    notes: Must use a nonprivileged role on a dedicated schema. See entrypoint verify().
-  - name: DATABASE_URL_FILE
-    delivery: secret_file
-    required: one_of:payment_database_url
-    purpose: File containing DATABASE_URL; expanded into DATABASE_URL before startup checks.
-    notes: Mounted path or Compose secret target readable by the container user.
-  - name: PAYMENT_DATABASE_MANAGED_IDENTITY_CLIENT_ID
+    required: true
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
     delivery: environment
-    required: false
-    purpose: When set, runs managed-identity database bootstrap before startup verification.
-    notes: Azure deployments only; skips normal verify path until bootstrap completes.
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
   - name: "*_SECRET_FILE"
     delivery: secret_file
     required: false

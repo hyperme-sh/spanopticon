@@ -1,5 +1,5 @@
 service: s3rch-web
-image: ${S3RCH_WEB_IMAGE:-ghcr.io/fyberlabs/s3r.ch:test}
+image: ${S3RCH_WEB_IMAGE}
 source_repo: FyberLabs/s3r.ch
 source_docs:
   - docs/configuration.md
@@ -11,11 +11,16 @@ helm:
   secret: s3rch-web-secrets
   data_volume: s3rch-data
 requirements:
+  - name: S3RCH_WEB_IMAGE
+    delivery: compose_host
+    required: false
+    purpose: Override the s3r.ch web image before Compose renders the preset.
+    notes: Choose a published image tag in the shell or Compose --env-file.
   - name: SPANOPTICON_CONFIG_DIR/s3rch-web.env
     delivery: env_file
     required: true
     purpose: Primary configuration for the s3r.ch web process in enterprise Compose.
-    notes: Maps to S3RCH_* and PANOPTICON_* variables documented in FyberLabs/s3r.ch.
+    notes: Configure web settings and optional TURN, Oracles and Payments connections here.
   - name: S3RCH_SESSION_SIGNING_KEY_FILE
     delivery: secret_file
     required: false
@@ -36,7 +41,7 @@ requirements:
   - name: S3RCH_OAUTH_ISSUER
     delivery: environment
     required: false
-    purpose: OIDC issuer for Panopticon-linked login provider.
+    purpose: OIDC issuer for the configured login provider.
     notes: Unset leaves SIWE-only login unless S3RCH_LOGIN_PROVIDERS overrides.
   - name: PANOPTICON_TENANT_ID
     delivery: environment
@@ -46,7 +51,7 @@ requirements:
   - name: PANOPTICON_API_KEY
     delivery: secret_file
     required: false
-    purpose: X-Api-Key for optional Panopticon product integrations.
+    purpose: X-Api-Key for optional TURN, Oracles and Payments requests.
     notes: Server-only; never expose in browser bundles.
   - name: S3RCH_SERVICE_CREDENTIAL_FILE
     delivery: secret_file

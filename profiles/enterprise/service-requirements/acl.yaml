@@ -12,13 +12,18 @@ requirements:
   - name: SPANOPTICON_CONFIG_DIR/acl.env
     delivery: env_file
     required: true
-    purpose: ACL owner database and SociACL witness configuration.
+    purpose: Plane connection and SociACL witness configuration.
     notes: Network genesis and statement routes need additional JSON binding files documented in the service README.
-  - name: DATABASE_URL
+  - name: HYPERMESH_PLANE_URL
     delivery: environment
     required: true
-    purpose: PostgreSQL URL for ACL owner schema (postgresql+psycopg or async variant per image).
-    notes: Use a dedicated schema; runtime role must not bypass RLS.
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
   - name: KEYCLOAK_ISSUER
     delivery: environment
     required: true

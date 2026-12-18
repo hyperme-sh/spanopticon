@@ -16,12 +16,17 @@ requirements:
     delivery: env_file
     required: true
     purpose: User directory and operator API configuration.
-    notes: s3r.ch shared sign-in requires DATABASE_URL here; see enterprise README.
-  - name: DATABASE_URL
+    notes: For s3r.ch shared sign-in, point User and Auth at the same Plane endpoint.
+  - name: HYPERMESH_PLANE_URL
     delivery: environment
     required: true
-    purpose: User owner PostgreSQL database (postgresql+asyncpg URL).
-    notes: Follow User Service startup instructions for schema initialization.
+    purpose: Base URL for the Plane HTTP API on the service network.
+    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Plane endpoint for service calls.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
   - name: KEYCLOAK_ISSUER
     delivery: environment
     required: true
