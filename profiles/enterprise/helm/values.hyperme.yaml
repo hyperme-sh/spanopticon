@@ -1,6 +1,6 @@
 services:
   hyperme-web:
     enabled: true
-    image: acrfybercg47.azurecr.io/hypermesh/web:test
+    image: acrfybercg47.azurecr.io/hypermesh/web:latest
     port: 8080
     healthPath: /api/health

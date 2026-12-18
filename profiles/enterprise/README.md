@@ -24,7 +24,7 @@ environment. Follow the Verification deployment instructions when enabling it.
 The Spanopticon bundle includes `compose.opensource.yaml` and
 `helm/values.opensource.yaml`. Both start Portal, Edge, Auth, User, ACL, Storage,
 Gateway and Plane Core using the versioned public images listed in those files.
-The separately documented TEST templates continue to track their moving channels.
+The separately documented TEST templates continue to track each owner’s `latest` tag.
 
 Provision PostgreSQL for Plane and an OIDC issuer you operate. Give only Plane
 the database credentials. Configure Auth, User, ACL, Storage and Payment with
@@ -90,7 +90,7 @@ Plane accepts three `ACCOUNTING_BACKEND` settings.
 - `http` uses the configured accounting service. Set `ACCOUNTING_URL` and
   supply `ACCOUNTING_TOKEN` through the service's secret configuration.
 
-Plane runs the public core image, `ghcr.io/hyperme-sh/hypermesh-plane/core:test`,
+Plane runs the public core image, `ghcr.io/hyperme-sh/hypermesh-plane/core:latest`,
 in both Compose (`PLANE_IMAGE`) and Helm (`services.plane.image`). It follows
 plane's moving TEST channel, pulls without registry credentials and does not
 include the billing package. Select plane images by tag, not digest.
@@ -245,9 +245,9 @@ latest published configuration, or substitute its published `0.24.0-test.N`
 tag to retrieve a specific version.
 
 ```sh
-oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:test
-oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:test
-oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:test
+oras pull ghcr.io/hyperme-sh/spanopticon-config-s3rch:latest
+oras pull ghcr.io/hyperme-sh/spanopticon-config-hyperme:latest
+oras pull ghcr.io/hyperme-sh/spanopticon-config-spanopticon:latest
 ```
 
 Extract the downloaded preset archive and run the matching Compose or Helm

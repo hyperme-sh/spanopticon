@@ -80,7 +80,7 @@ class EnterpriseBundles(TestCase):
                 self.assertEqual(selected["candidate"], TAG)
                 self.assertEqual(selected["bundle_reference"], first)
                 self.assertRegex(selected["images"]["haproxy"], r"^docker\.io/library/haproxy:[0-9]+\.[0-9]+-alpine$")
-                self.assertTrue(all(image.endswith(":test") for name, image in selected["images"].items()
+                self.assertTrue(all(image.endswith(":latest") for name, image in selected["images"].items()
                                     if name != "haproxy"))
                 with self.assertRaisesRegex(ValueError, "identity differs"):
                     bundle.resolve(profile, "0.24.0-test.8", client)

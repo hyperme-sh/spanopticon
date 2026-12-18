@@ -1,7 +1,7 @@
 # Disposable core-plane deployment qualification
 
 The Compose project and Helm chart default to
-`ghcr.io/hyperme-sh/hypermesh-plane/core:test` for the migration and Plane
+`ghcr.io/hyperme-sh/hypermesh-plane/core:latest` for the migration and Plane
 containers. This billing-free image follows Plane's moving TEST channel and
 pulls without registry credentials. Both assets create a fresh disposable
 PostgreSQL database, explicitly provision platform/events/hypermesh owner chains,

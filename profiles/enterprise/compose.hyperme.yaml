@@ -1,6 +1,6 @@
 services:
   hyperme-web:
-    image: ${HYPERME_WEB_IMAGE:-acrfybercg47.azurecr.io/hypermesh/web:test}
+    image: ${HYPERME_WEB_IMAGE:-acrfybercg47.azurecr.io/hypermesh/web:latest}
     pull_policy: always
     restart: unless-stopped
     expose: ["8080"]
