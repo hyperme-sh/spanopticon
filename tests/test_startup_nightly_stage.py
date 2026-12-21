@@ -1,9 +1,8 @@
 """Startup nightly fixture staging contract."""
 import base64
-import gzip
 import io
 import json
-import stat
+import os
 import tarfile
 import tempfile
 import unittest
@@ -135,3 +134,28 @@ class StartupFixtureStageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "STARTUP_IDENTITY_FIXTURE_BUNDLE"):
                 stage_fixtures.stage({"TMPDIR": temporary})
+
+    def test_written_manifest_paths_are_absolute_from_any_cwd(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            environment = {
+                "TMPDIR": temporary,
+                "STARTUP_IDENTITY_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(_identity_envelope()).encode()
+                ).decode(),
+                "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(_consumers_envelope()).encode()
+                ).decode(),
+            }
+            root = stage_fixtures.stage(environment)
+            previous = os.getcwd()
+            try:
+                os.chdir("/")
+                for name in ("fixture.json", "consumers.json"):
+                    document = json.loads((root / name).read_text())
+                    for path in stage_fixtures.collect_manifest_paths(document):
+                        selected = Path(path)
+                        self.assertTrue(selected.is_absolute(), path)
+                        self.assertTrue(selected.exists(), path)
+                        self.assertIn(root.resolve(), selected.resolve().parents)
+            finally:
+                os.chdir(previous)

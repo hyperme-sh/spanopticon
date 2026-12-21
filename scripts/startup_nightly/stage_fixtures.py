@@ -13,6 +13,20 @@ from typing import Any
 
 _PRIVATE_MODE = stat.S_IRUSR | stat.S_IWUSR
 _DIR_MODE = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
+_FIXTURE_PATH_KEYS = (
+    "broker_token_file",
+    "same_email_token_file",
+    "consumer_key_file",
+    "state_dir",
+)
+_ENV_PATH_KEYS = frozenset({
+    "STARTUP_IDENTITY_CONFIG_FILE",
+    "STARTUP_USER_TOKEN_FILE",
+    "STARTUP_AUTH_TOKEN_FILE",
+    "STARTUP_ACL_TOKEN_FILE",
+    "STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE",
+    "STARTUP_ENTRA_CLIENT_SECRET_FILE",
+})
 
 
 def _safe_relative_path(relative: str) -> str:
@@ -84,6 +98,45 @@ def materialize_files(root: Path, files: dict[str, bytes]) -> None:
         target.chmod(_PRIVATE_MODE)
 
 
+def _resolve_under_root(root: Path, value: str) -> Path:
+    path = Path(value)
+    root_resolved = root.resolve()
+    if path.is_absolute():
+        resolved = path.resolve(strict=False)
+        if resolved != root_resolved and root_resolved not in resolved.parents:
+            raise ValueError(f"path outside staging root: {value}")
+        return resolved
+    return (root_resolved / _safe_relative_path(value)).resolve()
+
+
+def absolutize_document_paths(root: Path, document: dict) -> dict:
+    staged = json.loads(json.dumps(document))
+    for key in _FIXTURE_PATH_KEYS:
+        if key not in staged:
+            continue
+        staged[key] = str(_resolve_under_root(root, str(staged[key])))
+    environment = staged.get("environment")
+    if isinstance(environment, dict):
+        for key in _ENV_PATH_KEYS:
+            value = environment.get(key)
+            if isinstance(value, str) and value.strip():
+                environment[key] = str(_resolve_under_root(root, value))
+    return staged
+
+
+def collect_manifest_paths(document: dict) -> list[str]:
+    paths: list[str] = []
+    for key in _FIXTURE_PATH_KEYS:
+        if key in document:
+            paths.append(str(document[key]))
+    environment = document.get("environment") or {}
+    for key in _ENV_PATH_KEYS:
+        value = environment.get(key)
+        if isinstance(value, str) and value.strip():
+            paths.append(value)
+    return paths
+
+
 def required_file_paths(kind: str, document: dict) -> list[str]:
     environment = document.get("environment") or {}
     paths: list[str] = []
@@ -102,13 +155,13 @@ def required_file_paths(kind: str, document: dict) -> list[str]:
 
 
 def ensure_referenced_files(root: Path, kind: str, document: dict) -> None:
-    for relative in required_file_paths(kind, document):
-        target = root / _safe_relative_path(relative)
+    for reference in required_file_paths(kind, document):
+        target = _resolve_under_root(root, reference)
         if not target.is_file():
-            raise ValueError(f"missing staged file: {relative}")
+            raise ValueError(f"missing staged file: {reference}")
     state_dir = document.get("state_dir")
     if state_dir:
-        path = root / _safe_relative_path(str(state_dir))
+        path = _resolve_under_root(root, str(state_dir))
         path.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
 
 
@@ -131,8 +184,10 @@ def stage_bundle(
     else:
         files.pop("consumers.json", None)
     materialize_files(root, files)
-    _write_manifest(root, manifest_name, document)
     ensure_referenced_files(root, kind, document)
+    document = absolutize_document_paths(root, document)
+    ensure_referenced_files(root, kind, document)
+    _write_manifest(root, manifest_name, document)
 
 
 def stage(env: dict | None = None) -> Path:
