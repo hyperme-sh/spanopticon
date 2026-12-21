@@ -1,6 +1,10 @@
 """Startup nightly fixture staging contract."""
 import base64
+import gzip
+import io
 import json
+import stat
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,24 +12,124 @@ from pathlib import Path
 from scripts.startup_nightly import stage_fixtures
 
 
+def _identity_envelope(extra_files: dict | None = None) -> dict:
+    files = {
+        "mapping.json": json.dumps({"binding": {"version": 1}}),
+        "broker.token": "broker-secret",
+        **(extra_files or {}),
+    }
+    return {
+        "fixture": {
+            "owner": "hyperme-sh/spanopticon",
+            "isolated": True,
+            "broker_token_file": "broker.token",
+            "foreign_organization_id": "00000000-0000-4000-8000-000000009999",
+            "state_dir": "state",
+            "environment": {
+                "STARTUP_IDENTITY_CONFIG_FILE": "mapping.json",
+                "STARTUP_AUTH_URL": "https://auth.test.hyperme.sh",
+            },
+        },
+        "files": files,
+    }
+
+
+def _consumers_envelope() -> dict:
+    return {
+        "consumers": {
+            "owner": "hyperme-sh/spanopticon",
+            "isolated": True,
+            "broker_token_file": "broker.token",
+            "same_email_token_file": "same.token",
+            "consumer_key_file": "key.secret",
+            "state_dir": "consumer-state",
+            "foreign_organization_id": "00000000-0000-4000-8000-000000009995",
+            "environment": {"STARTUP_IDENTITY_CONFIG_FILE": "mapping.json"},
+            "targets": {},
+            "consumer_urls": {},
+        },
+        "files": {
+            "mapping.json": json.dumps({"binding": {"version": 1}}),
+            "broker.token": "broker-secret",
+            "same.token": "other-secret",
+            "key.secret": "prefix.secret",
+        },
+    }
+
+
 class StartupFixtureStageTests(unittest.TestCase):
-    def test_stage_writes_json_under_tmpdir(self):
-        identity = {"owner": {"id": "fixture"}}
-        consumers = {"consumers": []}
+    def test_stage_materializes_bundle_files_with_private_mode(self):
         with tempfile.TemporaryDirectory() as temporary:
             environment = {
                 "TMPDIR": temporary,
                 "STARTUP_IDENTITY_FIXTURE_BUNDLE": base64.b64encode(
-                    json.dumps(identity).encode()
+                    json.dumps(_identity_envelope()).encode()
                 ).decode(),
                 "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
-                    json.dumps(consumers).encode()
+                    json.dumps(_consumers_envelope()).encode()
                 ).decode(),
             }
             root = stage_fixtures.stage(environment)
-            self.assertEqual(root, Path(temporary) / "startup-owner-fixture")
-            self.assertEqual(json.loads((root / "fixture.json").read_text()), identity)
-            self.assertEqual(json.loads((root / "consumers.json").read_text()), consumers)
+            broker = root / "broker.token"
+            self.assertTrue(broker.is_file())
+            self.assertEqual(broker.stat().st_mode & 0o777, 0o600)
+            self.assertTrue((root / "state").is_dir())
+
+    def test_refuses_path_traversal_in_bundle(self):
+        envelope = _identity_envelope({"../escape": "x"})
+        with tempfile.TemporaryDirectory() as temporary:
+            environment = {
+                "TMPDIR": temporary,
+                "STARTUP_IDENTITY_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(envelope).encode()
+                ).decode(),
+                "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(_consumers_envelope()).encode()
+                ).decode(),
+            }
+            with self.assertRaisesRegex(ValueError, "path refused"):
+                stage_fixtures.stage(environment)
+
+    def test_fails_when_referenced_file_missing(self):
+        envelope = _identity_envelope()
+        del envelope["files"]["broker.token"]
+        with tempfile.TemporaryDirectory() as temporary:
+            environment = {
+                "TMPDIR": temporary,
+                "STARTUP_IDENTITY_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(envelope).encode()
+                ).decode(),
+                "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(_consumers_envelope()).encode()
+                ).decode(),
+            }
+            with self.assertRaisesRegex(ValueError, "missing staged file"):
+                stage_fixtures.stage(environment)
+
+    def test_tar_gz_bundle_extracts_fixture_and_files(self):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            identity = _identity_envelope()["fixture"]
+            data = json.dumps(identity).encode()
+            info = tarfile.TarInfo("fixture.json")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+            for name, content in _identity_envelope()["files"].items():
+                payload = content if isinstance(content, bytes) else content.encode()
+                member = tarfile.TarInfo(name)
+                member.size = len(payload)
+                archive.addfile(member, io.BytesIO(payload))
+        identity_b64 = base64.b64encode(buffer.getvalue()).decode()
+        with tempfile.TemporaryDirectory() as temporary:
+            environment = {
+                "TMPDIR": temporary,
+                "STARTUP_IDENTITY_FIXTURE_BUNDLE": identity_b64,
+                "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(_consumers_envelope()).encode()
+                ).decode(),
+            }
+            root = stage_fixtures.stage(environment)
+            self.assertTrue((root / "mapping.json").is_file())
 
     def test_refuses_missing_bundles(self):
         with tempfile.TemporaryDirectory() as temporary:

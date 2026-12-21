@@ -1,11 +1,138 @@
-"""Stage private startup nightly fixtures under \$TMPDIR/startup-owner-fixture."""
+"""Stage private startup nightly fixtures under $TMPDIR/startup-owner-fixture."""
 from __future__ import annotations
 
 import base64
+import gzip
+import io
 import json
 import os
 import stat
+import tarfile
 from pathlib import Path
+from typing import Any
+
+_PRIVATE_MODE = stat.S_IRUSR | stat.S_IWUSR
+_DIR_MODE = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
+
+
+def _safe_relative_path(relative: str) -> str:
+    value = relative.strip().replace("\\", "/")
+    if not value or value.startswith("/") or ".." in Path(value).parts:
+        raise ValueError(f"path refused: {relative}")
+    return value
+
+
+def _decode_file_entry(value: Any) -> bytes:
+    if isinstance(value, str):
+        return value.encode()
+    if isinstance(value, dict) and isinstance(value.get("base64"), str):
+        return base64.b64decode(value["base64"], validate=True)
+    raise ValueError("file entry refused")
+
+
+def _parse_json_bundle(raw: bytes, *, consumers: bool) -> tuple[dict, dict[str, bytes]]:
+    data = json.loads(raw)
+    if isinstance(data, dict) and ("fixture" in data or "consumers" in data or "files" in data):
+        document_key = "consumers" if consumers else "fixture"
+        if document_key not in data:
+            raise ValueError(f"bundle missing {document_key}")
+        document = data[document_key]
+        files = {k: _decode_file_entry(v) for k, v in (data.get("files") or {}).items()}
+        return document, files
+    if not isinstance(data, dict):
+        raise ValueError("bundle document must be a JSON object")
+    return data, {}
+
+
+def _extract_tar_gz(raw: bytes) -> dict[str, bytes]:
+    extracted: dict[str, bytes] = {}
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gzipped:
+        with tarfile.open(fileobj=gzipped, mode="r:") as archive:
+            for member in archive.getmembers():
+                if not member.isfile():
+                    continue
+                name = member.name.replace("\\", "/").lstrip("./")
+                _safe_relative_path(name)
+                payload = archive.extractfile(member)
+                if payload is None:
+                    raise ValueError(f"archive member unreadable: {name}")
+                content = payload.read(2_000_000)
+                if len(content) >= 2_000_000:
+                    raise ValueError(f"archive member too large: {name}")
+                extracted[name] = content
+    return extracted
+
+
+def decode_bundle(payload: str, *, consumers: bool) -> tuple[dict, dict[str, bytes]]:
+    raw = base64.b64decode(payload.strip(), validate=True)
+    if raw[:2] == b"\x1f\x8b":
+        files = _extract_tar_gz(raw)
+        manifest = "consumers.json" if consumers else "fixture.json"
+        if manifest not in files:
+            raise ValueError(f"{manifest} missing from bundle archive")
+        document = json.loads(files.pop(manifest))
+        return document, files
+    return _parse_json_bundle(raw, consumers=consumers)
+
+
+def materialize_files(root: Path, files: dict[str, bytes]) -> None:
+    for relative, content in files.items():
+        safe = _safe_relative_path(relative)
+        target = root / safe
+        target.parent.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
+        target.write_bytes(content)
+        target.chmod(_PRIVATE_MODE)
+
+
+def required_file_paths(kind: str, document: dict) -> list[str]:
+    environment = document.get("environment") or {}
+    paths: list[str] = []
+    config_file = environment.get("STARTUP_IDENTITY_CONFIG_FILE")
+    if config_file:
+        paths.append(str(config_file))
+    if kind == "identity":
+        paths.append(str(document["broker_token_file"]))
+    else:
+        paths.extend([
+            str(document["broker_token_file"]),
+            str(document["same_email_token_file"]),
+            str(document["consumer_key_file"]),
+        ])
+    return paths
+
+
+def ensure_referenced_files(root: Path, kind: str, document: dict) -> None:
+    for relative in required_file_paths(kind, document):
+        target = root / _safe_relative_path(relative)
+        if not target.is_file():
+            raise ValueError(f"missing staged file: {relative}")
+    state_dir = document.get("state_dir")
+    if state_dir:
+        path = root / _safe_relative_path(str(state_dir))
+        path.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
+
+
+def _write_manifest(root: Path, name: str, document: dict) -> None:
+    target = root / name
+    target.write_bytes(json.dumps(document, sort_keys=True).encode())
+    target.chmod(_PRIVATE_MODE)
+
+
+def stage_bundle(
+    root: Path,
+    payload: str,
+    *,
+    manifest_name: str,
+    kind: str,
+) -> None:
+    document, files = decode_bundle(payload, consumers=(kind == "consumers"))
+    if manifest_name == "fixture.json":
+        files.pop("fixture.json", None)
+    else:
+        files.pop("consumers.json", None)
+    materialize_files(root, files)
+    _write_manifest(root, manifest_name, document)
+    ensure_referenced_files(root, kind, document)
 
 
 def stage(env: dict | None = None) -> Path:
@@ -22,13 +149,9 @@ def stage(env: dict | None = None) -> Path:
             "test GitHub Environment (Key Vault sync)."
         )
     root = Path(tmp).resolve(strict=True) / "startup-owner-fixture"
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name, payload in (("fixture.json", identity_payload), ("consumers.json", consumers_payload)):
-        target = root / name
-        raw = base64.b64decode(payload, validate=True)
-        json.loads(raw)
-        target.write_bytes(raw)
-        target.chmod(stat.S_IRUSR | stat.S_IWUSR)
+    root.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
+    stage_bundle(root, identity_payload, manifest_name="fixture.json", kind="identity")
+    stage_bundle(root, consumers_payload, manifest_name="consumers.json", kind="consumers")
     return root
 
 

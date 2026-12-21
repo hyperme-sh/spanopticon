@@ -50,18 +50,32 @@ jobs:
     env:
       TMPDIR: ${{ runner.temp }}
       NIGHTLY_SUITE: startup-identity
+      STARTUP_IDENTITY_ENABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
         run: python3 -m scripts.ci_scheduler.authorize
+      - name: Fetch pinned Keycloak owner tooling
+        id: keycloak_owner_tool
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          TOOLING=$(
+            python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
+            python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
+          )
+          echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
       - name: Stage startup owner fixtures
         env:
           STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
           STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup identity nightly
+        env:
+          STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
+          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.nightly --fixture "$TMPDIR/startup-owner-fixture/fixture.json" --output "$RUNNER_TEMP/startup-identity"
       - name: Report nightly failure
         if: failure()
@@ -82,18 +96,32 @@ jobs:
     env:
       TMPDIR: ${{ runner.temp }}
       NIGHTLY_SUITE: startup-consumers
+      STARTUP_IDENTITY_ENABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
         run: python3 -m scripts.ci_scheduler.authorize
+      - name: Fetch pinned Keycloak owner tooling
+        id: keycloak_owner_tool
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          TOOLING=$(
+            python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
+            python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
+          )
+          echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
       - name: Stage startup owner fixtures
         env:
           STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
           STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup consumers nightly
+        env:
+          STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
+          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.consumer_nightly --fixture "$TMPDIR/startup-owner-fixture/consumers.json" --output "$RUNNER_TEMP/startup-consumers"
       - name: Report nightly failure
         if: failure()
