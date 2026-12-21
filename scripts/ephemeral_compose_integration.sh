@@ -85,11 +85,16 @@ assert_healthy_project() {
 http_probe() {
   local service=$1
   local path=$2
-  local port protocol
-  for protocol in 8000 8080; do
-    if port=$(compose_cmd --project-name "$active_project" port "$service" "$protocol" 2>/dev/null | tail -1); then
-      curl -fsS --max-time 15 "http://$port$path" >/dev/null
-      return
+  local container port
+  container=$(compose_cmd --project-name "$active_project" ps -q "$service")
+  if [[ -z $container ]]; then
+    echo "Service $service is not running in project $active_project" >&2
+    return 1
+  fi
+  for port in 8000 8080; do
+    if docker run --rm --network "container:$container" curlimages/curl:8.12.1 \
+      -fsS --max-time 15 "http://127.0.0.1:${port}${path}" >/dev/null 2>&1; then
+      return 0
     fi
   done
   echo "Could not reach service $service in project $active_project" >&2

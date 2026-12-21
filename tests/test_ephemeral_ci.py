@@ -35,20 +35,35 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             config = Path(scratch) / "config"
             with patch("scripts.ephemeral_enterprise_test_config.discovery") as discovery:
-                discovery.return_value = {"jwks_uri": "http://issuer.example/jwks"}
+                discovery.return_value = {
+                    "jwks_uri": "http://127.0.0.1:8080/realms/minimum/protocol/openid-connect/certs",
+                }
                 from scripts import ephemeral_enterprise_test_config as generator
 
                 generator.materialize(
                     config,
-                    "http://issuer.example/realms/minimum",
+                    "http://keycloak:8080/realms/minimum",
                     "postgresql://x",
-                    discovery_issuer="http://localhost/realms/minimum",
+                    discovery_issuer="http://127.0.0.1:8080/realms/minimum",
                 )
             edge = (config / "edge.env").read_text()
-            self.assertIn("KEYCLOAK_ISSUER=http://issuer.example/realms/minimum", edge)
-            self.assertIn("KEYCLOAK_JWKS_URL=http://issuer.example/jwks", edge)
+            self.assertIn("KEYCLOAK_ISSUER=http://keycloak:8080/realms/minimum", edge)
+            self.assertIn(
+                "KEYCLOAK_JWKS_URL=http://keycloak:8080/realms/minimum/protocol/openid-connect/certs",
+                edge,
+            )
             plane = (config / "plane.env").read_text()
             self.assertIn("DATABASE_URL=postgresql://x", plane)
+
+    def test_discovery_rejects_untrusted_issuer_hosts(self):
+        from scripts.ephemeral_enterprise_test_config import assert_ci_issuer_url
+
+        with self.assertRaises(ValueError):
+            assert_ci_issuer_url("https://evil.example/realms/minimum")
+        with self.assertRaises(ValueError):
+            assert_ci_issuer_url("http://metadata.google.internal/")
+        assert_ci_issuer_url("http://127.0.0.1:8080/realms/minimum")
+        assert_ci_issuer_url("http://keycloak:8080/realms/minimum")
 
     def test_intake_prerequisite_guard_lists_missing_configuration(self):
         from scripts.check_intake_mirror_prerequisites import main as guard

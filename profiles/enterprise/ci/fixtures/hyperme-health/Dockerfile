@@ -7,5 +7,6 @@ RUN printf '%s\n' \
   '  res.writeHead(404); res.end();' \
   '}).listen(8080, "0.0.0.0");' \
   > server.mjs
+USER node
 EXPOSE 8080
 CMD ["node", "server.mjs"]

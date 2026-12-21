@@ -3,7 +3,9 @@
 import argparse
 import json
 import secrets
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlparse
 from urllib.request import urlopen
 
 SERVICE_ENV_FILES = (
@@ -22,9 +24,33 @@ SERVICE_ENV_FILES = (
 )
 
 
+def _allowed_ci_host(host: str) -> bool:
+    if host in {"keycloak", "localhost"}:
+        return True
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private or address.is_link_local
+
+
+def assert_ci_issuer_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme != "http":
+        raise ValueError("CI issuer URLs must use plain http against a disposable local issuer")
+    if parsed.username or parsed.password:
+        raise ValueError("CI issuer URLs must not embed credentials")
+    host = parsed.hostname
+    if not host or not _allowed_ci_host(host):
+        raise ValueError(f"CI issuer host is not permitted: {host!r}")
+
+
 def discovery(issuer: str) -> dict:
+    assert_ci_issuer_url(issuer)
     with urlopen(issuer.rstrip("/") + "/.well-known/openid-configuration", timeout=30) as response:
-        return json.load(response)
+        document = json.load(response)
+    assert_ci_issuer_url(document["jwks_uri"])
+    return document
 
 
 def write_env(directory: Path, name: str, values: dict[str, str]) -> None:
@@ -34,6 +60,7 @@ def write_env(directory: Path, name: str, values: dict[str, str]) -> None:
 
 
 def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_issuer: str | None = None) -> None:
+    assert_ci_issuer_url(issuer)
     document = discovery(discovery_issuer or issuer)
     jwks_url = document["jwks_uri"]
     if discovery_issuer and discovery_issuer != issuer:
