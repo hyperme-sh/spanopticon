@@ -27,8 +27,8 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          mapfile -t projects < <(docker ps -a --format '{{index .Labels "com.docker.compose.project"}}' |
-            sort -u | grep -E '^enterprise-' || true)
+          mapfile -t projects < <(docker compose ls -a --format json 2>/dev/null |
+            python3 -c 'import json,sys; [print(item["Name"]) for line in sys.stdin for item in [json.loads(line)] if item.get("Name","").startswith("enterprise-")]' || true)
           for project in "${projects[@]}"; do
             docker compose --project-name "$project" down --volumes --remove-orphans || true
           done

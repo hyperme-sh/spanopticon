@@ -1,0 +1,3 @@
+services:
+  hyperme-web:
+    pull_policy: never

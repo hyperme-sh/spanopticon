@@ -117,7 +117,7 @@ done
 run_preset s3rch
 compose_cmd --project-name "$active_project" ps --status running | grep -q 's3rch-web'
 down_active
-HYPERME_WEB_IMAGE="$hyperme_image" run_preset hyperme
+HYPERME_WEB_IMAGE="$hyperme_image" run_preset hyperme -f "$enterprise/ci/hyperme.local.yaml"
 http_probe hyperme-web /api/health
 down_active
 run_preset spanopticon --profile gateway
