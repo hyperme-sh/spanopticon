@@ -93,6 +93,8 @@ def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_i
         elif service == "gateway":
             lines.update(
                 {
+                    "PORT": "8000",
+                    "FASTAPI_ENV": "production",
                     "HYPERMESH_GATEWAY_SERVICE_SECRET": gateway_secret,
                     "HYPERMESH_REQUIRE_KEY_VALIDATE": "0",
                     "HYPERMESH_WG_APPLY": "0",

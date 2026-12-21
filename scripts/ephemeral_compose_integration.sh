@@ -85,29 +85,23 @@ assert_healthy_project() {
 http_probe() {
   local service=$1
   local path=$2
-  local container port
-  container=$(docker ps --filter "label=com.docker.compose.project=${active_project}" \
-    --filter "label=com.docker.compose.service=${service}" -q | head -1)
-  if [[ -z $container ]]; then
-    echo "Service $service is not running in project $active_project" >&2
-    return 1
-  fi
+  local port=8000
   case $service in
-    gateway|edge|auth|user|acl|storage|plane|payment|verification)
-      port=8000
-      docker exec "$container" /app/.venv/bin/python -c \
-        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${port}${path}', timeout=10)"
-      ;;
-    hyperme-web|portal|s3rch-web)
-      port=8080
-      docker exec "$container" node -e \
-        "fetch('http://127.0.0.1:${port}${path}').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
-      ;;
+    hyperme-web|portal|s3rch-web) port=8080 ;;
+    gateway|edge|auth|user|acl|storage|plane|payment|verification) port=8000 ;;
     *)
-      echo "No probe command for service $service" >&2
+      echo "No probe target for service $service" >&2
       return 1
       ;;
   esac
+  if ! docker ps --filter "label=com.docker.compose.project=${active_project}" \
+    --filter "label=com.docker.compose.service=${service}" --filter status=running -q | grep -q .; then
+    echo "Service $service is not running in project $active_project" >&2
+    return 1
+  fi
+  docker run --rm --network "$network" curlimages/curl:8.12.1 \
+    -fsS --max-time 20 --retry 5 --retry-delay 2 --retry-all-errors \
+    "http://${service}:${port}${path}" >/dev/null
 }
 down_active() {
   [[ -z ${active_project:-} ]] || compose_cmd --project-name "$active_project" down --volumes --remove-orphans
