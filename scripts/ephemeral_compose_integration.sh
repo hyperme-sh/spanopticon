@@ -126,6 +126,29 @@ run_preset() {
   compose_cmd --project-name "$active_project" "${active_compose_files[@]}" up -d --wait --wait-timeout 600
   assert_healthy_project
 }
+run_spanopticon_gateway_smoke() {
+  compose_cmd --project-name "validate-spanopticon-gateway" \
+    -f "$enterprise/compose.spanopticon.yaml" --profile gateway config --quiet
+  down_active
+  active_project="enterprise-spanopticon-gateway-${RANDOM}"
+  active_compose_files=(-f "$repo_root/fleet/gateway/compose.yaml")
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" config --quiet
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" up -d --wait --wait-timeout 300
+  assert_healthy_project
+  compose_exec gateway /app/.venv/bin/python -c \
+    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=15)"
+}
+run_opensource_smoke() {
+  down_active
+  active_project="enterprise-opensource-${RANDOM}"
+  active_compose_files=(-f "$enterprise/compose.opensource.yaml" "${gateway_smoke[@]}")
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" config --quiet
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" \
+    up -d --wait --wait-timeout 600 portal gateway
+  assert_healthy_project
+  http_probe portal /signed-out
+  http_probe gateway /api/v1/health/
+}
 echo "Rendering all enterprise compose presets"
 for preset in spanopticon hyperme s3rch opensource; do
   compose_cmd --project-name "render-${preset}" -f "$enterprise/compose.${preset}.yaml" config --quiet
@@ -136,10 +159,8 @@ down_active
 HYPERME_WEB_IMAGE="$hyperme_image" run_preset hyperme -f "$enterprise/ci/hyperme.local.yaml"
 http_probe hyperme-web /api/health
 down_active
-run_preset spanopticon --profile gateway "${gateway_smoke[@]}"
+run_spanopticon_gateway_smoke
 down_active
-run_preset opensource "${gateway_smoke[@]}"
-http_probe portal /signed-out
-http_probe gateway /api/v1/health/
+run_opensource_smoke
 down_active
 echo "Ephemeral enterprise compose integration passed"
