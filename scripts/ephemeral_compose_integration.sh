@@ -30,7 +30,7 @@ require_cmd() {
     exit 1
   }
 }
-for command in docker python3 curl jq openssl; do
+for command in docker python3 openssl; do
   require_cmd "$command"
 done
 docker network create "$network" >/dev/null
@@ -55,12 +55,23 @@ start_keycloak() {
     quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 \
     start-dev --import-realm)
   issuer_endpoint=$(docker port "$keycloak_id" 8080/tcp)
-  curl -fsS --retry 45 --retry-all-errors --retry-delay 2 \
-    "http://${issuer_endpoint}/realms/minimum/.well-known/openid-configuration" \
-    -o "$root/discovery.json" # NOSONAR - disposable loopback Keycloak for CI only
-  jq -e --arg issuer "http://${issuer_endpoint}/realms/minimum" '.issuer == $issuer' "$root/discovery.json" >/dev/null
+  external_issuer="http://${issuer_endpoint}/realms/minimum"
+  discovery_url="${external_issuer}/.well-known/openid-configuration"
+  for attempt in {1..45}; do
+    if python3 scripts/ephemeral_ci_http.py fetch-discovery \
+      --url "$discovery_url" \
+      --expected-issuer "$external_issuer" \
+      --output "$root/discovery.json" 2>/dev/null; then
+      break
+    fi
+    sleep 2
+  done
+  python3 scripts/ephemeral_ci_http.py fetch-discovery \
+    --url "$discovery_url" \
+    --expected-issuer "$external_issuer" \
+    --output "$root/discovery.json"
   export EPHEMERAL_ISSUER="http://keycloak:8080/realms/minimum"
-  export EPHEMERAL_ISSUER_EXTERNAL="http://${issuer_endpoint}/realms/minimum"
+  export EPHEMERAL_ISSUER_EXTERNAL="$external_issuer"
 }
 start_keycloak 0
 python3 profiles/minimum/keycloak_check.py trust "$issuer_cfg" --issuer "$EPHEMERAL_ISSUER_EXTERNAL"
@@ -127,16 +138,14 @@ run_preset() {
   assert_healthy_project
 }
 run_spanopticon_gateway_smoke() {
-  compose_cmd --project-name "validate-spanopticon-gateway" \
-    -f "$enterprise/compose.spanopticon.yaml" --profile gateway config --quiet
   down_active
   active_project="enterprise-spanopticon-gateway-${RANDOM}"
-  active_compose_files=(-f "$repo_root/fleet/gateway/compose.yaml")
-  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" config --quiet
-  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" up -d --wait --wait-timeout 300
+  active_compose_files=(-f "$enterprise/compose.spanopticon.yaml" "${gateway_smoke[@]}")
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" --profile gateway config --quiet
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" \
+    --profile gateway up -d --wait --wait-timeout 600 gateway
   assert_healthy_project
-  compose_exec gateway /app/.venv/bin/python -c \
-    "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=15)"
+  http_probe gateway /api/v1/health/
 }
 run_opensource_smoke() {
   down_active

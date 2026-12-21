@@ -33,9 +33,21 @@ start_issuer() {
     quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 start-dev --import-realm)
   host_gateway=${DOCKER_HOST_GATEWAY:-172.17.0.1}
   issuer="http://${host_gateway}:${issuer_port}/realms/minimum"
-  curl -fsS --retry 45 --retry-all-errors --retry-delay 2 \
-    "http://127.0.0.1:${issuer_port}/realms/minimum/.well-known/openid-configuration" -o "$root/discovery.json"
-  jq -e --arg issuer "http://127.0.0.1:${issuer_port}/realms/minimum" '.issuer == $issuer' "$root/discovery.json" >/dev/null
+  discovery_url="http://127.0.0.1:${issuer_port}/realms/minimum/.well-known/openid-configuration"
+  external_issuer="http://127.0.0.1:${issuer_port}/realms/minimum"
+  for attempt in {1..45}; do
+    if python3 scripts/ephemeral_ci_http.py fetch-discovery \
+      --url "$discovery_url" \
+      --expected-issuer "$external_issuer" \
+      --output "$root/discovery.json" 2>/dev/null; then
+      break
+    fi
+    sleep 2
+  done
+  python3 scripts/ephemeral_ci_http.py fetch-discovery \
+    --url "$discovery_url" \
+    --expected-issuer "$external_issuer" \
+    --output "$root/discovery.json"
   export EPHEMERAL_ISSUER="$issuer"
 }
 start_issuer
@@ -130,5 +142,6 @@ for attempt in {1..45}; do
 done
 endpoint_port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+).*/\1/p' "$root/forward.log" | head -1)
 [[ -n $endpoint_port ]]
-curl -fsS --max-time 20 "http://127.0.0.1:$endpoint_port/api/v1/health/" >/dev/null
+python3 scripts/ephemeral_ci_http.py probe \
+  --url "http://127.0.0.1:${endpoint_port}/api/v1/health/"
 echo "Enterprise Helm preset smoke passed"

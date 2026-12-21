@@ -61,6 +61,18 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
         assert_ci_issuer_url("http://127.0.0.1:8080/realms/minimum")
         assert_ci_issuer_url("http://keycloak:8080/realms/minimum")
 
+    def test_spanopticon_gateway_smoke_uses_enterprise_compose_profile(self):
+        script = (ROOT / "scripts/ephemeral_compose_integration.sh").read_text()
+        self.assertIn("compose.spanopticon.yaml", script)
+        self.assertIn("--profile gateway", script)
+        self.assertNotIn("fleet/gateway/compose.yaml", script)
+
+    def test_ephemeral_ci_http_probe_rejects_public_hosts(self):
+        from scripts.ephemeral_ci_http import probe_loopback
+
+        with self.assertRaises(ValueError):
+            probe_loopback("http://example.com/health")
+
     def test_intake_prerequisite_guard_lists_missing_configuration(self):
         from scripts.check_intake_mirror_prerequisites import main as guard
 
