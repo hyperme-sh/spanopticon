@@ -1,0 +1,51 @@
+name: Ephemeral Helm smoke
+on:
+  pull_request:
+    paths:
+      - profiles/enterprise/helm/**
+      - profiles/minimum/**
+      - verification/**
+      - scripts/**
+      - .github/workflows/ephemeral-helm-smoke.yml
+  push:
+    branches: [main]
+    paths:
+      - profiles/enterprise/helm/**
+      - profiles/minimum/**
+      - verification/**
+      - scripts/**
+      - .github/workflows/ephemeral-helm-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  enterprise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/install_deployment_test_tools.py --output "$RUNNER_TEMP/helm-tools"
+          echo "$RUNNER_TEMP/helm-tools" >> "$GITHUB_PATH"
+      - run: bash scripts/ephemeral_enterprise_helm_smoke.sh
+      - name: Delete the disposable kind cluster
+        if: always()
+        run: |
+          set -euo pipefail
+          mapfile -t clusters < <(kind get clusters 2>/dev/null | grep '^enterprise-helm-' || true)
+          for cluster in "${clusters[@]}"; do
+            kind delete cluster --name "$cluster" || true
+          done
+  minimum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/install_deployment_test_tools.py --output "$RUNNER_TEMP/minimum-tools"
+          echo "$RUNNER_TEMP/minimum-tools" >> "$GITHUB_PATH"
+      - run: bash profiles/minimum/qualify.sh helm keycloak

@@ -1,0 +1,4 @@
+services:
+  gateway:
+    healthcheck:
+      disable: true
