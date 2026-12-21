@@ -19,6 +19,7 @@ _FIXTURE_PATH_KEYS = (
     "consumer_key_file",
     "state_dir",
 )
+_BUNDLE_SUBDIRS = {"identity": "identity", "consumers": "consumers"}
 _ENV_PATH_KEYS = frozenset({
     "STARTUP_IDENTITY_CONFIG_FILE",
     "STARTUP_USER_TOKEN_FILE",
@@ -171,6 +172,12 @@ def _write_manifest(root: Path, name: str, document: dict) -> None:
     target.chmod(_PRIVATE_MODE)
 
 
+def bundle_files_root(staging_root: Path, kind: str) -> Path:
+    if kind not in _BUNDLE_SUBDIRS:
+        raise ValueError("unknown bundle kind")
+    return staging_root / _BUNDLE_SUBDIRS[kind]
+
+
 def stage_bundle(
     root: Path,
     payload: str,
@@ -178,15 +185,17 @@ def stage_bundle(
     manifest_name: str,
     kind: str,
 ) -> None:
+    bundle_root = bundle_files_root(root, kind)
+    bundle_root.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
     document, files = decode_bundle(payload, consumers=(kind == "consumers"))
     if manifest_name == "fixture.json":
         files.pop("fixture.json", None)
     else:
         files.pop("consumers.json", None)
-    materialize_files(root, files)
-    ensure_referenced_files(root, kind, document)
-    document = absolutize_document_paths(root, document)
-    ensure_referenced_files(root, kind, document)
+    materialize_files(bundle_root, files)
+    ensure_referenced_files(bundle_root, kind, document)
+    document = absolutize_document_paths(bundle_root, document)
+    ensure_referenced_files(bundle_root, kind, document)
     _write_manifest(root, manifest_name, document)
 
 

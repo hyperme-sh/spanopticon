@@ -69,10 +69,10 @@ class StartupFixtureStageTests(unittest.TestCase):
                 ).decode(),
             }
             root = stage_fixtures.stage(environment)
-            broker = root / "broker.token"
+            broker = root / "identity" / "broker.token"
             self.assertTrue(broker.is_file())
             self.assertEqual(broker.stat().st_mode & 0o777, 0o600)
-            self.assertTrue((root / "state").is_dir())
+            self.assertTrue((root / "identity" / "state").is_dir())
 
     def test_refuses_path_traversal_in_bundle(self):
         envelope = _identity_envelope({"../escape": "x"})
@@ -128,12 +128,56 @@ class StartupFixtureStageTests(unittest.TestCase):
                 ).decode(),
             }
             root = stage_fixtures.stage(environment)
-            self.assertTrue((root / "mapping.json").is_file())
+            self.assertTrue((root / "identity" / "mapping.json").is_file())
 
     def test_refuses_missing_bundles(self):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "STARTUP_IDENTITY_FIXTURE_BUNDLE"):
                 stage_fixtures.stage({"TMPDIR": temporary})
+
+    def test_conflicting_relative_files_stay_isolated_per_bundle(self):
+        identity = _identity_envelope()
+        identity["files"]["broker.token"] = "identity-broker"
+        identity["files"]["mapping.json"] = json.dumps({"suite": "identity"})
+        consumers = _consumers_envelope()
+        consumers["files"]["broker.token"] = "consumer-broker"
+        consumers["files"]["mapping.json"] = json.dumps({"suite": "consumers"})
+        with tempfile.TemporaryDirectory() as temporary:
+            environment = {
+                "TMPDIR": temporary,
+                "STARTUP_IDENTITY_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(identity).encode()
+                ).decode(),
+                "STARTUP_CONSUMERS_FIXTURE_BUNDLE": base64.b64encode(
+                    json.dumps(consumers).encode()
+                ).decode(),
+            }
+            root = stage_fixtures.stage(environment)
+            self.assertEqual(
+                (root / "identity" / "broker.token").read_text(),
+                "identity-broker",
+            )
+            self.assertEqual(
+                (root / "consumers" / "broker.token").read_text(),
+                "consumer-broker",
+            )
+            fixture = json.loads((root / "fixture.json").read_text())
+            consumer_doc = json.loads((root / "consumers.json").read_text())
+            self.assertEqual(Path(fixture["broker_token_file"]).read_text(), "identity-broker")
+            self.assertEqual(
+                Path(consumer_doc["broker_token_file"]).read_text(),
+                "consumer-broker",
+            )
+            self.assertEqual(
+                json.loads(Path(fixture["environment"]["STARTUP_IDENTITY_CONFIG_FILE"]).read_text()),
+                {"suite": "identity"},
+            )
+            self.assertEqual(
+                json.loads(
+                    Path(consumer_doc["environment"]["STARTUP_IDENTITY_CONFIG_FILE"]).read_text()
+                ),
+                {"suite": "consumers"},
+            )
 
     def test_written_manifest_paths_are_absolute_from_any_cwd(self):
         with tempfile.TemporaryDirectory() as temporary:
