@@ -6,6 +6,8 @@ from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlparse
 
+_EPHEMERAL_GATEWAY_TICKET_PUBLIC_KEY_B64 = "ntk8AdzTWBZUGOoEiWX8lli5l07gHHzxwZjrm57KCY0="
+
 SERVICE_ENV_FILES = (
     "portal",
     "edge",
@@ -98,7 +100,9 @@ def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_i
                     "FASTAPI_ENV": "production",
                     "API_KEY_EXCHANGE_JWT_SECRET": exchange_secret,
                     "API_KEYS_INTERNAL_TOKEN": api_keys_internal_token,
+                    "HYPERMESH_TICKET_ED25519_PUBLIC_KEY": _EPHEMERAL_GATEWAY_TICKET_PUBLIC_KEY_B64,
                     "HYPERMESH_GATEWAY_SERVICE_SECRET": gateway_secret,
+                    "HYPERMESH_API_KEYS_URL": "http://auth:8000",
                     "HYPERMESH_REQUIRE_KEY_VALIDATE": "0",
                     "HYPERMESH_WG_APPLY": "0",
                     "HYPERMESH_ASSIGNMENT_REFRESH_S": "0",
