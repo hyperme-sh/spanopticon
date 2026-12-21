@@ -92,14 +92,22 @@ http_probe() {
     echo "Service $service is not running in project $active_project" >&2
     return 1
   fi
-  for port in 8000 8080; do
-    if docker run --rm --network "container:$container" curlimages/curl:8.12.1 \
-      -fsS --max-time 15 "http://127.0.0.1:${port}${path}" >/dev/null 2>&1; then
-      return 0
-    fi
-  done
-  echo "Could not reach service $service in project $active_project" >&2
-  return 1
+  case $service in
+    gateway|edge|auth|user|acl|storage|plane|payment|verification)
+      port=8000
+      docker exec "$container" /app/.venv/bin/python -c \
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${port}${path}', timeout=10)"
+      ;;
+    hyperme-web|portal|s3rch-web)
+      port=8080
+      docker exec "$container" node -e \
+        "fetch('http://127.0.0.1:${port}${path}').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
+      ;;
+    *)
+      echo "No probe command for service $service" >&2
+      return 1
+      ;;
+  esac
 }
 down_active() {
   [[ -z ${active_project:-} ]] || compose_cmd --project-name "$active_project" down --volumes --remove-orphans
