@@ -83,7 +83,7 @@ def run_plane_owned_suite(name: str, env: dict, workspace: Path) -> None:
     script = plane / "scripts" / "test_vm_integration.py"
     if script.is_file():
         merged = {**env, "PLANE_WORKSPACE": str(plane), "TEST_VM_SUITE": suite}
-        subprocess.run([sys.executable, str(script), suite], cwd=plane, env=merged, check=True)
+        subprocess.run([sys.executable, str(script)], cwd=plane, env=merged, check=True)
         return
     probes = {
         "payment-accounting-http": ("TEST_PAYMENT_ACCOUNTING_URL", "https://payment.test.hyperme.sh/api/health"),
