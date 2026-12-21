@@ -48,58 +48,15 @@ python3 scripts/ephemeral_enterprise_test_config.py \
   --database-url "$database_url"
 kind create cluster --name "$cluster" --image kindest/node:v1.37.0 --wait 120s
 kubectl create namespace enterprise
-kubectl create secret generic enterprise-postgres --from-literal=password="$db_password" -n enterprise
-for service in gateway plane edge portal; do
+for service in gateway; do
   kubectl create configmap "${service}-config" --from-env-file="$config_dir/${service}.env" -n enterprise
   kubectl create secret generic "${service}-secrets" --from-env-file="$config_dir/${service}.env" -n enterprise
 done
-kubectl apply -n enterprise -f - <<POSTGRES
-apiVersion: v1
-kind: Service
-metadata:
-  name: enterprise-postgres
-spec:
-  selector:
-    app: enterprise-postgres
-  ports:
-    - port: 5432
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: enterprise-postgres
-spec:
-  selector:
-    matchLabels:
-      app: enterprise-postgres
-  template:
-    metadata:
-      labels:
-        app: enterprise-postgres
-    spec:
-      automountServiceAccountToken: false
-      containers:
-        - name: postgres
-          image: postgres:17
-          env:
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: enterprise-postgres
-                  key: password
-          readinessProbe:
-            exec:
-              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
-POSTGRES
-kubectl rollout status deployment/enterprise-postgres -n enterprise --timeout=3m
 helm_args=(
   helm template enterprise "$chart" -n enterprise
   -f "$chart/values.yaml"
   -f "$enterprise/helm/values.spanopticon.yaml"
   --set services.gateway.enabled=true
-  --set services.plane.enabled=true
-  --set services.edge.enabled=true
-  --set services.portal.enabled=true
 )
 rendered=$("${helm_args[@]}")
 hash=$(printf '%s' "$rendered" | python3 -c '
@@ -116,10 +73,7 @@ helm upgrade --install enterprise "$chart" -n enterprise \
   -f "$chart/values.yaml" \
   -f "$enterprise/helm/values.spanopticon.yaml" \
   --set services.gateway.enabled=true \
-  --set services.plane.enabled=true \
-  --set services.edge.enabled=true \
-  --set services.portal.enabled=true \
-  --post-renderer "$gate" --create-namespace --wait --timeout 15m
+  --post-renderer "$gate" --create-namespace --wait --timeout 8m
 kubectl get pods -n enterprise -o json | jq -e '[.items[] | select(.status.phase != "Running")] | length == 0' >/dev/null
 kubectl -n enterprise port-forward service/enterprise-gateway :8000 >"$root/forward.log" 2>&1 &
 forward=$!
