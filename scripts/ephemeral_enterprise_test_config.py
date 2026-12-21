@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Write disposable enterprise profile env files for ephemeral Compose/Helm CI."""
 import argparse
-import json
 import secrets
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlparse
-from urllib.request import urlopen
 
 SERVICE_ENV_FILES = (
     "portal",
@@ -45,12 +43,9 @@ def assert_ci_issuer_url(url: str) -> None:
         raise ValueError(f"CI issuer host is not permitted: {host!r}")
 
 
-def discovery(issuer: str) -> dict:
+def jwks_url_for_issuer(issuer: str) -> str:
     assert_ci_issuer_url(issuer)
-    with urlopen(issuer.rstrip("/") + "/.well-known/openid-configuration", timeout=30) as response:
-        document = json.load(response)
-    assert_ci_issuer_url(document["jwks_uri"])
-    return document
+    return issuer.rstrip("/") + "/protocol/openid-connect/certs"
 
 
 def write_env(directory: Path, name: str, values: dict[str, str]) -> None:
@@ -61,10 +56,9 @@ def write_env(directory: Path, name: str, values: dict[str, str]) -> None:
 
 def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_issuer: str | None = None) -> None:
     assert_ci_issuer_url(issuer)
-    document = discovery(discovery_issuer or issuer)
-    jwks_url = document["jwks_uri"]
-    if discovery_issuer and discovery_issuer != issuer:
-        jwks_url = jwks_url.replace(discovery_issuer.rstrip("/"), issuer.rstrip("/"), 1)
+    if discovery_issuer:
+        assert_ci_issuer_url(discovery_issuer)
+    jwks_url = jwks_url_for_issuer(issuer)
     plane_origin = "http://plane:8000"
     shared_oidc = {
         "KEYCLOAK_ISSUER": issuer,

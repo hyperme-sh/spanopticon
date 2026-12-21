@@ -34,18 +34,14 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
     def test_enterprise_test_config_uses_discovery(self):
         with tempfile.TemporaryDirectory() as scratch:
             config = Path(scratch) / "config"
-            with patch("scripts.ephemeral_enterprise_test_config.discovery") as discovery:
-                discovery.return_value = {
-                    "jwks_uri": "http://127.0.0.1:8080/realms/minimum/protocol/openid-connect/certs",
-                }
-                from scripts import ephemeral_enterprise_test_config as generator
+            from scripts import ephemeral_enterprise_test_config as generator
 
-                generator.materialize(
-                    config,
-                    "http://keycloak:8080/realms/minimum",
-                    "postgresql://x",
-                    discovery_issuer="http://127.0.0.1:8080/realms/minimum",
-                )
+            generator.materialize(
+                config,
+                "http://keycloak:8080/realms/minimum",
+                "postgresql://x",
+                discovery_issuer="http://127.0.0.1:8080/realms/minimum",
+            )
             edge = (config / "edge.env").read_text()
             self.assertIn("KEYCLOAK_ISSUER=http://keycloak:8080/realms/minimum", edge)
             self.assertIn(

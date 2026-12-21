@@ -86,7 +86,8 @@ http_probe() {
   local service=$1
   local path=$2
   local container port
-  container=$(compose_cmd --project-name "$active_project" ps -q "$service")
+  container=$(docker ps --filter "label=com.docker.compose.project=${active_project}" \
+    --filter "label=com.docker.compose.service=${service}" -q | head -1)
   if [[ -z $container ]]; then
     echo "Service $service is not running in project $active_project" >&2
     return 1
