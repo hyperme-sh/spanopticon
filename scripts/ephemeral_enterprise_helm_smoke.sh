@@ -32,26 +32,13 @@ start_issuer() {
     --mount "type=bind,src=$issuer_cfg/realm.json,dst=/opt/keycloak/data/import/minimum.json,readonly" \
     quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 start-dev --import-realm)
   host_gateway=${DOCKER_HOST_GATEWAY:-172.17.0.1}
-  issuer="http://${host_gateway}:${issuer_port}/realms/minimum"
-  discovery_url="http://127.0.0.1:${issuer_port}/realms/minimum/.well-known/openid-configuration"
-  external_issuer="http://127.0.0.1:${issuer_port}/realms/minimum"
-  for attempt in {1..45}; do
-    if python3 scripts/ephemeral_ci_http.py fetch-discovery \
-      --url "$discovery_url" \
-      --expected-issuer "$external_issuer" \
-      --output "$root/discovery.json" 2>/dev/null; then
-      break
-    fi
-    sleep 2
-  done
-  python3 scripts/ephemeral_ci_http.py fetch-discovery \
-    --url "$discovery_url" \
-    --expected-issuer "$external_issuer" \
-    --output "$root/discovery.json"
-  export EPHEMERAL_ISSUER="$issuer"
+  eval "$(python3 scripts/ephemeral_ci_http.py bootstrap-keycloak \
+    --docker-endpoint "127.0.0.1:${issuer_port}" \
+    --issuer-host "${host_gateway}:${issuer_port}" \
+    --discovery-output "$root/discovery.json")"
 }
 start_issuer
-python3 profiles/minimum/keycloak_check.py trust "$issuer_cfg" --issuer "http://127.0.0.1:${issuer_port}/realms/minimum"
+python3 profiles/minimum/keycloak_check.py trust "$issuer_cfg" --issuer "$EPHEMERAL_ISSUER_EXTERNAL"
 db_password=$(openssl rand -hex 24)
 database_url="postgresql://postgres:${db_password}@enterprise-postgres:5432/postgres"
 config_dir="$root/enterprise-config"
@@ -142,6 +129,5 @@ for attempt in {1..45}; do
 done
 endpoint_port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+).*/\1/p' "$root/forward.log" | head -1)
 [[ -n $endpoint_port ]]
-python3 scripts/ephemeral_ci_http.py probe \
-  --url "http://127.0.0.1:${endpoint_port}/api/v1/health/"
+python3 scripts/ephemeral_ci_http.py probe-loopback --port "$endpoint_port" --path /api/v1/health/
 echo "Enterprise Helm preset smoke passed"

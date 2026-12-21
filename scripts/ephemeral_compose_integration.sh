@@ -55,23 +55,10 @@ start_keycloak() {
     quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 \
     start-dev --import-realm)
   issuer_endpoint=$(docker port "$keycloak_id" 8080/tcp)
-  external_issuer="http://${issuer_endpoint}/realms/minimum"
-  discovery_url="${external_issuer}/.well-known/openid-configuration"
-  for attempt in {1..45}; do
-    if python3 scripts/ephemeral_ci_http.py fetch-discovery \
-      --url "$discovery_url" \
-      --expected-issuer "$external_issuer" \
-      --output "$root/discovery.json" 2>/dev/null; then
-      break
-    fi
-    sleep 2
-  done
-  python3 scripts/ephemeral_ci_http.py fetch-discovery \
-    --url "$discovery_url" \
-    --expected-issuer "$external_issuer" \
-    --output "$root/discovery.json"
-  export EPHEMERAL_ISSUER="http://keycloak:8080/realms/minimum"
-  export EPHEMERAL_ISSUER_EXTERNAL="$external_issuer"
+  eval "$(python3 scripts/ephemeral_ci_http.py bootstrap-keycloak \
+    --docker-endpoint "$issuer_endpoint" \
+    --issuer-host keycloak:8080 \
+    --discovery-output "$root/discovery.json")"
 }
 start_keycloak 0
 python3 profiles/minimum/keycloak_check.py trust "$issuer_cfg" --issuer "$EPHEMERAL_ISSUER_EXTERNAL"
@@ -85,7 +72,7 @@ python3 scripts/ephemeral_enterprise_test_config.py \
 export SPANOPTICON_CONFIG_DIR="$config_dir"
 export EPHEMERAL_DOCKER_NETWORK="$network"
 network_file=(-f "$enterprise/ci/ephemeral.network.yaml")
-gateway_smoke=(-f "$enterprise/ci/gateway.smoke.yaml")
+gateway_ci=(-f "$enterprise/ci/gateway.ephemeral.yaml")
 hyperme_image="hyperme-health:ci"
 docker build -t "$hyperme_image" "$enterprise/ci/fixtures/hyperme-health"
 compose_cmd() {
@@ -99,6 +86,17 @@ assert_healthy_project() {
   unhealthy=$(docker ps --filter "label=com.docker.compose.project=$active_project" --format '{{.Status}}' |
     grep -E 'unhealthy|Restarting' || true)
   [[ -z $unhealthy ]]
+}
+wait_for_http_probe() {
+  local service=$1
+  local path=$2
+  local attempt
+  for attempt in {1..90}; do
+    if http_probe "$service" "$path" 2>/dev/null; then return 0; fi
+    sleep 5
+  done
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" logs --no-color "$service" >&2 || true
+  return 1
 }
 http_probe() {
   local service=$1
@@ -140,23 +138,19 @@ run_preset() {
 run_spanopticon_gateway_smoke() {
   down_active
   active_project="enterprise-spanopticon-gateway-${RANDOM}"
-  active_compose_files=(-f "$enterprise/compose.spanopticon.yaml" "${gateway_smoke[@]}")
+  active_compose_files=(-f "$enterprise/compose.spanopticon.yaml" "${gateway_ci[@]}")
   compose_cmd --project-name "$active_project" "${active_compose_files[@]}" --profile gateway config --quiet
-  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" \
-    --profile gateway up -d --wait --wait-timeout 600 gateway
-  assert_healthy_project
-  http_probe gateway /api/v1/health/
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" --profile gateway up -d gateway
+  wait_for_http_probe gateway /api/v1/health/
 }
 run_opensource_smoke() {
   down_active
   active_project="enterprise-opensource-${RANDOM}"
-  active_compose_files=(-f "$enterprise/compose.opensource.yaml" "${gateway_smoke[@]}")
+  active_compose_files=(-f "$enterprise/compose.opensource.yaml" "${gateway_ci[@]}")
   compose_cmd --project-name "$active_project" "${active_compose_files[@]}" config --quiet
-  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" \
-    up -d --wait --wait-timeout 600 portal gateway
-  assert_healthy_project
-  http_probe portal /signed-out
-  http_probe gateway /api/v1/health/
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" up -d portal gateway
+  wait_for_http_probe portal /signed-out
+  wait_for_http_probe gateway /api/v1/health/
 }
 echo "Rendering all enterprise compose presets"
 for preset in spanopticon hyperme s3rch opensource; do

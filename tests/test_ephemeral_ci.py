@@ -67,11 +67,13 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
         self.assertIn("--profile gateway", script)
         self.assertNotIn("fleet/gateway/compose.yaml", script)
 
-    def test_ephemeral_ci_http_probe_rejects_public_hosts(self):
-        from scripts.ephemeral_ci_http import probe_loopback
+    def test_ephemeral_ci_http_rejects_untrusted_endpoints(self):
+        from scripts.ephemeral_ci_http import assert_docker_endpoint, probe_loopback_port
 
         with self.assertRaises(ValueError):
-            probe_loopback("http://example.com/health")
+            assert_docker_endpoint("http://evil.example:1")
+        with self.assertRaises(ValueError):
+            probe_loopback_port(80, "http://evil.example")
 
     def test_intake_prerequisite_guard_lists_missing_configuration(self):
         from scripts.check_intake_mirror_prerequisites import main as guard
