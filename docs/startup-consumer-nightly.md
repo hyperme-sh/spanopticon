@@ -1,21 +1,26 @@
 # Scheduled startup consumer coverage
 
-Infra #923 owns registration. `python -m startup.consumer_nightly` runs only in
-the central scheduled `startup-consumers` matrix against current owner main.
-Never execute or dispatch it manually. Local tests in
-`tests/test_startup_consumer_contract.py` are protocol unit vectors with in-memory
-responses; they do not contact services.
+Spanopticon owns the `startup-consumers` job in
+[`.github/workflows/startup-nightly.yml`](../.github/workflows/startup-nightly.yml).
+It runs on `main` only after an authorized VPN scheduler `workflow_dispatch` from
+**FyberLabs/infra** (this repository forbids `on.schedule`; see
+`scripts/check_workflow_triggers.py`). Do not dispatch that workflow manually from
+an agent session. Local tests in `tests/test_startup_consumer_contract.py` are
+protocol unit vectors with in-memory responses; they do not contact services.
 
-Infra stages `consumers.json` in `$TMPDIR/startup-owner-fixture` for this command.
-The private fixture extends the existing owner fixture with four
+Before `python3 -m startup.consumer_nightly`, the workflow runs
+`python3 -m scripts.startup_nightly.stage_fixtures`, which materializes private
+bundles from the `test` GitHub Environment into
+`$TMPDIR/startup-owner-fixture` (`fixture.json`, `consumers.json`, and referenced
+credential files). The private fixture extends the existing owner fixture with four
 HTTPS service roots (`marketplace`, `keys`, `plane`, `gateway`), one declared
 organization, a distinct negative tenant, existing listing/key/lease IDs, the key
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must
 include both an enabled and a disabled platform-admin scope, so cross-grant
 leakage cannot pass merely because every expected grant is enabled. A separate existing API
-key and a verified second broker login with the same email are required. Infra
-stages the actual private credentials only after source acquisition, and removes
-only its run-owned files. There is no resource creation, lease purchase, provider
+key and a verified second broker login with the same email are required. Fixture
+bundles are supplied via environment secrets at run time; staging removes only
+run-owned files under the temp directory. There is no resource creation, lease purchase, provider
 provisioning, policy repair or shared-data reset in this harness.
 
 | Case | Assertion |
