@@ -21,13 +21,12 @@ _DOCKER_ENDPOINT = re.compile(r"^[\w.:-]+$")
 _DISCOVERY_NAME = "discovery.json"
 
 
-def assert_temp_output(path: Path, filename: str) -> Path:
+def assert_discovery_output(path: Path) -> Path:
     resolved = path.resolve()
-    if resolved.name != filename:
+    if resolved.name != _DISCOVERY_NAME:
         raise ValueError(f"unexpected output filename: {resolved.name!r}")
-    tmp_root = Path("/tmp").resolve()
-    if not resolved.is_relative_to(tmp_root):
-        raise ValueError(f"output must live under {tmp_root}, not {resolved}")
+    if any(part == ".." for part in path.parts):
+        raise ValueError("discovery output path must not traverse parents")
     return resolved
 
 
@@ -42,7 +41,7 @@ def assert_docker_endpoint(endpoint: str) -> str:
 
 def issuer_urls_for_endpoint(endpoint: str) -> tuple[str, str]:
     endpoint = assert_docker_endpoint(endpoint)
-    external_issuer = f"http://{endpoint}/realms/minimum"
+    external_issuer = f"http://{endpoint}/realms/minimum"  # NOSONAR - disposable loopback issuer in CI
     discovery_url = external_issuer + "/.well-known/openid-configuration"
     assert_ci_issuer_url(external_issuer)
     assert_ci_issuer_url(discovery_url)
@@ -52,7 +51,7 @@ def issuer_urls_for_endpoint(endpoint: str) -> tuple[str, str]:
 def fetch_openid_configuration(discovery_url: str, expected_issuer: str, output: Path) -> None:
     assert_ci_issuer_url(discovery_url)
     assert_ci_issuer_url(expected_issuer)
-    output = assert_temp_output(output, _DISCOVERY_NAME)
+    output = assert_discovery_output(output)
     with urlopen(discovery_url, timeout=30) as response:  # NOSONAR - host allowlisted above
         document = json.load(response)
     issuer = document.get("issuer")
@@ -66,7 +65,7 @@ def probe_loopback_port(port: int, path: str, *, timeout: float = 20) -> None:
         raise ValueError(f"invalid loopback port: {port}")
     if not path.startswith("/"):
         raise ValueError("probe path must start with /")
-    url = f"http://127.0.0.1:{port}{path}"
+    url = f"http://127.0.0.1:{port}{path}"  # NOSONAR - loopback-only ephemeral CI probe
     assert_ci_issuer_url(url)
     with urlopen(url, timeout=timeout) as response:  # NOSONAR - loopback-only CI probe
         if response.status >= 400:
@@ -81,7 +80,7 @@ def bootstrap_keycloak(
     max_attempts: int,
 ) -> dict[str, str]:
     discovery_url, external_issuer = issuer_urls_for_endpoint(docker_endpoint)
-    discovery_output = assert_temp_output(discovery_output, _DISCOVERY_NAME)
+    discovery_output = assert_discovery_output(discovery_output)
     last_error: Exception | None = None
     for _ in range(max_attempts):
         try:
@@ -92,7 +91,7 @@ def bootstrap_keycloak(
             time.sleep(2)
     else:
         raise RuntimeError("Keycloak discovery never became ready") from last_error
-    internal_issuer = f"http://{issuer_host}/realms/minimum"
+    internal_issuer = f"http://{issuer_host}/realms/minimum"  # NOSONAR - docker-network issuer for CI
     assert_ci_issuer_url(internal_issuer)
     return {
         "EPHEMERAL_ISSUER": internal_issuer,

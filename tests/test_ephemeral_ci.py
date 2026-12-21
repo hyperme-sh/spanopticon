@@ -50,6 +50,11 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
             )
             plane = (config / "plane.env").read_text()
             self.assertIn("DATABASE_URL=postgresql://x", plane)
+            gateway = (config / "gateway.env").read_text()
+            gateway_secret = gateway.split("API_KEY_EXCHANGE_JWT_SECRET=", 1)[1].split("\n", 1)[0]
+            edge_secret = edge.split("API_KEY_EXCHANGE_JWT_SECRET=", 1)[1].split("\n", 1)[0]
+            self.assertGreaterEqual(len(gateway_secret), 32)
+            self.assertEqual(gateway_secret, edge_secret)
 
     def test_discovery_rejects_untrusted_issuer_hosts(self):
         from scripts.ephemeral_enterprise_test_config import assert_ci_issuer_url
