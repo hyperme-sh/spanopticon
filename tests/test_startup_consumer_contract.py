@@ -178,7 +178,7 @@ class StartupConsumerContracts(unittest.TestCase):
         for changed in ({'foreign_tenant_id':c.tenant},{'organization_id':'00000000-0000-4000-8000-000000008888'},{'foreign_catalog_id':'declared-model'}):
             with self.assertRaises(ValueError):target.validate_targets({**c.targets,**changed},c.config)
         with self.assertRaises(ValueError):target.require_schedule({})
-        env={'GITHUB_ACTIONS':'true','GITHUB_EVENT_NAME':'schedule','GITHUB_REPOSITORY':'hyperme-sh/spanopticon','GITHUB_REF':'refs/heads/main','NIGHTLY_SUITE':'startup-consumers','GITHUB_WORKFLOW_REF':'FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main'}
+        env={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'hyperme-sh/spanopticon','GITHUB_REF':'refs/heads/main','NIGHTLY_MODE':'ephemeral','NIGHTLY_SUITE':'startup-consumers'}
         target.require_schedule(env)
         for key in env:
             with self.assertRaises(ValueError):target.require_schedule({**env,key:'wrong'})

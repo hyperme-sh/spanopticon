@@ -23,7 +23,7 @@ class NightlyProtocolTests(unittest.TestCase):
             environment = {'TMPDIR': str(root)}
             self.assertEqual(load_fixture('identity', identity, environment), {'file': 'fixture.json'})
             self.assertEqual(load_fixture('consumers', consumers, environment), {'file': 'consumers.json'})
-            with self.assertRaisesRegex(ValueError, 'staged by the scheduled Infra job'):
+            with self.assertRaisesRegex(ValueError, 'staged by the nightly workflow'):
                 load_fixture('identity', consumers, environment)
 
     def test_full_protocol_and_cross_org_denials(self):
@@ -53,3 +53,5 @@ class NightlyProtocolTests(unittest.TestCase):
     def test_execution_requires_scheduled_main(self):
         for env in ({},{'GITHUB_ACTIONS':'true','GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_REPOSITORY':'FyberLabs/infra','GITHUB_REF':'refs/heads/main'}):
             with self.assertRaises(ValueError):require_schedule(env)
+        ephemeral={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'hyperme-sh/spanopticon','GITHUB_REF':'refs/heads/main','NIGHTLY_MODE':'ephemeral','NIGHTLY_SUITE':'startup-identity'}
+        require_schedule(ephemeral)

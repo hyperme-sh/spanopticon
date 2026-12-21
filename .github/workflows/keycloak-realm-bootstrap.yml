@@ -1,0 +1,60 @@
+name: Keycloak realm bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Live reconcile target
+        type: choice
+        options:
+          - test
+          - prod
+        required: true
+  pull_request:
+    paths:
+      - '.github/workflows/keycloak-realm-bootstrap.yml'
+      - 'scripts/keycloak/**'
+      - 'keycloak/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-disposable:
+    if: >-
+      github.event_name == 'pull_request' && github.repository == 'hyperme-sh/spanopticon'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify realm bootstrap contract
+        run: python3 -m unittest discover -s tests -p 'test_keycloak*.py' -v
+
+  live-reconcile:
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, x64, debrunner]
+    environment: ${{ inputs.target == 'prod' && 'production' || 'test' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Refuse unauthorized dispatch
+        env:
+          EXPECTED_ACTOR: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
+        run: |
+          if [ "$GITHUB_ACTOR_ID" != "$EXPECTED_ACTOR" ] || [ "$GITHUB_ACTOR" != "$GITHUB_TRIGGERING_ACTOR" ]; then
+            echo "Dispatch refused."
+            exit 1
+          fi
+      - name: Reconcile live Keycloak realm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEYCLOAK_RECONCILE_TARGET: ${{ inputs.target }}
+        run: |
+          python3 scripts/keycloak/fetch_tooling.py --output "$RUNNER_TEMP/keycloak-tooling"
+          python3 scripts/keycloak/realm_bootstrap.py --tooling "$RUNNER_TEMP/keycloak-tooling" --mode live-reconcile --target "${{ inputs.target }}"

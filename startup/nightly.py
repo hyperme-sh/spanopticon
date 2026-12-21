@@ -1,8 +1,14 @@
-"""Scheduled startup qualification against the Infra-declared isolated owner fixture."""
+"""Scheduled startup qualification against the isolated owner fixture."""
 import json
 import os
 from pathlib import Path
+import sys
 import uuid
+
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from scripts.ci_scheduler.startup_gate import require_startup_nightly
 from urllib.error import HTTPError
 from urllib.request import Request,build_opener
 import xml.etree.ElementTree as ET
@@ -18,7 +24,7 @@ def load_fixture(kind, supplied, environment):
     directory = Path(environment['TMPDIR']).resolve(strict=True) / 'startup-owner-fixture'
     name = FIXTURE_FILES[kind]
     if supplied.absolute() != directory / name:
-        raise ValueError('Expected the fixture staged by the scheduled Infra job')
+        raise ValueError('Expected the fixture staged by the nightly workflow')
     with private_directory(directory) as fixture_directory:
         flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
         descriptor = os.open(name, flags, dir_fd=fixture_directory)
@@ -26,11 +32,10 @@ def load_fixture(kind, supplied, environment):
 
 
 def require_schedule(env):
-    if not (env.get('GITHUB_ACTIONS')=='true' and env.get('GITHUB_EVENT_NAME')=='schedule' and
-            env.get('GITHUB_REPOSITORY')=='hyperme-sh/spanopticon' and env.get('GITHUB_REF')=='refs/heads/main' and
-            env.get('NIGHTLY_SUITE')=='startup-identity' and
-            env.get('GITHUB_WORKFLOW_REF')=='FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main'):
-        raise ValueError('Scheduled Infra batch required')
+    try:
+        require_startup_nightly(env, suite='startup-identity')
+    except ValueError as exc:
+        raise ValueError('Scheduled startup nightly required') from exc
 
 
 def exchange(url,token,body=None,headers=None):
@@ -108,7 +113,7 @@ def main():
     try:
         require_schedule(os.environ)
         fixture=load_fixture('identity', args.fixture, os.environ)
-        if fixture.get('owner')!='FyberLabs/infra' or fixture.get('isolated') is not True:
+        if fixture.get('owner')!='hyperme-sh/spanopticon' or fixture.get('isolated') is not True:
             raise ValueError('Declared isolated fixture required')
         env={**os.environ,**fixture['environment']}
         config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])

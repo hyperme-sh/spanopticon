@@ -1,0 +1,73 @@
+name: Startup nightly
+
+run-name: external:${{ inputs.scheduler_occurrence }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheduler_occurrence:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spanopticon-startup-nightly
+  cancel-in-progress: true
+
+env:
+  CI_SCHEDULER_ENABLED: 'true'
+  CI_SCHEDULER_ACTOR_ID: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
+  CI_SCHEDULER_LANE: spanopticon-startup-nightly
+  CI_SCHEDULER_OCCURRENCE: ${{ inputs.scheduler_occurrence }}
+
+jobs:
+  authorize:
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 scripts/ci_scheduler/authorize.py
+
+  startup-identity:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, debrunner]
+    environment: test
+    timeout-minutes: 60
+    env:
+      NIGHTLY_SUITE: startup-identity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 scripts/ci_scheduler/authorize.py
+      - name: Run startup identity nightly
+        run: python3 -m startup.nightly --fixture "$TMPDIR/startup-owner-fixture/fixture.json" --output "$RUNNER_TEMP/startup-identity"
+
+  startup-consumers:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, debrunner]
+    environment: test
+    timeout-minutes: 60
+    env:
+      NIGHTLY_SUITE: startup-consumers
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 scripts/ci_scheduler/authorize.py
+      - name: Run startup consumers nightly
+        run: python3 -m startup.consumer_nightly --fixture "$TMPDIR/startup-owner-fixture/consumers.json" --output "$RUNNER_TEMP/startup-consumers"

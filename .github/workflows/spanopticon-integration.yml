@@ -1,0 +1,63 @@
+name: Spanopticon integration
+
+run-name: external:${{ inputs.scheduler_occurrence }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheduler_occurrence:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spanopticon-integration
+  cancel-in-progress: true
+
+env:
+  CI_SCHEDULER_ENABLED: 'true'
+  CI_SCHEDULER_ACTOR_ID: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
+  CI_SCHEDULER_LANE: spanopticon-integration
+  CI_SCHEDULER_OCCURRENCE: ${{ inputs.scheduler_occurrence }}
+
+jobs:
+  authorize:
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 scripts/ci_scheduler/authorize.py
+
+  integration:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, debrunner]
+    environment: test
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 scripts/ci_scheduler/authorize.py
+      - name: Run integration suites
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STACKS_TEST_SSH_TARGET: ${{ vars.STACKS_TEST_SSH_TARGET }}
+          STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
+          TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
+        run: python3 scripts/spanopticon_integration/run.py

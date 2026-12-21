@@ -25,6 +25,7 @@ jobs:
           python3 .github/scripts/test_check_image_tags.py
           python3 .github/scripts/check-image-tags.py
       - run: python3 scripts/check-version-policy.py
+      - run: python3 scripts/check_workflow_triggers.py
       - run: python3 -m unittest discover -s tests -v
       - name: Validate additive device transfer configuration
         run: python3 scripts/check-device-transfer-compose.py
