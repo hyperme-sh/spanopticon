@@ -12,6 +12,13 @@ from scripts.test_vm_nightly.targets import COMPOSE_PROJECT
 _UNHEALTHY = re.compile(r"\b(unhealthy|exited|dead|restarting)\b", re.IGNORECASE)
 
 
+def compose_ps_remote_command() -> str:
+    return (
+        f"docker compose -p {COMPOSE_PROJECT} ps --all "
+        "--format '{{.Name}}\\t{{.Status}}'"
+    )
+
+
 def _write_key(raw: str) -> Path:
     handle = tempfile.NamedTemporaryFile(prefix="test-vm-ssh-", delete=False)
     handle.write(raw.encode() if raw.endswith("\n") else (raw + "\n").encode())
@@ -37,10 +44,7 @@ def remote_compose_ps(env: dict) -> str:
         ]
         if jump:
             ssh.extend(["-J", jump])
-        ssh.extend([
-            target,
-            f"docker compose -p {COMPOSE_PROJECT} ps --format '{{{{.Name}}}}\\t{{{{.Status}}}}'",
-        ])
+        ssh.extend([target, compose_ps_remote_command()])
         return subprocess.check_output(ssh, text=True, timeout=120)
     finally:
         key_path.unlink(missing_ok=True)

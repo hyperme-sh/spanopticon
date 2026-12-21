@@ -71,4 +71,4 @@ jobs:
             python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
             python3 -c 'import json,sys; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
-          python3 -m scripts.keycloak.realm_bootstrap --tooling "$TOOLING" --mode live-reconcile --target "${{ inputs.target }}"
+          python3 -m scripts.keycloak.realm_bootstrap --tooling "$TOOLING" --mode live-reconcile --target "$KEYCLOAK_RECONCILE_TARGET"

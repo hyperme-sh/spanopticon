@@ -47,6 +47,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -62,3 +63,8 @@ jobs:
           STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
           TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
         run: python3 -m scripts.test_vm_nightly.run
+      - name: Report nightly failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.ci_scheduler.report_failure

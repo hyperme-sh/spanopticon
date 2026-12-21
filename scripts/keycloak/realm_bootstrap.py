@@ -30,21 +30,41 @@ def bootstrap(tooling: Path, admin_env: dict, *, repeats: int = 1) -> None:
         raise SystemExit(1)
 
 
-def live_reconcile(target: str, tooling: Path) -> None:
+def _env_nonempty(environment: dict, *names: str) -> str:
+    for name in names:
+        value = (environment.get(name) or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def live_reconcile_admin_env(target: str, environment: dict | None = None) -> dict:
     if target not in ("test", "prod"):
         raise ValueError("target must be test or prod")
+    env = os.environ if environment is None else environment
     prefix = "KC_TEST_" if target == "test" else "KC_PROD_"
-    base = os.environ.get(prefix + "KEYCLOAK_URL", os.environ.get("KEYCLOAK_INTERNAL_URL", ""))
-    user = os.environ.get(prefix + "BOOTSTRAP_ADMIN_USERNAME", os.environ.get("KC_BOOTSTRAP_ADMIN_USERNAME", ""))
-    password = os.environ.get(prefix + "BOOTSTRAP_ADMIN_PASSWORD", os.environ.get("KC_BOOTSTRAP_ADMIN_PASSWORD", ""))
+    base = _env_nonempty(env, prefix + "KEYCLOAK_URL", "KEYCLOAK_INTERNAL_URL")
+    user = _env_nonempty(
+        env,
+        prefix + "BOOTSTRAP_ADMIN_USERNAME",
+        "KC_BOOTSTRAP_ADMIN_USERNAME",
+    )
+    password = _env_nonempty(
+        env,
+        prefix + "BOOTSTRAP_ADMIN_PASSWORD",
+        "KC_BOOTSTRAP_ADMIN_PASSWORD",
+    )
     if not base or not user or not password:
         raise ValueError(f"live reconcile requires {prefix}* or KC_BOOTSTRAP_* credentials")
-    admin_env = {
+    return {
         "KEYCLOAK_INTERNAL_URL": base,
         "KC_BOOTSTRAP_ADMIN_USERNAME": user,
         "KC_BOOTSTRAP_ADMIN_PASSWORD": password,
     }
-    bootstrap(tooling, admin_env, repeats=2)
+
+
+def live_reconcile(target: str, tooling: Path) -> None:
+    bootstrap(tooling, live_reconcile_admin_env(target), repeats=2)
 
 
 def main() -> int:
