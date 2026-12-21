@@ -7,6 +7,11 @@ from pathlib import Path
 import threading
 import subprocess
 import sys
+
+_ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from scripts.ci_scheduler.startup_gate import require_startup_nightly
 from urllib.parse import quote
 import uuid
 import xml.etree.ElementTree as ET
@@ -20,11 +25,10 @@ CASES=('concurrent-restart','same-email-refusal','independent-grant-boundaries',
 
 
 def require_schedule(env):
-    expected={'GITHUB_ACTIONS':'true','GITHUB_EVENT_NAME':'schedule',
-        'GITHUB_REPOSITORY':'hyperme-sh/spanopticon','GITHUB_REF':'refs/heads/main',
-        'NIGHTLY_SUITE':'startup-consumers',
-        'GITHUB_WORKFLOW_REF':'FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main'}
-    if any(env.get(k)!=v for k,v in expected.items()):raise ValueError('Scheduled owner context required')
+    try:
+        require_startup_nightly(env, suite='startup-consumers')
+    except ValueError as exc:
+        raise ValueError('Scheduled owner context required') from exc
 
 
 def validate_targets(value,config):
@@ -230,7 +234,7 @@ def main():
     args=parser.parse_args();results=[(name,'blocked') for name in CASES]
     try:
         require_schedule(os.environ);fixture=load_fixture('consumers', args.fixture, os.environ)
-        if fixture.get('owner')!='FyberLabs/infra' or fixture.get('isolated') is not True:raise ValueError('Isolated fixture required')
+        if fixture.get('owner')!='hyperme-sh/spanopticon' or fixture.get('isolated') is not True:raise ValueError('Isolated fixture required')
         env={**os.environ,**fixture['environment']};config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
         results=execute_cases(Context(config,env,fixture))
     except Exception:pass
