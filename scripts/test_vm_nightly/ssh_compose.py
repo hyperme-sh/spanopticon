@@ -1,13 +1,15 @@
 """Run docker compose health probes on the stacks TEST plane VM over SSH."""
 from __future__ import annotations
 
-import os
+import re
 import stat
 import subprocess
 import tempfile
 from pathlib import Path
 
 from scripts.test_vm_nightly.targets import COMPOSE_PROJECT
+
+_UNHEALTHY = re.compile(r"\b(unhealthy|exited|dead|restarting)\b", re.IGNORECASE)
 
 
 def _write_key(raw: str) -> Path:
@@ -44,13 +46,20 @@ def remote_compose_ps(env: dict) -> str:
         key_path.unlink(missing_ok=True)
 
 
-def assert_plane_services_running(env: dict) -> None:
-    output = remote_compose_ps(env)
-    if not output.strip():
+def parse_compose_ps(output: str) -> None:
+    lines = [line for line in output.splitlines() if line.strip()]
+    if not lines:
         raise ValueError(f"compose project {COMPOSE_PROJECT} reported no services")
-    unhealthy = [
-        line for line in output.splitlines()
-        if "running" not in line.lower() and "healthy" not in line.lower()
-    ]
-    if unhealthy and len(unhealthy) == len(output.splitlines()):
-        raise ValueError("plane-test compose services are not running")
+    for line in lines:
+        _name, separator, status = line.partition("\t")
+        if not separator or not status.strip():
+            raise ValueError(f"compose status line refused: {line}")
+        status_lower = status.strip().lower()
+        if _UNHEALTHY.search(status_lower):
+            raise ValueError(f"compose service unhealthy: {line}")
+        if not (status_lower.startswith("up") or "running" in status_lower):
+            raise ValueError(f"compose service unhealthy: {line}")
+
+
+def assert_plane_services_running(env: dict) -> None:
+    parse_compose_ps(remote_compose_ps(env))

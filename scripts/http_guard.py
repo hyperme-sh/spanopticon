@@ -13,7 +13,7 @@ _LOOPBACK = frozenset({"127.0.0.1", "localhost"})
 
 def keycloak_admin_base(value: str) -> str:
     parsed = urllib.parse.urlsplit((value or "").strip())
-    if not parsed.scheme or not parsed.netloc or parsed.params or parsed.query or parsed.fragment:
+    if not parsed.scheme or not parsed.netloc or parsed.query or parsed.fragment:
         raise ValueError("exact admin base URL required")
     host = parsed.hostname or ""
     if parsed.scheme == "https" and _HYPERME_HOST.fullmatch(host):

@@ -1,7 +1,6 @@
 """Contract tests for VPN scheduler admission on Spanopticon."""
-import unittest
 from datetime import datetime, timedelta, timezone
-from unittest import mock
+import unittest
 
 from scripts.ci_scheduler import slots
 from scripts.ci_scheduler.contract import LANE_WORKFLOW_KEYS, require_vpn_dispatch, scheduler_dispatch, workflow_ref
@@ -42,7 +41,7 @@ class SchedulerContractTests(unittest.TestCase):
         due = slots.current_due(lane, datetime.now(timezone.utc).timestamp())
         slot = datetime.fromtimestamp(due, timezone.utc)
         frozen = slot + timedelta(seconds=30)
-        with mock.patch("scripts.ci_scheduler.contract.datetime") as clock:
+        with unittest.mock.patch("scripts.ci_scheduler.contract.datetime") as clock:
             clock.now.return_value = frozen
             require_vpn_dispatch(env, lane=lane, workflow_key="spanopticon-integration")
 

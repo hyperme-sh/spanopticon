@@ -19,6 +19,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
 jobs:
   verify-disposable:
     if: >-
@@ -55,6 +58,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KEYCLOAK_RECONCILE_TARGET: ${{ inputs.target }}
+          KC_TEST_KEYCLOAK_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
+          KC_PROD_KEYCLOAK_URL: ${{ secrets.KC_PROD_KEYCLOAK_URL }}
+          KC_TEST_BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.KC_TEST_BOOTSTRAP_ADMIN_USERNAME }}
+          KC_TEST_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.KC_TEST_BOOTSTRAP_ADMIN_PASSWORD }}
+          KC_PROD_BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.KC_PROD_BOOTSTRAP_ADMIN_USERNAME }}
+          KC_PROD_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.KC_PROD_BOOTSTRAP_ADMIN_PASSWORD }}
+          KC_BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.KC_BOOTSTRAP_ADMIN_USERNAME }}
+          KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
         run: |
-          python3 scripts/keycloak/fetch_tooling.py --output "$RUNNER_TEMP/keycloak-tooling"
-          python3 scripts/keycloak/realm_bootstrap.py --tooling "$RUNNER_TEMP/keycloak-tooling" --mode live-reconcile --target "${{ inputs.target }}"
+          TOOLING=$(
+            python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["keycloak_tooling"])'
+          )
+          python3 -m scripts.keycloak.realm_bootstrap --tooling "$TOOLING" --mode live-reconcile --target "${{ inputs.target }}"

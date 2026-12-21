@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  PYTHONPATH: ${{ github.workspace }}
   CI_SCHEDULER_ENABLED: 'true'
   CI_SCHEDULER_ACTOR_ID: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
   CI_SCHEDULER_LANE: spanopticon-nightly
@@ -34,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
-        run: python3 scripts/ci_scheduler/authorize.py
+        run: python3 -m scripts.ci_scheduler.authorize
 
   nightly:
     needs: authorize
@@ -51,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
-        run: python3 scripts/ci_scheduler/authorize.py
+        run: python3 -m scripts.ci_scheduler.authorize
       - name: Run TEST VM nightly lane
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -60,4 +61,4 @@ jobs:
           STACKS_TEST_SSH_TARGET: ${{ vars.STACKS_TEST_SSH_TARGET }}
           STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
           TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
-        run: python3 scripts/test_vm_nightly/run.py
+        run: python3 -m scripts.test_vm_nightly.run

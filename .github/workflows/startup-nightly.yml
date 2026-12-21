@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  PYTHONPATH: ${{ github.workspace }}
   CI_SCHEDULER_ENABLED: 'true'
   CI_SCHEDULER_ACTOR_ID: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
   CI_SCHEDULER_LANE: spanopticon-startup-nightly
@@ -34,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
-        run: python3 scripts/ci_scheduler/authorize.py
+        run: python3 -m scripts.ci_scheduler.authorize
 
   startup-identity:
     needs: authorize
@@ -44,13 +45,19 @@ jobs:
     environment: test
     timeout-minutes: 60
     env:
+      TMPDIR: ${{ runner.temp }}
       NIGHTLY_SUITE: startup-identity
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
-        run: python3 scripts/ci_scheduler/authorize.py
+        run: python3 -m scripts.ci_scheduler.authorize
+      - name: Stage startup owner fixtures
+        env:
+          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
+          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+        run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup identity nightly
         run: python3 -m startup.nightly --fixture "$TMPDIR/startup-owner-fixture/fixture.json" --output "$RUNNER_TEMP/startup-identity"
 
@@ -62,12 +69,18 @@ jobs:
     environment: test
     timeout-minutes: 60
     env:
+      TMPDIR: ${{ runner.temp }}
       NIGHTLY_SUITE: startup-consumers
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
-        run: python3 scripts/ci_scheduler/authorize.py
+        run: python3 -m scripts.ci_scheduler.authorize
+      - name: Stage startup owner fixtures
+        env:
+          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
+          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+        run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup consumers nightly
         run: python3 -m startup.consumer_nightly --fixture "$TMPDIR/startup-owner-fixture/consumers.json" --output "$RUNNER_TEMP/startup-consumers"
