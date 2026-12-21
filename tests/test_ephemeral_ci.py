@@ -61,7 +61,6 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
             "SPANOPTICON_INTAKE_ACR_CLIENT_ID",
             "AZURE_TENANT_ID",
             "AZURE_SUBSCRIPTION_ID",
-            "INFRA_TEST_DISPATCH_TOKEN",
         ):
             self.assertIn(name, message)
 

@@ -11,7 +11,7 @@ WORKFLOW = (ROOT / '.github/workflows/publish-intake.yml').read_text()
 
 
 class AzureRuntimeContract(unittest.TestCase):
-    def test_publication_runs_only_for_main_push_and_mirrors_before_dispatch(self):
+    def test_publication_runs_only_for_main_push_and_mirrors_to_acr(self):
         trigger = WORKFLOW.split("permissions:", 1)[0]
         self.assertIn("branches: [main]", trigger)
         self.assertNotIn("tags:", trigger)
@@ -21,8 +21,12 @@ class AzureRuntimeContract(unittest.TestCase):
         self.assertIn("needs: [tag, image, evidence]", WORKFLOW)
         self.assertIn("docker build -f intake/Dockerfile", WORKFLOW)
         self.assertIn("ghcr.io/hyperme-sh/spanopticon/intake", WORKFLOW)
-        self.assertIn("needs: [tag, mirror]", WORKFLOW)
-        self.assertIn("event_type=service-tag-published", WORKFLOW)
+        self.assertIn("check_intake_mirror_prerequisites.py", WORKFLOW)
+        self.assertIn("azure/login@", WORKFLOW)
+        self.assertIn("SPANOPTICON_INTAKE_ACR_CLIENT_ID", WORKFLOW)
+        self.assertNotIn("INFRA_TEST_DISPATCH_TOKEN", WORKFLOW)
+        self.assertNotIn("repository_dispatch", WORKFLOW)
+        self.assertNotIn("FyberLabs/infra/dispatches", WORKFLOW)
 
     def test_release_line_numbers_and_retry(self):
         select_tag = runpy.run_path(ROOT / "scripts/allocate-test-tag.py")["select_tag"]
