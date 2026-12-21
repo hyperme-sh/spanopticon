@@ -66,6 +66,7 @@ def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_i
     }
     exchange_secret = secrets.token_hex(32)
     gateway_secret = secrets.token_hex(32)
+    api_keys_internal_token = secrets.token_hex(32)
     for service in SERVICE_ENV_FILES:
         lines = dict(shared_oidc)
         if service == "plane":
@@ -96,6 +97,7 @@ def materialize(config_dir: Path, issuer: str, database_url: str, *, discovery_i
                     "PORT": "8000",
                     "FASTAPI_ENV": "production",
                     "API_KEY_EXCHANGE_JWT_SECRET": exchange_secret,
+                    "API_KEYS_INTERNAL_TOKEN": api_keys_internal_token,
                     "HYPERMESH_GATEWAY_SERVICE_SECRET": gateway_secret,
                     "HYPERMESH_REQUIRE_KEY_VALIDATE": "0",
                     "HYPERMESH_WG_APPLY": "0",
