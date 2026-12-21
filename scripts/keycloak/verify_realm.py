@@ -7,7 +7,8 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
+
+from scripts.http_guard import keycloak_admin_base
 
 REALM = "controlplane"
 REQUIRED_CLIENTS = frozenset({
@@ -25,6 +26,7 @@ REQUIRED_MAPPER_NAMES = {
 
 
 def admin_token(base: str, username: str, password: str) -> str:
+    base = keycloak_admin_base(base)
     data = urllib.parse.urlencode({
         "grant_type": "password",
         "client_id": "admin-cli",
@@ -46,8 +48,9 @@ def admin_token(base: str, username: str, password: str) -> str:
 
 
 def admin_get(base: str, token: str, path: str):
+    base = keycloak_admin_base(base)
     request = urllib.request.Request(
-        f"{base.rstrip('/')}/admin/realms/{REALM}{path}",
+        f"{base}/admin/realms/{REALM}{path}",
         headers={"Authorization": f"Bearer {token}"},
         method="GET",
     )
@@ -62,6 +65,7 @@ def admin_get(base: str, token: str, path: str):
 
 
 def verify(base: str, username: str, password: str) -> None:
+    base = keycloak_admin_base(base)
     token = admin_token(base, username, password)
     realm = admin_get(base, token, "")
     if realm.get("realm") != REALM or realm.get("enabled") is not True:

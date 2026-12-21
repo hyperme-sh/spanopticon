@@ -3,32 +3,38 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+from scripts.http_guard import https_json
+from scripts.test_vm_nightly.targets import SUITE_NAMES
+
 ROOT = Path(__file__).resolve().parents[2]
 PLANE_PIN = ROOT / "plane" / "tooling_source.json"
+_GIT_SHA = re.compile(r"^[a-f0-9]{40}$")
+_PLANE_REPO = re.compile(r"^hyperme-sh/plane$")
 
 
-def _urlopen_json(url: str, timeout: float = 15):
-    request = urllib.request.Request(url, method="GET")
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read(65536))
+def _validate_suite(name: str) -> str:
+    if name not in SUITE_NAMES:
+        raise ValueError("unknown suite")
+    return name
 
 
 def keycloak_health(env: dict) -> None:
     issuer = (env.get("TEST_KEYCLOAK_ISSUER") or "https://auth.test.hyperme.sh/realms/controlplane").rstrip("/")
-    document = _urlopen_json(f"{issuer}/.well-known/openid-configuration")
+    document = https_json(f"{issuer}/.well-known/openid-configuration")
     if document.get("issuer") != f"{issuer}/":
         raise ValueError("Keycloak issuer document mismatch")
 
 
 def plane_health(env: dict) -> None:
     base = (env.get("TEST_PLANE_BASE_URL") or "https://plane.test.hyperme.sh").rstrip("/")
-    health = _urlopen_json(f"{base}/api/health")
+    health = https_json(f"{base}/api/health")
     if health.get("status") != "ok":
         raise ValueError("Plane health refused")
 
@@ -39,47 +45,64 @@ def _checkout_plane(workspace: Path, token: str | None) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
     repo = pin["repository"]
     revision = pin["revision"]
+    if not _PLANE_REPO.fullmatch(repo) or not _GIT_SHA.fullmatch(revision):
+        raise ValueError("pinned plane source refused")
     env = os.environ.copy()
     if token:
         env["GIT_TERMINAL_PROMPT"] = "0"
-    clone = ["git", "clone", "--depth", "1", f"https://github.com/{repo}.git", str(destination)]
-    subprocess.run(clone, check=True, env=env)
-    subprocess.run(["git", "fetch", "origin", revision, "--depth", "1"], cwd=destination, check=True, env=env)
-    subprocess.run(["git", "checkout", "FETCH_HEAD"], cwd=destination, check=True, env=env)
+    clone_url = f"https://github.com/{repo}.git"
+    subprocess.run(
+        ["git", "clone", "--depth", "1", clone_url, str(destination)],
+        check=True,
+        env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(destination), "fetch", "origin", revision, "--depth", "1"],
+        check=True,
+        env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(destination), "checkout", "FETCH_HEAD"],
+        check=True,
+        env=env,
+    )
     return destination
+
+
+def _probe_url(env: dict, key: str, default: str) -> str:
+    url = (env.get(key) or default).strip()
+    https_json(url)
+    return url
 
 
 def run_plane_owned_suite(name: str, env: dict, workspace: Path) -> None:
     """Invoke hyperme-sh/plane integration checks when the workspace is available."""
+    suite = _validate_suite(name)
     token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN")
     plane = _checkout_plane(workspace, token)
     script = plane / "scripts" / "test_vm_integration.py"
     if script.is_file():
-        merged = {**env, "PLANE_WORKSPACE": str(plane), "TEST_VM_SUITE": name}
-        subprocess.run([sys.executable, str(script), name], cwd=plane, env=merged, check=True)
+        merged = {**env, "PLANE_WORKSPACE": str(plane), "TEST_VM_SUITE": suite}
+        subprocess.run([sys.executable, str(script), suite], cwd=plane, env=merged, check=True)
         return
-    # Contract fallback until plane publishes suite modules: reachability checks only.
     probes = {
-        "payment-accounting-http": env.get("TEST_PAYMENT_ACCOUNTING_URL", "https://payment.test.hyperme.sh/api/health"),
-        "pricing-http": env.get("TEST_PRICING_URL", "https://pricing.test.hyperme.sh/health"),
-        "hypermesh-web": env.get("TEST_HYPERMESH_WEB_URL", "https://hypermesh.test.hyperme.sh/api/health"),
-        "conductor-accounting": env.get("TEST_CONDUCTOR_URL", "https://conductor.test.hyperme.sh/health"),
+        "payment-accounting-http": ("TEST_PAYMENT_ACCOUNTING_URL", "https://payment.test.hyperme.sh/api/health"),
+        "pricing-http": ("TEST_PRICING_URL", "https://pricing.test.hyperme.sh/health"),
+        "hypermesh-web": ("TEST_HYPERMESH_WEB_URL", "https://hypermesh.test.hyperme.sh/api/health"),
+        "conductor-accounting": ("TEST_CONDUCTOR_URL", "https://conductor.test.hyperme.sh/health"),
     }
-    url = probes.get(name)
-    if not url:
-        raise ValueError(f"unknown suite {name}")
+    env_key, default = probes[suite]
     try:
-        with urllib.request.urlopen(url, timeout=20) as response:
-            if response.status >= 400:
-                raise ValueError(f"{name} health HTTP {response.status}")
+        _probe_url(env, env_key, default)
     except urllib.error.URLError as exc:
-        raise ValueError(f"{name} unreachable at {url}") from exc
+        raise ValueError(f"{suite} unreachable") from exc
 
 
 def run_suite(name: str, env: dict, workspace: Path) -> None:
-    if name == "keycloak-health":
+    suite = _validate_suite(name)
+    if suite == "keycloak-health":
         keycloak_health(env)
-    elif name == "plane-health":
+    elif suite == "plane-health":
         plane_health(env)
     else:
-        run_plane_owned_suite(name, env, workspace)
+        run_plane_owned_suite(suite, env, workspace)
