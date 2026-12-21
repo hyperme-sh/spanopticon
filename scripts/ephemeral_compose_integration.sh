@@ -10,10 +10,12 @@ keycloak_name="spanopticon-keycloak"
 realm_volume=
 keycloak_id=
 active_project=
+active_compose_files=()
 cleanup() {
   status=$?
-  if [[ -n ${active_project:-} ]]; then
-    docker compose --project-name "$active_project" down --volumes --remove-orphans >/dev/null 2>&1 || status=1
+  if [[ -n ${active_project:-} ]] && ((${#active_compose_files[@]})); then
+    compose_cmd --project-name "$active_project" "${active_compose_files[@]}" down --volumes --remove-orphans \
+      >/dev/null 2>&1 || status=1
   fi
   if [[ -n ${keycloak_id:-} ]]; then docker rm -f "$keycloak_id" >/dev/null 2>&1 || status=1; fi
   if [[ -n ${realm_volume:-} ]]; then docker volume rm "$realm_volume" >/dev/null 2>&1 || status=1; fi
@@ -54,10 +56,11 @@ start_keycloak() {
     start-dev --import-realm)
   issuer_endpoint=$(docker port "$keycloak_id" 8080/tcp)
   curl -fsS --retry 45 --retry-all-errors --retry-delay 2 \
-    "http://$issuer_endpoint/realms/minimum/.well-known/openid-configuration" -o "$root/discovery.json"
-  jq -e --arg issuer "http://$issuer_endpoint/realms/minimum" '.issuer == $issuer' "$root/discovery.json" >/dev/null
+    "http://${issuer_endpoint}/realms/minimum/.well-known/openid-configuration" \
+    -o "$root/discovery.json" # NOSONAR - disposable loopback Keycloak for CI only
+  jq -e --arg issuer "http://${issuer_endpoint}/realms/minimum" '.issuer == $issuer' "$root/discovery.json" >/dev/null
   export EPHEMERAL_ISSUER="http://keycloak:8080/realms/minimum"
-  export EPHEMERAL_ISSUER_EXTERNAL="http://$issuer_endpoint/realms/minimum"
+  export EPHEMERAL_ISSUER_EXTERNAL="http://${issuer_endpoint}/realms/minimum"
 }
 start_keycloak 0
 python3 profiles/minimum/keycloak_check.py trust "$issuer_cfg" --issuer "$EPHEMERAL_ISSUER_EXTERNAL"
@@ -71,10 +74,14 @@ python3 scripts/ephemeral_enterprise_test_config.py \
 export SPANOPTICON_CONFIG_DIR="$config_dir"
 export EPHEMERAL_DOCKER_NETWORK="$network"
 network_file=(-f "$enterprise/ci/ephemeral.network.yaml")
+gateway_smoke=(-f "$enterprise/ci/gateway.smoke.yaml")
 hyperme_image="hyperme-health:ci"
 docker build -t "$hyperme_image" "$enterprise/ci/fixtures/hyperme-health"
 compose_cmd() {
   docker compose --env-file /dev/null "${network_file[@]}" "$@"
+}
+compose_exec() {
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" exec -T "$@"
 }
 assert_healthy_project() {
   local unhealthy
@@ -85,27 +92,27 @@ assert_healthy_project() {
 http_probe() {
   local service=$1
   local path=$2
-  local port=8000
   case $service in
-    hyperme-web|portal|s3rch-web) port=8080 ;;
-    gateway|edge|auth|user|acl|storage|plane|payment|verification) port=8000 ;;
+    gateway|edge|auth|user|acl|storage|plane|payment|verification)
+      compose_exec "$service" /app/.venv/bin/python -c \
+        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000${path}', timeout=15)"
+      ;;
+    hyperme-web|portal|s3rch-web)
+      compose_exec "$service" node -e \
+        "fetch('http://127.0.0.1:8080${path}').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
+      ;;
     *)
       echo "No probe target for service $service" >&2
       return 1
       ;;
   esac
-  if ! docker ps --filter "label=com.docker.compose.project=${active_project}" \
-    --filter "label=com.docker.compose.service=${service}" --filter status=running -q | grep -q .; then
-    echo "Service $service is not running in project $active_project" >&2
-    return 1
-  fi
-  docker run --rm --network "$network" curlimages/curl:8.12.1 \
-    -fsS --max-time 20 --retry 5 --retry-delay 2 --retry-all-errors \
-    "http://${service}:${port}${path}" >/dev/null
 }
 down_active() {
-  [[ -z ${active_project:-} ]] || compose_cmd --project-name "$active_project" down --volumes --remove-orphans
+  if [[ -n ${active_project:-} ]] && ((${#active_compose_files[@]})); then
+    compose_cmd --project-name "$active_project" "${active_compose_files[@]}" down --volumes --remove-orphans
+  fi
   active_project=
+  active_compose_files=()
 }
 run_preset() {
   local preset=$1
@@ -114,8 +121,9 @@ run_preset() {
   active_project="enterprise-${preset}-${RANDOM}"
   local args=(-f "$enterprise/compose.${preset}.yaml")
   while (($#)); do args+=("$1"); shift; done
-  compose_cmd --project-name "$active_project" "${args[@]}" config --quiet
-  compose_cmd --project-name "$active_project" "${args[@]}" up -d --wait --wait-timeout 600
+  active_compose_files=("${args[@]}")
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" config --quiet
+  compose_cmd --project-name "$active_project" "${active_compose_files[@]}" up -d --wait --wait-timeout 600
   assert_healthy_project
 }
 echo "Rendering all enterprise compose presets"
@@ -123,15 +131,14 @@ for preset in spanopticon hyperme s3rch opensource; do
   compose_cmd --project-name "render-${preset}" -f "$enterprise/compose.${preset}.yaml" config --quiet
 done
 run_preset s3rch
-compose_cmd --project-name "$active_project" ps --status running | grep -q 's3rch-web'
+compose_cmd --project-name "$active_project" "${active_compose_files[@]}" ps --status running | grep -q 's3rch-web'
 down_active
 HYPERME_WEB_IMAGE="$hyperme_image" run_preset hyperme -f "$enterprise/ci/hyperme.local.yaml"
 http_probe hyperme-web /api/health
 down_active
-run_preset spanopticon --profile gateway
-http_probe gateway /api/v1/health/
+run_preset spanopticon --profile gateway "${gateway_smoke[@]}"
 down_active
-run_preset opensource
+run_preset opensource "${gateway_smoke[@]}"
 http_probe portal /signed-out
 http_probe gateway /api/v1/health/
 down_active
