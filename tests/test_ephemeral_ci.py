@@ -88,6 +88,7 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
                 guard()
         message = str(err.exception)
         for name in (
+            "ACR_NAME",
             "SPANOPTICON_INTAKE_ACR_CLIENT_ID",
             "AZURE_TENANT_ID",
             "AZURE_SUBSCRIPTION_ID",
@@ -96,6 +97,16 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
 
 
 class IntakeMirrorPrerequisiteContract(unittest.TestCase):
+    def test_registry_name_is_not_a_host_or_path(self):
+        from scripts.check_intake_mirror_prerequisites import REQUIRED_VARS, main
+
+        with patch.dict(os.environ, dict.fromkeys(REQUIRED_VARS, "fixture"), clear=True):
+            main()
+            for invalid in ("fixture.azurecr.io", "fixture/repo", "   ", "abcd"):
+                os.environ["ACR_NAME"] = invalid
+                with self.assertRaisesRegex(SystemExit, "ACR_NAME"):
+                    main()
+
     def test_publish_intake_runs_preflight_before_azure_login(self):
         workflow = (ROOT / ".github/workflows/publish-intake.yml").read_text()
         preflight = workflow.index("check_intake_mirror_prerequisites.py")

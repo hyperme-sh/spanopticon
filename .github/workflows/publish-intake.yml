@@ -9,7 +9,6 @@ concurrency:
   queue: max
 env:
   GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/intake
-  ACR_IMAGE: acrfybercg47.azurecr.io/spanopticon-intake
 jobs:
   tag:
     if: github.repository == 'hyperme-sh/spanopticon'
@@ -77,6 +76,8 @@ jobs:
         run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
   mirror:
     needs: [tag, image, evidence]
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -111,6 +112,7 @@ jobs:
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/intake-registry.XXXXXX")
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          az acr login --name acrfybercg47 --expose-token --query accessToken -o tsv |
-            docker login acrfybercg47.azurecr.io --username 00000000-0000-0000-0000-000000000000 --password-stdin
-          bash scripts/mirror-test-image.sh
+          server="$ACR_NAME.azurecr.io"
+          az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
+            docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+          ACR_IMAGE="$server/spanopticon-intake" bash scripts/mirror-test-image.sh
