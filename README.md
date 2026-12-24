@@ -47,7 +47,8 @@ the [Apache License, Version 2.0](LICENSE).
 ## Feedback intake release channel
 
 Every merge to main publishes the next patch in the major.minor from `VERSION`.
-GHCR and ACR receive the same `vX.Y.Z` image and `latest` alias. Infra uses the
+Infra supplies the repository variable `ACR_NAME` for Azure login and the
+`spanopticon-intake` mirror destination. GHCR and ACR receive the same `vX.Y.Z` image and `latest` alias. Infra uses the
 `latest` alias to select the matching `vX.Y.Z` image. The service readiness endpoint
 is `/health/ready`.
 
