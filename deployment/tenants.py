@@ -39,15 +39,23 @@ def compatibility_line(plane):
     repo = plane["repository"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9.-]*", repo):
         raise ValueError("Invalid plane repository")
-    version = plane["version"]
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
-        raise ValueError("Expected a stable plane version")
-    major, minor, _ = map(int, version.split("."))
+    if "compatibility_line" in plane:
+        line = plane["compatibility_line"]
+        if "version" in plane or not isinstance(line, str) or not re.fullmatch(
+                r"0\.(0|[1-9][0-9]*)|[1-9][0-9]*", line):
+            raise ValueError("Expected a unique stable plane compatibility line")
+        compatible = tuple(map(int, line.split(".")))
+    else:
+        version = plane["version"]
+        if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+            raise ValueError("Expected a stable plane version")
+        major, minor, _ = map(int, version.split("."))
+        compatible = (major, minor) if major == 0 else (major,)
     protocol = plane["protocol_version"]
     if type(protocol) is not int or protocol < 1:
         raise ValueError("Invalid peer protocol version")
     environment = identifier(plane["environment"])
-    return environment, repo, (major, minor) if major == 0 else (major,), protocol
+    return environment, repo, compatible, protocol
 
 
 def render(catalog, *, shared_realm=None):

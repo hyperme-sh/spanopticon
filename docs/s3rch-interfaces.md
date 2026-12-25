@@ -134,9 +134,12 @@ The binding requires `public_client: true`, `pkce: "S256"`, the three brokers,
 and the exact `callback_urls` for the catalog environment. Use `https://test.s3r.ch`
 in TEST and both `https://s3r.ch` and `https://www.s3r.ch` in production.
 Each origin requires `/`, `/contacts`, `/feed`, `/feed/squad`, `/forum`,
-`/identity/devices`, and `/media`. Web origins contain only the matching
+`/identity/devices`, and `/media`. Register each non-root page with and without
+a trailing slash for 13 exact URLs in TEST and 26 in production. Production
+declares the Plane compatibility line directly without a patch version.
+Web origins contain only the matching
 scheme and host. The renderer rejects `/api/identity/oauth/callback`,
-trailing slash variants, wildcards, and additional hosts.
+double slashes, wildcards, and additional hosts.
 
 For a full shared realm import, set `TENANT_SHARED_REALM_FILE` to the trusted
 Keycloak tooling declaration `keycloak/import/controlplane-realm.json` when

@@ -3,7 +3,8 @@ from uuid import UUID
 
 from deployment.product_overlay import choices, fields, require
 
-PATHS = ("/", "/contacts", "/feed", "/feed/squad", "/forum", "/identity/devices", "/media")
+PAGES = ("/contacts", "/feed", "/feed/squad", "/forum", "/identity/devices", "/media")
+PATHS = ("/", *(page + suffix for page in PAGES for suffix in ("", "/")))
 ORIGINS = {
     "test": ("https://test.s3r.ch",),
     "production": ("https://s3r.ch", "https://www.s3r.ch"),

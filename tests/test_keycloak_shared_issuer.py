@@ -11,7 +11,8 @@ from scripts.keycloak import verify_realm
 
 ISSUER = "77988404-4488-4a8f-a636-3dbdaee411f2"
 PRODUCT = "db08e180-e7f6-448f-a600-61587c62018a"
-PAGES = ["/", "/contacts", "/feed", "/feed/squad", "/forum", "/identity/devices", "/media"]
+PAGES = ["/", "/contacts", "/contacts/", "/feed", "/feed/", "/feed/squad", "/feed/squad/",
+         "/forum", "/forum/", "/identity/devices", "/identity/devices/", "/media", "/media/"]
 BROKERS = ["microsoft", "google", "github"]
 
 
@@ -59,6 +60,20 @@ class SharedIssuerTests(unittest.TestCase):
             del data["tenants"][0]["product_oidc"]
             self.assertEqual(files, render(data))
 
+    def test_production_catalog_uses_a_plane_compatibility_line(self):
+        data = catalog("production")
+        plane = dict(environment="production", repository="hyperme-sh/hypermesh-plane",
+                     compatibility_line="0.2", protocol_version=1)
+        for tenant in data["tenants"]:
+            tenant["plane"] = plane
+        files = render(data)
+        self.assertEqual(len(files[ISSUER]["realm.json"]["clients"][-1]["redirectUris"]), 26)
+        self.assertEqual(files[PRODUCT]["plane.json"]["plane"], plane)
+        for invalid in ({"version": "0.3.0"}, {"compatibility_line": "0.02"}):
+            data["tenants"][0]["plane"] = dict(plane, **invalid)
+            with self.assertRaises(ValueError):
+                render(data)
+
     def test_refuse_invalid_product(self):
         for change in (dict(client_id="other"), dict(public_client=1), dict(pkce="plain"),
                        dict(issuer_network="missing"), dict(providers=["google"]), dict(secret="invalid")):
@@ -68,7 +83,7 @@ class SharedIssuerTests(unittest.TestCase):
                 render(data)
 
     def test_refuse_redirect_drift(self):
-        for suffix in ("/api/identity/oauth/callback", "/feed/", "/*", "/feed", "/?q", ".example.org/"):
+        for suffix in ("/api/identity/oauth/callback", "/feed//", "/*", "/feed", "/?q", ".example.org/"):
             with self.subTest(suffix=suffix), self.assertRaises(ValueError):
                 data = catalog()
                 data["tenants"][0]["product_oidc"]["callback_urls"][0] = "https://test.s3r.ch" + suffix
