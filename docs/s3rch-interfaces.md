@@ -379,6 +379,14 @@ The peer maintains Radisk files under `/data/radata`. Keep encrypted
 forum media available in Gun caches for offline use. Recovery copies use
 the tenant's Storage provider through the media interfaces above. The
 peer holds no tenant API key and executes no SQL.
+The Worker authenticates the tenant ingress. It does not identify individual
+users. The peer limits incoming writes to the s3rch collections and SEA
+user graphs. Application readers must still verify signed records. Every
+ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
+32 MiB and 8,192 frames across all sockets. The single writer caps Radisk
+at 512 MiB and 8,192 files, counting staged writes and reconstructing
+usage on restart. Reserve additional space for the feed snapshot. When
+full the peer rejects writes while permitting reads.
 
 The peer pulls the public Bluesky AppView what's-hot feed at startup and
 every two hours. Only this fixed public source contributes to the snapshot.

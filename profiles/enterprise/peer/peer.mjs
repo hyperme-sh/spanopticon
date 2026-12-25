@@ -1,3 +1,4 @@
+import {admission} from "./admission.mjs";
 import {timingSafeEqual} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {createServer} from "node:http";
@@ -24,7 +25,7 @@ export function policy(env) {
 
 // ws 8 delivers even text frames as Buffer objects. Gun dispatches on the
 // first character of a string, so expose only decoded text to its wire API.
-export function gunWire(socket) {
+export function gunWire(socket, admit) {
   const wire = new EventEmitter();
   wire.send = data => {
     if (socket.bufferedAmount > 4 * 1024 * 1024) return socket.terminate();
@@ -32,6 +33,7 @@ export function gunWire(socket) {
   };
   socket.on("message", (data, binary) => {
     if (binary) return socket.close(1003);
+    if (!admit(data)) return socket.close(1008);
     wire.emit("message", data.toString("utf8"));
   });
   socket.on("close", () => wire.emit("close"));
@@ -39,7 +41,8 @@ export function gunWire(socket) {
   return wire;
 }
 
-export function createPeer(env, snapshot) {
+export function createPeer(env, snapshot, hasSpace) {
+  const newConnection = admission(hasSpace);
   const allowed = policy(env);
   const server = createServer({headersTimeout: 10000, requestTimeout: 15000}, (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -73,7 +76,7 @@ export function createPeer(env, snapshot) {
     sockets.handleUpgrade(req, socket, head, wire => {
       // Gun records upgrade headers on its peer object. Never forward the
       // Worker credential, browser cookies or bearer headers to the mesh.
-      mesh.emit("connection", gunWire(wire), {headers: {origin: req.headers.origin}});
+      mesh.emit("connection", gunWire(wire, newConnection()), {headers: {origin: req.headers.origin}});
     });
   });
   return {server, mesh};

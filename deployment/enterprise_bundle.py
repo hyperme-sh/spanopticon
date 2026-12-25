@@ -55,7 +55,7 @@ def package(root, profile, candidate, revision, output):
     if profile == "s3rch":
         files.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
         files.extend("peer/" + name for name in ("Dockerfile", "package.json", "package-lock.json",
-                                                  "peer.mjs", "feed.mjs", "server.mjs"))
+                                                  "admission.mjs", "peer.mjs", "feed.mjs", "server.mjs"))
     if profile == "spanopticon":
         files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
     entries = {name: (root / name).read_bytes() for name in files}

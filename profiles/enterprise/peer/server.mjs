@@ -1,12 +1,15 @@
 import Gun from "gun";
+import "gun/sea.js";
+import {boundedStore} from "./admission.mjs";
 import {createPeer} from "./peer.mjs";
 import {publish, refresh, restore} from "./feed.mjs";
 
 const path = "/data/snapshot.json";
 let snapshot = await restore(path);
-const {server, mesh} = createPeer(process.env, () => snapshot);
+const store = boundedStore("/data/radata");
+const {server, mesh} = createPeer(process.env, () => snapshot, store.hasSpace);
 const gun = Gun({
-  file: "/data/radata", peers: [], multicast: false, axe: false, stats: false, faith: false,
+  file: "/data/radata", store, rfs: false, peers: [], multicast: false, axe: false, stats: false, faith: false,
   ws: {noServer: true, web: mesh}
 });
 publish(gun, snapshot);

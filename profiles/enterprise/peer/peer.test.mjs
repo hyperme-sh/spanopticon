@@ -1,3 +1,4 @@
+import {admission, boundedStore, rateLimit} from "./admission.mjs";
 import assert from "node:assert/strict";
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -63,9 +64,66 @@ test("Gun wire receives text frames as strings and rejects binary frames", () =>
   const socket = new EventEmitter();
   const messages = [];
   socket.close = code => {socket.code = code;};
-  gunWire(socket).on("message", data => messages.push(data));
+  gunWire(socket, admission(() => true)()).on("message", data => messages.push(data));
   socket.emit("message", Buffer.from('{"dam":"hi"}'), false);
   socket.emit("message", Buffer.from("[]"), true);
   assert.deepEqual(messages, ['{"dam":"hi"}']);
   assert.equal(socket.code, 1003);
+});
+
+function write(soul) {
+  return {put:{[soul]:{_:{"#":soul, ">":{value:1}}, value:"ok"}}};
+}
+
+test("check the entire batch before forwarding writes to Gun", () => {
+  const socket = new EventEmitter();
+  socket.close = code => {socket.code = code;};
+  const received = [];
+  gunWire(socket, admission(() => true)()).on("message", data => received.push(data));
+  const valid = write("s3rch/rooms/test/chat");
+  socket.emit("message", Buffer.from(JSON.stringify(valid)), false);
+  socket.emit("message", Buffer.from(JSON.stringify([valid, write("other/rooms")])), false);
+  assert.equal(socket.code, 1008);
+  assert.deepEqual(received, [JSON.stringify(valid)]);
+  const admit = admission(() => true)();
+  assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/unknown")))));
+  assert.ok(!admit(Buffer.from(JSON.stringify({put:{"s3rch/items":{_:{"#":"other"}}}}))));
+  assert.ok(admit(Buffer.from(JSON.stringify(write("s3rch/media/part")))));
+});
+
+test("rate windows bound frames and bytes across reconnects", () => {
+  let now = 0;
+  const limit = rateLimit(10, 2, () => now);
+  assert.ok(limit(6));
+  assert.ok(!limit(5));
+  assert.ok(limit(4));
+  assert.ok(!limit(0));
+  now += 10000;
+  assert.ok(limit(10));
+  const connect = admission(() => true);
+  const data = Buffer.from('{"dam":"hi"}');
+  for (let i = 0; i < 8; i++) {
+    const admit = connect();
+    for (let n = 0; n < 1024; n++) assert.ok(admit(data));
+    assert.ok(!admit(data));
+  }
+  assert.ok(!connect()(data));
+});
+
+test("storage budget survives restart and rejects writes before dispatch while allowing reads", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "peer-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const open = () => boundedStore(dir, 16384);
+  const store = open();
+  const put = (disk, file) => new Promise((resolve, reject) =>
+    disk.put(file, "record", error => error ? reject(error) : resolve()));
+  await put(store, "first");
+  await put(store, "first");
+  await put(store, "second");
+  await assert.rejects(put(store, "third"), /quota/);
+  const restored = open();
+  await assert.rejects(put(restored, "third"), /quota/);
+  const admit = admission(restored.hasSpace)();
+  assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/items/check")))));
+  assert.ok(admit(Buffer.from('{"get":{"#":"s3rch/items/check"}}')));
 });
