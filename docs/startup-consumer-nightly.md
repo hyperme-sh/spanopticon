@@ -8,6 +8,12 @@ It runs on `main` only after an authorized VPN scheduler `workflow_dispatch` fro
 an agent session. Local tests in `tests/test_startup_consumer_contract.py` are
 protocol unit vectors with in-memory responses; they do not contact services.
 
+All three scheduler workflows require the repository Actions variable
+`EXTERNAL_CI_ACTOR_ID` to match the numeric GitHub user ID of
+`infra-action-scheduler[bot]`. An empty value blocks dispatch authorization.
+Both startup jobs set `TMPDIR` to `runner.temp` in the fixture staging and
+execution steps. GitHub cannot resolve that context in job-level `env`.
+
 Before `python3 -m startup.consumer_nightly`, the workflow runs
 `python3 -m scripts.startup_nightly.stage_fixtures`, which materializes private
 bundles from the `test` GitHub Environment into
