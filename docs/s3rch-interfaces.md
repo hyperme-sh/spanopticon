@@ -211,8 +211,9 @@ audience `s3rch-web`, subject, `principal`, `currentKey`), binds
 verify the signed user and operation scope again. Send `Authorization: Bearer`,
 omit cookies and reject redirects. Permit OPTIONS preflight from
 `https://test.s3r.ch` in TEST or `https://s3r.ch` and `https://www.s3r.ch` in
-production for the operation's GET, POST or PUT. Allow Authorization, Content-Type
-and, for conditional record writes, If-Match and If-None-Match. Expose ETag on
+production for the operation's GET, HEAD, POST or PUT. Allow Authorization and
+Content-Type, plus X-Media-Owner for payload uploads and If-Match and
+If-None-Match for conditional record writes. Expose ETag on
 record and payload responses. Keep private results uncached.
 
 Return 401 for unauthenticated or expired tokens, 403 for scope, tenant or
@@ -235,10 +236,16 @@ the following calls at the configured ACL collection.
 | --- | --- | --- |
 | client-config | Read the static deployment's public URLs and signed-in session locally | Public service locations and the signed principal only |
 | roster, visor-roster, project, companion, contributors, room, meeting, authority | POST `/api/v1/acl/sociacl/statements/{scope}/snapshot` with `{evaluatedAt}` and `acl:statements:read` | Verify the returned `{fence,snapshot}`, resolve the requested forum and project only authorized rows into the view |
-| create, project update, statement, rotation, contributor, room and meeting changes | POST `/api/v1/acl/sociacl/statements/{scope}/append` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Signed rows, including rotation replacements, return `{ok:true}` after admission |
+| create (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/create` with `{evaluatedAt,forum,rows}` and `acl:statements:write` | Under an exclusive grant, submit the signed sequence-one owner rotation and matching ownership record for `{ok:true}` |
+| rotation (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/rotate` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Submit the next signed owner rotation and required re-signed authority rows together for `{ok:true}` |
+| project update, statement, contributor, room and meeting changes | POST `/api/v1/acl/sociacl/statements/{scope}/append` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Admitted signed application rows return `{ok:true}` |
 | enrollment, agent changes and companion delegations | POST `/api/v1/acl/sociacl/delegations/{scope}/snapshot` or `/append` with the same envelopes and `acl:delegations:read` or `acl:delegations:write` | Verify the delegation audience, current owner, expiry and revocation at use time |
 
-Use only provisioned scopes. No client read derives permission from list
+Ordinary append only accepts statement rows in an existing scope. It cannot
+create a forum or admit an `owner-rotate` row. Keep creation and rotation disabled
+until [ACL #340](https://github.com/hyperme-sh/acl-service/issues/340) and
+[Plane #64](https://github.com/hyperme-sh/plane/issues/64) land and Edge routes
+the new operations. No client read derives permission from list
 membership alone. Bot actions retain the [existing Plane checks](#plane-forum-bot-routes-squad).
 See [Plane #57](https://github.com/hyperme-sh/plane/issues/57) for the private
 ACL handoff. A browser cannot substitute a record write for an authorized change.
