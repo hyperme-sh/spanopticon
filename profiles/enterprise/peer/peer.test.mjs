@@ -1,3 +1,4 @@
+import {guardUpgrade, visitor, route} from "./worker.mjs";
 import {admission, boundedStore, rateLimit} from "./admission.mjs";
 import assert from "node:assert/strict";
 import {mkdir, mkdtemp, readFile, rm} from "node:fs/promises";
@@ -64,7 +65,7 @@ test("Gun wire receives text frames as strings and rejects binary frames", () =>
   const socket = new EventEmitter();
   const messages = [];
   socket.close = code => {socket.code = code;};
-  gunWire(socket, admission(() => true)()).on("message", data => messages.push(data));
+  gunWire(socket, admission(() => true)("visitor", new EventEmitter())).on("message", data => messages.push(data));
   socket.emit("message", Buffer.from('{"dam":"hi"}'), false);
   socket.emit("message", Buffer.from("[]"), true);
   assert.deepEqual(messages, ['{"dam":"hi"}']);
@@ -79,13 +80,13 @@ test("check the entire batch before forwarding writes to Gun", () => {
   const socket = new EventEmitter();
   socket.close = code => {socket.code = code;};
   const received = [];
-  gunWire(socket, admission(() => true)()).on("message", data => received.push(data));
+  gunWire(socket, admission(() => true)("visitor", new EventEmitter())).on("message", data => received.push(data));
   const valid = write("s3rch/rooms/test/chat");
   socket.emit("message", Buffer.from(JSON.stringify(valid)), false);
   socket.emit("message", Buffer.from(JSON.stringify([valid, write("other/rooms")])), false);
   assert.equal(socket.code, 1008);
   assert.deepEqual(received, [JSON.stringify(valid)]);
-  const admit = admission(() => true)();
+  const admit = admission(() => true)("visitor", new EventEmitter());
   assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/unknown")))));
   assert.ok(!admit(Buffer.from(JSON.stringify({put:{"s3rch/items":{_:{"#":"other"}}}}))));
   assert.ok(admit(Buffer.from(JSON.stringify(write("s3rch/media/part")))));
@@ -100,14 +101,39 @@ test("rate windows bound frames and bytes across reconnects", () => {
   assert.ok(!limit(0));
   now += 10000;
   assert.ok(limit(10));
-  const connect = admission(() => true);
+  const connect = admission(() => true, () => now, 2);
   const data = Buffer.from('{"dam":"hi"}');
-  for (let i = 0; i < 8; i++) {
-    const admit = connect();
+  for (let i = 0; i < 2; i++) {
+    const socket = new EventEmitter();
+    const admit = connect("one", socket);
     for (let n = 0; n < 1024; n++) assert.ok(admit(data));
     assert.ok(!admit(data));
+    socket.emit("close");
   }
-  assert.ok(!connect()(data));
+  for (let n = 0; n < 8; n++) assert.ok(!connect("one", new EventEmitter())(data));
+  assert.equal(connect("one", new EventEmitter()), null);
+  const second = new EventEmitter();
+  assert.ok(connect("two", second)(data));
+  second.emit("close");
+  assert.equal(connect("three", new EventEmitter()), null);
+  now += 10000;
+  assert.ok(connect("three", new EventEmitter())(data));
+});
+
+test("Worker derives a stable visitor key and overwrites untrusted headers", async () => {
+  const keys = [];
+  const limiter = {limit:async ({key}) => ({success:keys.push(key) <= 2})};
+  const headers = new Headers({"x-s3rch-peer-visitor":"untrusted", "x-forwarded-for":"192.0.2.2"});
+  assert.equal((await guardUpgrade({headers}, headers, testId, limiter)).status, 403);
+  headers.set("cf-connecting-ip", "192.0.2.1");
+  assert.equal(await guardUpgrade({headers}, headers, testId, limiter), null);
+  assert.equal(visitor(Object.fromEntries(headers), testId), keys[0]);
+  assert.equal(visitor(Object.fromEntries(headers), production), null);
+  headers.set("x-forwarded-for", "192.0.2.3");
+  assert.equal(await guardUpgrade({headers}, headers, testId, limiter), null);
+  assert.equal(keys[0], keys[1]);
+  assert.equal((await guardUpgrade({headers}, headers, testId, limiter)).status, 429);
+  assert.equal(visitor(Object.fromEntries(headers), testId), null);
 });
 
 test("storage budget survives restart and rejects writes before dispatch while allowing reads", async t => {
@@ -123,7 +149,7 @@ test("storage budget survives restart and rejects writes before dispatch while a
   await assert.rejects(put(store, "third"), /quota/);
   const restored = open();
   await assert.rejects(put(restored, "third"), /quota/);
-  const admit = admission(restored.hasSpace)();
+  const admit = admission(restored.hasSpace)("visitor", new EventEmitter());
   assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/items/check")))));
   assert.ok(admit(Buffer.from('{"get":{"#":"s3rch/items/check"}}')));
 });
@@ -138,4 +164,23 @@ test("failed Radisk rename releases the staging file for the next write", async 
   await assert.rejects(persist("blocked"), {code:"EISDIR"});
   await persist("valid");
   assert.equal(await readFile(join(dir, "valid"), "utf8"), "retained");
+});
+
+test("Worker routes only peer paths with authenticated upgrades and no browser secrets", async () => {
+  const env = {PEER_ORIGIN_URL:"https://peer.example.org", S3RCH_TEST_ORIGIN_ID:testId,
+    PEER_UPGRADES:{limit:async () => ({success:true})}};
+  const headers = new Headers({upgrade:"websocket", origin:"https://test.s3r.ch",
+    "cf-connecting-ip":"192.0.2.1", cookie:"private", "x-s3rch-peer-visitor":"client"});
+  const request = {method:"GET", url:"https://test.s3r.ch/gun", headers};
+  const forward = (url, init) => ({url, headers:Object.fromEntries(init.headers)});
+  const result = await route(request, env, forward);
+  assert.equal(result.url, env.PEER_ORIGIN_URL + "/gun");
+  assert.equal(result.headers.cookie, undefined);
+  assert.ok(policy(env)(result.headers, true));
+  assert.ok(visitor(result.headers, testId));
+  headers.delete("upgrade");
+  request.url = "https://test.s3r.ch/feed-cache/snapshot.json";
+  assert.equal((await route(request, env, forward)).url, env.PEER_ORIGIN_URL + "/feed-cache/snapshot.json");
+  request.url = "https://test.s3r.ch/api/seed";
+  assert.equal((await route(request, env, forward)).status, 404);
 });

@@ -383,7 +383,9 @@ The Worker authenticates the tenant ingress. It does not identify individual
 users. The peer limits incoming writes to the s3rch collections and SEA
 user graphs. Application readers must still verify signed records. Every
 ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
-32 MiB and 8,192 frames across all sockets. The single writer caps Radisk
+8 MiB and 2,048 frames per Worker-authenticated address, and 32 MiB
+and 8,192 frames across all sockets. The peer retains up to 4,096 visitor
+budgets and reclaims disconnected entries after ten seconds. The single writer caps Radisk
 at 512 MiB and 8,192 files, counting staged writes and reconstructing
 usage on restart. Reserve additional space for the feed snapshot. When
 full the peer rejects writes while permitting reads.

@@ -46,12 +46,29 @@ export function rateLimit(maxBytes, maxFrames, clock = () => performance.now()) 
   };
 }
 
-export function admission(hasSpace) {
-  const tenant = rateLimit(32 * MiB, 8192);
-  return () => {
-    const connection = rateLimit(4 * MiB, 1024);
+export function admission(hasSpace, clock = () => performance.now(), capacity = 4096) {
+  const tenant = rateLimit(32 * MiB, 8192, clock);
+  const clients = new Map();
+  return (id, socket) => {
+    if (!id) return null;
+    if (clients.size >= capacity && !clients.has(id)) {
+      const now = clock();
+      for (const [key, entry] of clients) {
+        if (!entry.active && now >= entry.expires) clients.delete(key);
+      }
+      if (clients.size >= capacity) return null;
+    }
+    const client = clients.get(id) ?? {active:0, limit:rateLimit(8 * MiB, 2048, clock)};
+    if (client.active >= 8) return null;
+    clients.set(id, client);
+    client.active++;
+    socket.once("close", () => {
+      client.active--;
+      client.expires = clock() + 10000;
+    });
+    const connection = rateLimit(4 * MiB, 1024, clock);
     return data => {
-      if (!connection(data.length) || !tenant(data.length)) return false;
+      if (!connection(data.length) || !client.limit(data.length) || !tenant(data.length)) return false;
       let frame;
       try {
         frame = JSON.parse(data.toString("utf8"));

@@ -70,7 +70,7 @@ class EnterpriseBundles(TestCase):
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                         expected.extend("peer/" + name for name in ("Dockerfile", "package.json", "package-lock.json",
-                                                                   "admission.mjs", "peer.mjs", "feed.mjs", "server.mjs"))
+                                                                   "worker.mjs", "admission.mjs", "peer.mjs", "feed.mjs", "server.mjs"))
                     if profile == "spanopticon":
                         expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))

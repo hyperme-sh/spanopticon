@@ -1,3 +1,4 @@
+import {visitor} from "./worker.mjs";
 import {admission} from "./admission.mjs";
 import {timingSafeEqual} from "node:crypto";
 import {EventEmitter} from "node:events";
@@ -73,10 +74,14 @@ export function createPeer(env, snapshot, hasSpace) {
       return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     }
     if (sockets.clients.size >= 256) return socket.destroy();
+    const id = visitor(req.headers, env.S3RCH_TEST_ORIGIN_ID || env.S3RCH_PEER_ORIGIN);
+    if (!id) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    const admit = newConnection(id, socket);
+    if (!admit) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
     sockets.handleUpgrade(req, socket, head, wire => {
       // Gun records upgrade headers on its peer object. Never forward the
       // Worker credential, browser cookies or bearer headers to the mesh.
-      mesh.emit("connection", gunWire(wire, newConnection()), {headers: {origin: req.headers.origin}});
+      mesh.emit("connection", gunWire(wire, admit), {headers: {origin: req.headers.origin}});
     });
   });
   return {server, mesh};

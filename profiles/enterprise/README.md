@@ -295,6 +295,26 @@ characters without spaces). Keep them out of browser configuration.
 | Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
 | TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
 
+Install `peer/worker.mjs` as the Cloudflare module Worker on the peer
+routes only. Set `PEER_ORIGIN_URL` to the HTTPS tenant HAProxy origin
+without a trailing slash. Bind the same private credential from the table
+as a Worker secret. Enable `nodejs_compat` with a compatibility date
+of 2025-09-01 or later. Add this Wrangler binding with a unique namespace
+ID per tenant and environment, replacing the example ID.
+
+```toml
+[[ratelimits]]
+name = "PEER_UPGRADES"
+namespace_id = "1001"
+simple = { limit = 12, period = 10 }
+```
+
+The Worker derives a pseudonymous visitor key from the Cloudflare managed
+client address and signs a short-lived upgrade header. Forward that header
+unchanged through HAProxy. Upgrades without this proof fail closed. Clients
+behind one public address share a budget. The peer also caps each visitor at
+eight sockets and keeps limits across reconnects.
+
 For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
 HAProxy renderer input and the final Compose command. Use `up --build -d`.
 The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
