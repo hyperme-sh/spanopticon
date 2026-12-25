@@ -4,6 +4,14 @@ Spanopticon supplies s3r.ch's interfaces outside its own network. Its edge route
 each interface to the independently owned service; a service repository's
 existence does not establish implementation of a particular contract.
 
+The s3r.ch **site** is static-only (no API routes in the web bundle). Browsers use
+PKCE against Spanopticon Auth and Keycloak. The **tenant overlay**
+(`plane_overlay: "s3rch"`) lives in
+[`FyberLabs/s3r.ch` `deploy/spanopticon/overlay.json`](https://github.com/FyberLabs/s3r.ch/blob/master/deploy/spanopticon/overlay.json).
+The GunDB **bootstrap peer** for the network runs under Spanopticon in that tenant,
+separate from static hosting. Enterprise Compose/Helm no longer ships a stateful
+`s3rch-web` container; see `profiles/enterprise/README.md#s3rch-static-tenant`.
+
 ## Private contact lanes
 
 The ownership chain for SociACL #71 is:

@@ -152,7 +152,7 @@ class EnterprisePresetRender(TestCase):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.config = Path(scratch.name)
-        for name in ("s3rch-web", "payment", *self.PLATFORM_SERVICES):
+        for name in ("payment", *self.PLATFORM_SERVICES):
             (self.config / f"{name}.env").touch()
         (self.config / "portal.env").write_text("PORTAL_INTERNAL_PLANE_URL=https://plane.example\n")
         (self.config / "plane.env").write_text(
@@ -228,7 +228,7 @@ class EnterprisePresetRender(TestCase):
         self.assertNotRegex(json.dumps([compose, helm]), self.FORBIDDEN + r"|verification|hyperme-web|imagePullSecrets")
 
     def test_base_presets_exclude_payment_crypto_and_non_postgres_dependencies(self):
-        for preset, expected in (("s3rch", ("s3rch-web",)), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):
+        for preset, expected in (("s3rch", ()), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):
             with self.subTest(preset=preset):
                 compose, helm = self.render(preset)
                 self.assert_services_match(compose, helm, expected)
@@ -335,7 +335,6 @@ class EnterprisePresetRender(TestCase):
             (self.config / "fixture.crt").read_bytes() + (self.config / "fixture.key").read_bytes()
         )
         cases = (
-            ("s3rch", (), ("s3rch-web",)),
             ("hyperme", (), ("hyperme-web",)),
             ("spanopticon", ("auth", "edge", "gateway", "portal"), ("auth", "edge", "gateway", "portal")),
         )

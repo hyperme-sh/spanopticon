@@ -12,7 +12,7 @@ guide.
 - `compose.spanopticon.yaml`
 - `compose.opensource.yaml`
 - `compose.hyperme.yaml`
-- `compose.s3rch.yaml`
+- `compose.s3rch.yaml` (no services; static s3r.ch pairs with `compose.spanopticon.yaml`)
 
 Each service entry points at a detail file (`<service>.yaml`) in this directory.
 Detail files document individual settings with:
@@ -99,7 +99,8 @@ to Secret volume mounts and `*_FILE` environment variables pointing at those pat
 
 ## How to use this with a new install
 
-1. Choose a preset (`compose.s3rch.yaml`, `compose.hyperme.yaml`,
+1. Choose a preset (`compose.s3rch.yaml` for the s3r.ch tenant overlay only,
+   `compose.hyperme.yaml`,
    `compose.spanopticon.yaml`, or `compose.opensource.yaml`).
 2. Read `manifest.yaml` for the service list in that preset.
 3. For each enabled service, open its detail YAML and provision required settings

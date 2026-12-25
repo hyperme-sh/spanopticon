@@ -64,9 +64,7 @@ compose_files:
         detail: hyperme-web.yaml
   compose.s3rch.yaml:
     path: profiles/enterprise/compose.s3rch.yaml
-    services:
-      s3rch-web:
-        detail: s3rch-web.yaml
+    services: {}
 services:
   - name: portal
     detail: portal.yaml
@@ -90,5 +88,3 @@ services:
     detail: verification.yaml
   - name: hyperme-web
     detail: hyperme-web.yaml
-  - name: s3rch-web
-    detail: s3rch-web.yaml
