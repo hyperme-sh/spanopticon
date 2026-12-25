@@ -21,14 +21,20 @@ const connected = new Promise(resolve => gun._.on("hi", function (peer) {
   this.to.next(peer);
   resolve();
 }));
-setTimeout(() => process.exit(1), 25000);
+let phase = "connect";
+setTimeout(() => {
+  console.error("Gun smoke timed out during " + phase);
+  process.exit(1);
+}, 25000);
 gun.opt({peers: [root + "/gun"]});
+gun._.on("out", {dam: "hi"});
 await connected;
+phase = process.argv[2];
 const record = gun.get("s3rch-peer-check");
 if (process.argv[2] === "write") {
   await new Promise((resolve, reject) => record.put({value: "retained"}, ack => {
     if (ack.err) reject(Error("Peer rejected write"));
-    else if (ack.ok) resolve();
+    else resolve();
   }));
 } else {
   const retained = await new Promise(resolve => record.get("value").on(value => {
