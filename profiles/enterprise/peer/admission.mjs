@@ -103,6 +103,12 @@ export function boundedStore(directory, limit = 512 * MiB) {
         used += charge(bytes) - (sizes.get(file) ?? 0);
         sizes.set(file, charge(bytes));
       } catch (error) {
+        // A partial write or failed rename must not block the next wx open.
+        try {
+          rmSync(temporary, {force:true});
+        } catch (cleanupError) {
+          return setImmediate(callback, new AggregateError([error, cleanupError], "Radisk staging cleanup failed"));
+        }
         return setImmediate(callback, error);
       }
       setImmediate(callback, null, true);

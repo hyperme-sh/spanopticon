@@ -1,6 +1,6 @@
 import {admission, boundedStore, rateLimit} from "./admission.mjs";
 import assert from "node:assert/strict";
-import {mkdtemp, rm} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
@@ -126,4 +126,16 @@ test("storage budget survives restart and rejects writes before dispatch while a
   const admit = admission(restored.hasSpace)();
   assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/items/check")))));
   assert.ok(admit(Buffer.from('{"get":{"#":"s3rch/items/check"}}')));
+});
+
+test("failed Radisk rename releases the staging file for the next write", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "peer-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const store = boundedStore(dir, 8192);
+  await mkdir(join(dir, "blocked"));
+  const persist = file => new Promise((resolve, reject) =>
+    store.put(file, "retained", error => error ? reject(error) : resolve()));
+  await assert.rejects(persist("blocked"), {code:"EISDIR"});
+  await persist("valid");
+  assert.equal(await readFile(join(dir, "valid"), "utf8"), "retained");
 });
