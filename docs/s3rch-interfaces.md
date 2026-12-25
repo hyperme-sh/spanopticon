@@ -253,7 +253,7 @@ Blob, S3 or optional IPFS endpoint.
   at `/api/v1/acl/sociacl/media`. POST `/catalog`, `/read-wrap`, `/groups/*`
   and `/owner/*` with their operation-specific subject, signed command and
   resource selectors. Reads require `acl:media:read` and return authorized
-  catalog entries or encrypted wraps. Writes require `acl:media:write` and
+  catalog entries or encrypted wraps. Writes also require `acl:media:write` and
   return the admitted command result. Verify owner, current membership,
   consent and withdrawal before releasing any bytes. [Plane #58](https://github.com/hyperme-sh/plane/issues/58)
   owns media and group metadata.
@@ -263,12 +263,18 @@ Blob, S3 or optional IPFS endpoint.
   `/allocations/issue` with `{object,owner,ownershipDigest,request}` for the
   allocation grant (`storage:allocations:issue`). PUT encrypted octets at
   `/media/payloads/{object}/{kind}/{digest}` with `storage:media:payload:write`
-  for 201/204 and ETag. GET with `storage:media:payload:read` returns octets.
+  and `X-Media-Owner` matching the signed principal for 201/204 and ETag.
+  GET the same path or `/media/payloads/{object}/ciphertext` with
+  `storage:media:payload:read` to retrieve octets.
   POST `/media/observe` with `{object,references}` for the observed references
   (`storage:media:observe`) or `/media/retire` with
   `{object,owner,command,request}` for retirement status (`storage:media:retire`).
-- For private indexes GET or PUT `/records/{namespace}/{name}` with
-  `storage:records:read` or `storage:records:write`. Read opaque bytes and
+- For private encrypted objects GET or HEAD `/objects/{sha256}` with
+  `storage:objects:read` or PUT with `storage:objects:write`.
+- For private indexes GET or PUT `/records/cache/{name}` or
+  `/records/recovery/{name}` with `storage:records:read` or
+  `storage:records:write`. For `/records/media/{name}` use
+  `storage:media:read` or `storage:media:write`. Read opaque bytes and
   ETag. Create with `If-None-Match: *` or replace with `If-Match` and the
   prior revision. Storage scopes the namespace to the authenticated owner.
   See [Plane #59](https://github.com/hyperme-sh/plane/issues/59) for recovery metadata.
