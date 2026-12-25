@@ -8,6 +8,11 @@ compose:
 helm:
   secret: payment-secrets
 requirements:
+  - name: PLANE_PAYMENT_PAYER_TOKEN
+    delivery: environment
+    required: true
+    purpose: Resolve historical payers and attribute budgets created by UUID subjects.
+    notes: Match the value on Payment and Plane. Use a distinct value from every other Plane operation token.
   - name: SPANOPTICON_CONFIG_DIR/payment.env
     delivery: env_file
     required: true
@@ -17,7 +22,7 @@ requirements:
     delivery: environment
     required: true
     purpose: Base URL for the Plane HTTP API on the service network.
-    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+    notes: Use an HTTPS origin with root path / serving /api/v1/hypermesh/internal/payments/. With http://plane:8000 payer lookup fails with 503.
   - name: PLANE_SERVICE_URL
     delivery: environment
     required: true
