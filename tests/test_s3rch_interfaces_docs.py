@@ -87,6 +87,23 @@ class SquadInterfaceDocsTests(unittest.TestCase):
                 with self.subTest(section=section, requirement=phrase):
                     self.assertIn(phrase, prose)
 
+    def test_browser_collections_separate_authority_and_storage(self):
+        section = self.sections["Static browser collections"]
+        mandatory = {
+            "Squad forum composition": ("acl:statements:write", "acl:delegations:read", "visor-roster"),
+            "Media objects": ("/api/v1/acl/sociacl/media", "NEXT_PUBLIC_MEDIA_URL", "storage:media:payload:read"),
+            "Signed vault": ("POST /api/v1/acl/sociacl/vault", "acl:vault:write", "acl-service/issues/337"),
+            "Grant-key reads": ("acl:statements:read", "issuedAt", "denied", "unavailable"),
+            "TURN allocation": ("turn:allocate", "/api/v1/turn/allocate"),
+        }
+        for title, phrases in mandatory.items():
+            contract = section.split("### " + title + "\n")[1].split("\n### ")[0]
+            for phrase in phrases:
+                with self.subTest(surface=title, phrase=phrase):
+                    self.assertIn(phrase, contract)
+        for phrase in ("S3RCH_SPANOPTICON_TENANT_ID", "OPTIONS", "Authorization: Bearer"):
+            self.assertIn(phrase, section)
+
     def test_squad_authority_and_plane_contract(self):
         requirements = {
             "Static client identity and browser-direct Spanopticon APIs": (
