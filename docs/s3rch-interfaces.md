@@ -562,3 +562,18 @@ the owner's SEA-signed delegation through ACL, including the bot binding and
 linked account. ACL commits only with a confirmed Plane decision for that
 delivery. If Plane refuses the update, finds an assignment conflict or cannot
 confirm the decision, the ACL write rolls back.
+
+### First browser enrollment
+
+PKCE authenticates the account. A user without SEA claims can enroll through
+Spanopticon Auth. POST `/auth/sea/challenge` with the access token and an
+empty object returns a challenge, account digest and nullable principal.
+The browser generates and retains its keys locally. It signs the UTF-8
+string `s3rch-sea-v1\n<account>\n<challenge>\n<principal>` with its SEA
+signing key. POST `/auth/sea/complete` accepts only challenge, principal
+and signature (base64url raw ECDSA). Auth verifies the authenticated subject
+and possession before consuming the challenge through
+[Plane #65](https://github.com/hyperme-sh/plane/pull/65). A different key
+cannot replace an existing identity. The TEST browser runs
+`scripts/test_vm_nightly/sea-first-login.mjs` for two independent fresh
+accounts. The signed-in UI and exact return path are also required.
