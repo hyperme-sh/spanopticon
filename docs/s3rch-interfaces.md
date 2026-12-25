@@ -326,40 +326,41 @@ and expires within five minutes or at access token expiry, whichever is earlier.
 
 ## Public-feed CORS and SSRF boundaries
 
-`s3r.ch` deletes same-origin feed proxies
-([s3r.ch #918](https://github.com/FyberLabs/s3r.ch/issues/918)):
+The [Edge decision](https://github.com/hyperme-sh/controlplane-edge/pull/149)
+keeps all four retired feed proxies off Spanopticon's public gateway.
+The static client can read published entries from the Gun peer at
+`/feed-cache/snapshot.json`. Build-time HTTPS endpoints are optional and
+must be cross-origin. They receive no browser authentication credentials.
 
-| Retired `s3r.ch` route | Purpose |
-| --- | --- |
-| `/api/ingest` | Third-party ingest proxy |
-| `/api/feed/media` | Public feed media fetch |
-| `/api/feed/conversation` | Feed conversation fetch |
-| `/api/live` | Live directory fetch |
+| Retired route | Optional public endpoint | When absent |
+| --- | --- | --- |
+| `/api/ingest` | `NEXT_PUBLIC_INGEST_URL` | Use direct public reads or a chosen pull relay where available. Disable unsupported submissions. |
+| `/api/feed/media` | `NEXT_PUBLIC_FEED_MEDIA_URL` | Link to originals. |
+| `/api/feed/conversation` | `NEXT_PUBLIC_CONVERSATION_URL` | Keep the published item without an expanded thread. |
+| `/api/live` | `NEXT_PUBLIC_LIVE_URL` | Mark live status unavailable. Let prior listings expire. |
 
-The static client prefers **direct browser fetches** where CORS allows, or the
-hosted **`/feed-cache/snapshot.json`** snapshot published by the GunDB bootstrap
-peer (below). Any unavoidable CORS/SSRF proxy must live on **Spanopticon's
-public gateway**, not beside static assets on `s3r.ch`.
+The **Public contact verification** workflow accepts the manual
+`public_lookups` option. This runs only the browser lookup job. It supplies
+an empty document at each s3r.ch origin in an isolated Chrome context and
+sends credential-free, bounded requests directly to the configured public
+providers. It contacts no deployed s3r.ch application and uses no real wallet.
+Normal PR checks do not call these providers.
 
-**Gap (this repository):** Spanopticon does not yet document or implement
-dedicated public-gateway paths that replace the four retired routes. Operators
-should not assume ingest/live/media/conversation proxies exist until edge
-configuration and contracts land in `controlplane-edge`; do not re-home them on
-`s3r.ch`.
+The [December 25 browser check](https://github.com/hyperme-sh/spanopticon/actions/runs/51859703415)
+returned readable ENS, Polygon UNS, Lens and MCP registry results for each
+origin. DNS resolution failed for Farcaster and RSS3. A missing indicator or
+unavailable catalog stays optional. No result grants authority. A successful
+job means the check ran, including providers that reported unavailable.
 
 ## Wallet-to-OAuth linking
 
-Linking a wallet (SIWE) to an OAuth broker identity is **auth-service** work on
-Spanopticon, not a `s3r.ch` server route, session file, or storage record.
-The static client calls Spanopticon `auth-service` (through edge when configured)
-for enrollment, challenge, and link state. ACL credential-source reads
-(`POST /api/v1/acl/sociacl/credential-source/read`) remain the authority check
-for issuing or refreshing linked SEA identity; see below.
-
-**Gap:** concrete auth-service HTTP paths and CORS rules for wallet link flows
-are not pinned in this repository; track them in `auth-service` and edge docs
-when the static client replaces
-[`/api/identity/*`](https://github.com/FyberLabs/s3r.ch/issues/914).
+Browser sign-in uses Keycloak with PKCE. [Auth](https://github.com/hyperme-sh/auth-service/pull/176)
+keeps pairing direct between devices. Do not configure `auth-service` as a
+pairing relay, wallet-to-OAuth link store, startup linked-login broker or
+keyring recovery service. A login cannot replace ACL device-transfer checks.
+First enrollment and subsequent verified credential projection remain
+separate. Only the authorized service subject may call
+`POST /api/v1/acl/sociacl/credential-source/read`.
 
 ## GunDB bootstrap peer (network placement)
 
