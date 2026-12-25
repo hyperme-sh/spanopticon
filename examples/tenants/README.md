@@ -2,6 +2,8 @@ Render the example into a new directory with `TENANT_CATALOG_FILE=examples/tenan
 
 Each portal uses its own configured login realm. Import its realm JSON into a fresh Keycloak deployment with the selected theme installed and referenced broker secret environment variables supplied. Keycloak resolves environment references during realm import. Set the matching portal environment from portal.json and supply the portal session secret separately. Leave login absent for a plane-only tenant. Leave a provider unconfigured to omit it from login. The route map is server-side. A configured peer does not grant a portal login or membership.
 
+Products such as `s3r.ch` declare `login.kind: "shared-issuer"` in a separate data-only overlay ([`deployment/product_overlay.py`](../../deployment/product_overlay.py); see [s3r.ch interfaces](../../docs/s3rch-interfaces.md)). The catalog renderer still emits portal-style `login` blocks only; shared-issuer / `product_oidc` realm output for public SPA clients is documented as a gap there.
+
 The plane.json files declare intended peers. Plane runtime adoption, key ownership proof and settlement policy remain separate qualification steps.
 
 For peer configuration, declare a `plane` object on the tenant and each peer, e.g. `{"environment":"test","repository":"hyperme-sh/hypermesh-plane","version":"0.2.0","protocol_version":1}`. The renderer requires the same environment, repository and peer protocol version. For stable versions it requires the same major; for 0.x it requires the same major and minor. This catalog check discards incompatible declarations before network access. Protocol 1 is the proposed peering contract; declaring it does not attest that a running plane implements it.

@@ -78,29 +78,162 @@ References: [SociACL #70](https://github.com/FyberLabs/SociACL/issues/70),
 [edge #57](https://github.com/hyperme-sh/controlplane-edge/pull/57), and
 [s3r.ch #367](https://github.com/FyberLabs/s3r.ch/pull/367).
 
-## Squad identity, sessions and service credentials
+## Tenant overlay and deployment catalog
 
-A Squad is a user-created forum owned by the user's SEA public key. Wallet and
-IdP sign-ins resolve to the same SEA principal through the ACL credential source.
-s3r.ch runs one session manager, which signs JWTs with an asymmetric key and
-uses the SEA public key as the subject. Each JWT carries a `purpose` claim set to
-`user` or `agent`. An agent token names the squad and its scopes. The agent
-proves possession of its SEA key, and s3r.ch checks a current owner-signed
-delegation through ACL when issuing the token and when accepting it. Revoking
-the delegation invalidates the agent's access. Media URL signing uses its own key.
+The `s3r.ch` product ships a **data-only** overlay validated by
+[`deployment/product_overlay.py`](../deployment/product_overlay.py). The canonical
+copy lives in
+[`FyberLabs/s3r.ch:deploy/spanopticon/overlay.json`](https://github.com/FyberLabs/s3r.ch/blob/master/deploy/spanopticon/overlay.json)
+(`schema_version: 1`, `tenant_version: "0.1.0"`, `product: "s3r.ch"`,
+`plane_overlay: "s3rch"`, `display_name: "s3r.ch"`,
+`services: ["plane", "keycloak"]`, `login.kind: "shared-issuer"` with
+`microsoft`, `google`, and `github` providers and matching `siwe` plus broker
+options). Operators merge that overlay with environment binding; it does not
+carry tenant UUIDs, origins, or Keycloak client secrets.
 
-s3r.ch uses one service credential for ACL and storage. The tenant-bound
-credential carries the permissions required by the site's ACL and storage calls,
-including reads and writes. Individual operations still require their declared
-scopes. There are no per-forum or per-squad credentials.
+Sanitized shape (fields only; hosts and IDs are examples):
 
-Server-only adapters send `X-Api-Key` and a matching `X-Tenant-ID`, omit
-cookies, and reject redirects. The edge exchanges the key for a short-lived
-bearer and strips the raw key before forwarding. Forum ownership, grants and
-agent delegations are checked through ACL independently of the service scopes.
+```json
+{
+  "schema_version": 1,
+  "tenant_version": "0.1.0",
+  "product": "s3r.ch",
+  "plane_overlay": "s3rch",
+  "display_name": "s3r.ch",
+  "services": ["plane", "keycloak"],
+  "login": {
+    "kind": "shared-issuer",
+    "providers": ["microsoft", "google", "github"],
+    "options": ["siwe", "microsoft", "google", "github"]
+  }
+}
+```
 
-See [Decision 17](https://github.com/hyperme-sh/hypermesh-docs/blob/main/decisions/2026-11-27-v0-design-locks.md#17-squad-is-user-owned)
+The deployment **tenant catalog** (`examples/tenants/catalog.json`, rendered by
+[`deployment/tenants.py`](../deployment/tenants.py)) binds a tenant UUID,
+`plane_overlay: "s3rch"`, peers, and optional **portal** `login` blocks into
+`realm.json` / `portal.json`. Portal login clients are already **public PKCE**
+clients (`publicClient: true`, `pkce.code.challenge.method: "S256"`) with
+portal-specific redirect URIs.
+
+**Gap (this repository):** `deployment/tenants.py` renders portal `login`
+entries only. It does **not** yet emit `shared-issuer` / `product_oidc` realm
+entries for the shared `controlplane` issuer and the public `s3rch-web` SPA
+client (see [`scripts/keycloak/verify_realm.py`](../scripts/keycloak/verify_realm.py),
+which expects a `s3rch-web` client in the imported `controlplane` realm).
+Legacy s3r.ch server OAuth used `/api/identity/oauth/callback`; the static
+client must register **static HTTPS SPA redirect URIs** on the Spanopticon
+issuer (for example `https://s3r.ch/oauth/callback` and operator preview
+origins) instead of Next.js API routes.
+
+## Static client identity and browser-direct Spanopticon APIs
+
+[s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920) makes `s3r.ch` a
+**pure static client** with zero API routes. Spanopticon is the only API and
+backend. The browser holds Gun SEA keys and session state locally; it does **not**
+use a `s3r.ch`-hosted session manager, session cookie, tenant API key, or
+site signing key to call Hypermesh services.
+
+**Authentication (target contract):** the static app performs OAuth 2.0
+authorization code with PKCE (`S256`) directly against Spanopticon
+`auth-service` / Keycloak (shared `controlplane` realm, `s3rch-web` public
+client). Access tokens are sent as `Authorization: Bearer` to Spanopticon edge
+routes. Legacy `/api/identity/*` server routes on `s3r.ch` are removed; see
+[s3r.ch #914](https://github.com/FyberLabs/s3r.ch/issues/914).
+
+**Implemented in this repository today:** edge service requirements document
+JWT verification via `KEYCLOAK_ISSUER` and `KEYCLOAK_JWKS_URL`
+([`profiles/enterprise/service-requirements/edge.yaml`](../profiles/enterprise/service-requirements/edge.yaml)),
+optional `CPEDGE_AUTH_SERVICE_URL`, and CORS origin allowlisting via
+`CPEDGE_CORS_ORIGINS` on selected ACL public lanes (private contact and
+first-contact sections above). Product overlay validation accepts
+`shared-issuer` login declarations.
+
+**Remaining edge / service work:** full browser-direct CORS and scope policy for
+every Squad surface below (ACL graph sources, storage records, Plane forum APIs,
+`payment`, `oracles`, `turn`) is owned by `controlplane-edge` and upstream
+services; this repo documents URLs and expectations but does not ship gateway
+route tables for all prefixes.
+
+**Squad authority (unchanged product rules):** a Squad is a user-created forum
+owned by the user's SEA public key. Wallet and IdP sign-ins resolve to the same
+SEA principal through the ACL credential source. Agent workers use SEA keys and
+owner-signed delegations checked through ACL; revoking a delegation invalidates
+agent access. There are no per-forum or per-squad **tenant API keys** in the
+browser. See
+[Decision 17](https://github.com/hyperme-sh/hypermesh-docs/blob/main/decisions/2026-11-27-v0-design-locks.md#17-squad-is-user-owned)
 and the [Squad design](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/squad-agent-workers.md).
+
+**Allowed browser origins:** production `https://s3r.ch` plus any additional
+static deploy origins operators register on the `s3rch-web` client `webOrigins`
+and redirect URI lists. Browsers call the Spanopticon **HTTPS origin** configured
+for the tenant (for example `https://edge.example.test` in fixtures), not
+same-origin `s3r.ch` API paths.
+
+**Direct service prefixes** (when the matching `CPEDGE_*_SERVICE_URL` upstream is
+enabled on edge): `/auth` and auth-service APIs, `/api/v1/acl/...`,
+`/api/v1/storage/...`, Plane hypermesh bot routes under `/api/v1/hypermesh/...`,
+and payment / oracles / TURN routes exposed by the deployment's edge aggregation.
+Requests omit cookies for cross-origin API calls, use bearer tokens from PKCE
+login, and should reject redirects. Forum ownership, grants, and agent
+delegations remain ACL checks independent of gateway scopes.
+
+## Public-feed CORS and SSRF boundaries
+
+`s3r.ch` deletes same-origin feed proxies
+([s3r.ch #918](https://github.com/FyberLabs/s3r.ch/issues/918)):
+
+| Retired `s3r.ch` route | Purpose |
+| --- | --- |
+| `/api/ingest` | Third-party ingest proxy |
+| `/api/feed/media` | Public feed media fetch |
+| `/api/feed/conversation` | Feed conversation fetch |
+| `/api/live` | Live directory fetch |
+
+The static client prefers **direct browser fetches** where CORS allows, or the
+hosted **`/feed-cache/snapshot.json`** snapshot published by the GunDB bootstrap
+peer (below). Any unavoidable CORS/SSRF proxy must live on **Spanopticon's
+public gateway**, not beside static assets on `s3r.ch`.
+
+**Gap (this repository):** Spanopticon does not yet document or implement
+dedicated public-gateway paths that replace the four retired routes. Operators
+should not assume ingest/live/media/conversation proxies exist until edge
+configuration and contracts land in `controlplane-edge`; do not re-home them on
+`s3r.ch`.
+
+## Wallet-to-OAuth linking
+
+Linking a wallet (SIWE) to an OAuth broker identity is **auth-service** work on
+Spanopticon, not a `s3r.ch` server route, session file, or storage record.
+The static client calls Spanopticon `auth-service` (through edge when configured)
+for enrollment, challenge, and link state. ACL credential-source reads
+(`POST /api/v1/acl/sociacl/credential-source/read`) remain the authority check
+for issuing or refreshing linked SEA identity; see below.
+
+**Gap:** concrete auth-service HTTP paths and CORS rules for wallet link flows
+are not pinned in this repository; track them in `auth-service` and edge docs
+when the static client replaces
+[`/api/identity/*`](https://github.com/FyberLabs/s3r.ch/issues/914).
+
+## GunDB bootstrap peer (network placement)
+
+The hosted GunDB **bootstrap peer** (`scripts/seed-peer.ts` in `s3r.ch`) is
+network infrastructure for the `s3r.ch` principal, not part of the static web
+bundle. It runs under **Spanopticon in the `s3r.ch` tenant** (enterprise preset
+service `s3rch-web` holds Gun radisk data today; the seed peer migrates to
+Spanopticon-hosted paths per [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920)).
+
+Public paths on the Spanopticon origin (target contract):
+
+| Path | Role |
+| --- | --- |
+| `/gun` | Gun wire/WebSocket bootstrap peer for sync |
+| `/feed-cache/snapshot.json` | Published feed-cache snapshot for static clients |
+
+**Gap (this repository):** no Compose, Helm, or edge requirement in Spanopticon
+yet names `/gun` or `/feed-cache/snapshot.json` routing; provisioning and TLS
+remain operator / edge work once the peer is removed from the `s3r.ch` app
+container.
 
 ## ACL signed graph sources (Squad)
 
@@ -111,14 +244,19 @@ the ACL owner; absent bindings return 503 and mismatched subjects return 403.
 
 | Surface | Caller | Credential scope |
 | --- | --- | --- |
-| Statements | s3r.ch server (`createAclGraphSource`, scope from `S3RCH_STATEMENT_SOURCE_SCOPE`, typically `forum`) | `acl:statements:read` (snapshot), `acl:statements:write` (append, `forum-update`) |
-| Delegations | s3r.ch server (agent sessions, Squad enrollment) | `acl:delegations:read` (snapshot), `acl:delegations:write` (append) |
-| Credential source | s3r.ch server (linked SEA issuance, optional) | `acl:identity:credential-source` |
+| Statements | s3r.ch static client (browser; formerly server `createAclGraphSource`, scope typically `forum`) | `acl:statements:read` (snapshot), `acl:statements:write` (append, `forum-update`) |
+| Delegations | s3r.ch static client (agent sessions, Squad enrollment) | `acl:delegations:read` (snapshot), `acl:delegations:write` (append) |
+| Credential source | s3r.ch static client (linked SEA issuance, optional) | `acl:identity:credential-source` |
 
 ### `POST /api/v1/acl/sociacl/statements/{scope}/snapshot`
 
-**Caller:** s3r.ch server adapter before forum authority refresh and bot
-statement admission.
+**Caller:** s3r.ch static client before forum authority refresh and bot statement
+admission.
+
+**Authentication (target):** browser `Authorization: Bearer` from PKCE login with
+scopes bound per `(tenant UUID, subject, scope)` on the ACL owner. **Historical:**
+server adapters used exchanged API-key bearers (`X-Api-Key` / `X-Tenant-ID`);
+those routes are removed from `s3r.ch` with the static cut.
 
 **Request:** JSON `{"evaluatedAt": <non-negative integer second>}`. Uncompressed
 `application/json` only; edge buffers up to 70 000 bytes with a 1.5 s body
@@ -136,7 +274,7 @@ fresh snapshot at the current second.
 
 ### `POST /api/v1/acl/sociacl/statements/{scope}/append`
 
-**Caller:** s3r.ch server when admitting signed forum rows (for example bot
+**Caller:** s3r.ch static client when admitting signed forum rows (for example bot
 statements, Squad enrollment) after a current snapshot read.
 
 **Request:** JSON `{"evaluatedAt", "fence", "rows"}` where `fence` is the hex
@@ -150,8 +288,8 @@ adapter returns `false` without automatic retry.
 
 ### `POST /api/v1/acl/sociacl/statements/{scope}/forum-update`
 
-**Caller:** s3r.ch server when a signed bot delivery must commit through Plane
-inside the ACL transaction (`createAclGraphSource` `commitForumUpdate`).
+**Caller:** s3r.ch static client when a signed bot delivery must commit through
+Plane inside the ACL transaction (`commitForumUpdate`).
 
 **Request:** JSON `{"evaluatedAt", "fence", "rows", "update"}` with a structured
 `update` object (`tenant`, `forumId`, `botId`, delivery fields, `statementId`,
@@ -169,8 +307,8 @@ for the required Plane checks.
 - `POST /api/v1/acl/sociacl/delegations/{scope}/snapshot`
 - `POST /api/v1/acl/sociacl/delegations/{scope}/append`
 
-**Caller:** s3r.ch server for agent delegation journals (`createAclDelegationSource`)
-and Squad agent enrollment.
+**Caller:** s3r.ch static client for agent delegation journals and Squad agent
+enrollment.
 
 **Contract:** Same transport shape as statements. Delegation snapshots include
 `audience` on the graph document in addition to `completeThrough`, `history` and
@@ -178,8 +316,8 @@ and Squad agent enrollment.
 
 ### `POST /api/v1/acl/sociacl/credential-source/read`
 
-**Caller:** s3r.ch server (`createAclCredentialSource`) when
-`S3RCH_LINKED_IDENTITY_CONFIG_FILE` is configured.
+**Caller:** s3r.ch static client when linked identity is enabled (browser-held
+config; no server env file).
 
 **Request:** JSON `{"credential", "evaluatedAt"}` where `credential` is either
 `{kind: "wallet", address}` or `{kind: "oidc", iss, tenant, sub}`.
@@ -196,8 +334,7 @@ session later.
 
 References: [acl-service statement source](https://github.com/hyperme-sh/acl-service/blob/main/docs/statement-source.md),
 [acl-service credential source](https://github.com/hyperme-sh/acl-service/blob/main/docs/credential-source.md),
-[s3r.ch ACL graph adapter](https://github.com/FyberLabs/s3r.ch/blob/master/lib/acl-graph-source-server.ts),
-[s3r.ch credential adapter](https://github.com/FyberLabs/s3r.ch/blob/master/lib/identity/acl-credential-source-server.ts).
+[s3r.ch static client cut #920](https://github.com/FyberLabs/s3r.ch/issues/920).
 
 ## Spanopticon tenant storage (Squad)
 
@@ -206,12 +343,14 @@ same Spanopticon origin as ACL. Routes forward through `CPEDGE_STORAGE_SERVICE_U
 
 ### `GET|PUT|DELETE /api/v1/storage/records/{namespace}/{name}`
 
-**Caller:** s3r.ch server (`createSpanopticonRecordStore`) for Squad project
-state, visor companion sets, room webhooks, vault heads, and other configured
-record namespaces (`cache`, `recovery`, `fixtures`, `media`, `vault`).
+**Caller:** s3r.ch static client for Squad project state, visor companion sets,
+room webhooks, vault heads, and other configured record namespaces (`cache`,
+`recovery`, `fixtures`, `media`, `vault`).
 
-**Authentication:** Exchanged API-key bearer with tenant scope. Generic record
-writes require `storage:records:write`; reads require `storage:records:read`.
+**Authentication (target):** browser bearer token with tenant-scoped storage
+claims. Generic record writes require `storage:records:write`; reads require
+`storage:records:read`. **Historical:** server adapters used exchanged API-key
+bearers; those BFF routes are removed from `s3r.ch`.
 Namespace-specific rules apply (`storage:media:*`, `storage:vault:*`, cache access
 aliases). `X-Tenant-ID` must match the credential tenant. Bodies use
 `application/octet-stream` for PUT (up to 8 MiB on named records). Conditional
@@ -227,9 +366,9 @@ matching `If-Match` and returns 204.
 
 ### `POST /api/v1/storage/replays/{namespace}/{nonce}`
 
-**Caller:** s3r.ch server (`createSpanopticonIdentityReplay`) for one-time identity
-session challenges. The namespace is a 64-character lowercase hex digest derived
-from the site origin (`identitySessionNamespace`).
+**Caller:** s3r.ch static client for one-time identity session challenges when
+auth-service still uses storage-backed replays. The namespace is a 64-character
+lowercase hex digest derived from the site origin.
 
 **Authentication:** `storage:replays:consume` only; POST with empty body, canonical
 `Content-Length: 0`, and `X-Replay-Expires-At` as Unix seconds. Other methods and
@@ -241,15 +380,14 @@ scopes are rejected at the edge before forwarding.
 405 non-POST; upstream enforces expiry and atomic rejection.
 
 References: [edge storage routing](https://github.com/hyperme-sh/controlplane-edge/blob/main/README.md),
-[s3r.ch record store](https://github.com/FyberLabs/s3r.ch/blob/master/lib/spanopticon-record-store-server.ts),
-[s3r.ch identity replay](https://github.com/FyberLabs/s3r.ch/blob/master/lib/identity/spanopticon-replay-server.ts).
+[s3r.ch BFF removal #915](https://github.com/FyberLabs/s3r.ch/issues/915).
 
 ## Plane forum bot routes (Squad)
 
-Plane owns bot assignment state. These server-to-server requests carry the
-owner's SEA-signed delegation for the forum. The s3r.ch browser session stays
-on the site. [Plane #347](https://github.com/hyperme-sh/plane/issues/347)
-tracks implementation of this authorization contract.
+Plane owns bot assignment state. The static client sends owner SEA-signed
+delegations from the browser (or agent worker) to Plane through Spanopticon edge.
+[Plane #347](https://github.com/hyperme-sh/plane/issues/347) tracks
+implementation of this authorization contract.
 
 ### Owner-mediated forum API
 
