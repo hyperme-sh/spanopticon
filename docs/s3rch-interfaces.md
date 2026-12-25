@@ -124,15 +124,31 @@ The deployment **tenant catalog** (`examples/tenants/catalog.json`, rendered by
 clients (`publicClient: true`, `pkce.code.challenge.method: "S256"`) with
 portal-specific redirect URIs.
 
-**Gap (this repository):** `deployment/tenants.py` renders portal `login`
-entries only. It does **not** yet emit `shared-issuer` / `product_oidc` realm
-entries for the shared `controlplane` issuer and the public `s3rch-web` SPA
-client (see [`scripts/keycloak/verify_realm.py`](../scripts/keycloak/verify_realm.py),
-which expects a `s3rch-web` client in the imported `controlplane` realm).
-Legacy s3r.ch server OAuth used `/api/identity/oauth/callback`; the static
-client must register **static HTTPS SPA redirect URIs** on the Spanopticon
-issuer (for example `https://s3r.ch/oauth/callback` and operator preview
-origins) instead of Next.js API routes.
+The operator resolves the shared-issuer overlay to the s3r.ch tenant's
+`product_oidc` binding in the [Infra catalog](https://github.com/FyberLabs/infra/pull/5286).
+The renderer follows `issuer_network: "hyperme.sh"` to the tenant with the
+`controlplane` realm and appends `s3rch-web` to that tenant's `realm.json`.
+The portal keeps its own login settings. The product gets no second realm.
+
+The binding requires `public_client: true`, `pkce: "S256"`, the three brokers,
+and the exact `callback_urls` for the catalog environment. Use `https://test.s3r.ch`
+in TEST and both `https://s3r.ch` and `https://www.s3r.ch` in production.
+Each origin requires `/`, `/contacts`, `/feed`, `/feed/squad`, `/forum`,
+`/identity/devices`, and `/media`. Register each non-root page with and without
+a trailing slash for 13 exact URLs in TEST and 26 in production. Production
+declares the Plane compatibility line directly without a patch version.
+Web origins contain only the matching
+scheme and host. The renderer rejects `/api/identity/oauth/callback`,
+double slashes, wildcards, and additional hosts.
+
+For a full shared realm import, set `TENANT_SHARED_REALM_FILE` to the trusted
+Keycloak tooling declaration `keycloak/import/controlplane-realm.json` when
+running `python3 -m deployment.tenants`. The renderer takes the native public
+clients and mapper declarations from that file. Broker registrations, portal
+settings and browser redirects come from the operator catalog. Without that
+file the renderer emits the catalog's client declarations only. Run
+[`verify_realm.py`](../scripts/keycloak/verify_realm.py) in the realm bootstrap
+CI lane to check imported clients, brokers, and mappers.
 
 ## Static client identity and browser-direct Spanopticon APIs
 
