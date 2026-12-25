@@ -11,6 +11,7 @@ from uuid import UUID
 
 from deployment.artifact_files import new_output, open_directory, open_regular, write_new
 from deployment.product_overlay import validate_tenant_version
+from deployment.shared_issuer import bind_shared_issuer
 
 
 def identifier(value):
@@ -49,7 +50,7 @@ def compatibility_line(plane):
     return environment, repo, (major, minor) if major == 0 else (major,), protocol
 
 
-def render(catalog):
+def render(catalog, *, shared_realm=None):
     outputs, routes, versions = {}, {}, {}
     origins, realms = set(), set()
     for tenant in catalog["tenants"]:
@@ -159,6 +160,7 @@ def render(catalog):
             files["portal.json"]["PORTAL_TENANT_ROUTES"] = json.dumps(routes)
             if versions:
                 files["portal.json"]["PORTAL_TENANT_VERSIONS"] = json.dumps(versions)
+    bind_shared_issuer(catalog, outputs, shared_realm)
     return outputs
 
 
@@ -174,7 +176,12 @@ def main(argv=None):
     if args.output is not None and args.output.absolute() != output:
         parser.error('Output must match TENANT_RENDER_OUTPUT')
     with open_regular(catalog) as source:
-        artifacts = render(json.loads(source.read().decode('utf-8')))
+        declarations = json.load(source)
+    realm = None
+    if realm_file := os.environ.get("TENANT_SHARED_REALM_FILE"):
+        with open_regular(realm_file) as source:
+            realm = json.load(source)
+    artifacts = render(declarations, shared_realm=realm)
     with new_output(output) as root:
         for uid, files in artifacts.items():
             os.mkdir(uid, mode=0o700, dir_fd=root)
