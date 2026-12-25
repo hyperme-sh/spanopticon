@@ -88,7 +88,7 @@ test("check the entire batch before forwarding writes to Gun", () => {
   assert.deepEqual(received, [JSON.stringify(valid)]);
   const admit = admission(() => true)("visitor", new EventEmitter());
   assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/unknown")))));
-  assert.ok(!admit(Buffer.from(JSON.stringify({put:{"s3rch/items":{_:{"#":"other"}}}}))));
+  assert.ok(!admit(Buffer.from(JSON.stringify({put:{"s3rch/rooms":{_:{"#":"other"}}}}))));
   assert.ok(admit(Buffer.from(JSON.stringify(write("s3rch/media/part")))));
 });
 
@@ -150,8 +150,8 @@ test("storage budget survives restart and rejects writes before dispatch while a
   const restored = open();
   await assert.rejects(put(restored, "third"), /quota/);
   const admit = admission(restored.hasSpace)("visitor", new EventEmitter());
-  assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/items/check")))));
-  assert.ok(admit(Buffer.from('{"get":{"#":"s3rch/items/check"}}')));
+  assert.ok(!admit(Buffer.from(JSON.stringify(write("s3rch/rooms/check")))));
+  assert.ok(admit(Buffer.from('{"get":{"#":"s3rch/rooms/check"}}')));
 });
 
 test("failed Radisk rename releases the staging file for the next write", async t => {
@@ -208,4 +208,49 @@ test("evict idle leases before checking global and visitor capacity", () => {
   now = 210000;
   pool.sweep();
   assert.ok(active.destroyed);
+});
+
+test("remote seed and metadata are read-only, including root links and batched replies", () => {
+  const admit = admission(() => true)("visitor", new EventEmitter());
+  const accepted = message => admit(Buffer.from(JSON.stringify(message)));
+  const change = (soul, key, value) => ({put:{[soul]:{_:{"#":soul, ">":{[key]:1}}, [key]:value}}});
+  const room = write("s3rch/rooms/room/chat");
+  for (const key of ["items", "meta"]) {
+    const soul = "s3rch/" + key;
+    assert.ok(accepted({get:{"#":soul}}));
+    assert.ok(!accepted(write(soul)));
+    assert.ok(!accepted([room, {"@":"read", ...write(soul + "/entry")}]));
+    assert.ok(!accepted(change("s3rch", key, null)));
+    assert.ok(!accepted(change("s3rch", key, {"#":"s3rch/rooms"})));
+    assert.ok(!accepted(change("s3rch", "rooms", {"#":soul})));
+    assert.ok(!accepted(change("s3rch/media", "alias", {"#":soul + "/entry"})));
+  }
+  assert.ok(accepted([change("s3rch", "rooms", {"#":"s3rch/rooms"}), room, write("s3rch/media/part")]));
+});
+
+test("bot and Visor statements use exact links without acquiring seed write access", () => {
+  const admit = admission(() => true)("reporter", new EventEmitter());
+  const accepted = message => admit(Buffer.from(JSON.stringify(message)));
+  const items = "s3rch/items";
+  const seed = post.uri.replace(/[.#$[\]]/g, "_");
+  const change = (soul, key, value) => ({put:{[soul]:{_:{"#":soul, ">":{[key]:1}}, [key]:value}}});
+  const link = (id, target = id) => change(items, id, {"#":items + "/" + target});
+  const root = change("s3rch", "items", {"#":items});
+  const bot = "stmt_p_" + "a".repeat(128) + "_" + "b".repeat(32);
+  const visor = "stmt_p_" + "1".repeat(128) + "_" + "2".repeat(32);
+  for (const id of [bot, visor]) {
+    const soul = items + "/" + id;
+    assert.ok(accepted([root, link(id), change(soul, "id", id), change(soul, "sig", "signed")]));
+    assert.ok(!accepted(change(soul, "id", post.uri)));
+    assert.ok(!accepted(change(soul, "body", {"#":items + "/" + seed})));
+    assert.ok(!accepted(link(id, seed)));
+    assert.ok(!accepted(link(seed, id)));
+    assert.ok(!accepted(write(soul + "/nested")));
+  }
+  assert.ok(!accepted(link(bot, visor)));
+  assert.ok(!accepted(link(bot.slice(1))));
+  assert.ok(!accepted(link(seed)));
+  assert.ok(!accepted(change(items, seed, null)));
+  assert.ok(!accepted([link(bot), write(items + "/" + seed)]));
+  assert.ok(!accepted(change("s3rch", "items", {"#":items, extra:true})));
 });

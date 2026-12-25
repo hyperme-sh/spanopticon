@@ -398,7 +398,11 @@ into Gun under `s3rch/items`. The snapshot has `items`, `seededAt`,
 the previous successful window intact. The peer restores
 `/data/snapshot.json` on replacement. Until the first successful pull,
 the snapshot contains no rows and `seededAt` is null. Incoming mesh writes
-are untrusted and never populate this public snapshot.
+are untrusted and never populate this public snapshot. The peer reserves
+`s3rch/meta` and all seeded `at://` items for local publication. The forum bot
+and Visor reporter can publish statements under `s3rch/items` using the
+canonical `stmt_p_<128 lowercase hex>_<32 lowercase hex>` identifier and
+matching Gun links. Readers still verify signatures and forum authority.
 
 [FyberLabs/s3r.ch#932](https://github.com/FyberLabs/s3r.ch/issues/932)
 retires the site seed workflow. There is no HTTP seed command, inbound

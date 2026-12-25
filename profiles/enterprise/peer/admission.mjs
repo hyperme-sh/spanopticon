@@ -2,12 +2,16 @@ import {lstatSync, mkdirSync, readFile, readdirSync, renameSync, rmSync, writeFi
 import {join} from "node:path";
 
 const MiB = 1024 * 1024;
-const collections = new Set(["items", "rooms", "users", "granted", "acl", "meta", "media"]);
+// Only local publication owns meta and at:// feed records. The two forum
+// reporters share the items collection using buildForumStatement IDs.
+const items = "s3rch/items";
+const statement = /^stmt_p_[0-9a-f]{128}_[0-9a-f]{32}$/;
+const writable = new Set(["rooms", "users", "granted", "acl", "media"]);
 
 function allowedSoul(name) {
   if (typeof name !== "string") return false;
   const [root, collection] = name.split("/", 2);
-  if (root === "s3rch") return name === root || collections.has(collection);
+  if (root === "s3rch") return name === root || writable.has(collection);
   // SEA verifies signatures in the user's own graph.
   return /^~[\w-]{43}\.[\w-]{43}$/.test(root);
 }
@@ -16,16 +20,35 @@ function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function exactLink(value, target) {
+  return record(value) && Object.keys(value).length === 1 && value["#"] === target;
+}
+
+function allowedField(soul, key, value) {
+  if (soul === "s3rch") {
+    return (key === "items" || writable.has(key)) && exactLink(value, "s3rch/" + key);
+  }
+  if (soul === items) {
+    return statement.test(key) && exactLink(value, items + "/" + key);
+  }
+  if (soul.startsWith(items + "/")) {
+    // Gun may replicate just one field. An id, when present, must match
+    // the statement soul and may never alias a peer-owned feed record.
+    return (key !== "id" || value === soul.slice(items.length + 1)) && (value === null || typeof value !== "object");
+  }
+  return !record(value) || allowedSoul(value["#"]);
+}
+
 function allowedGraph(graph) {
   if (!record(graph)) return false;
   const nodes = Object.entries(graph);
   if (!nodes.length || nodes.length > 512) return false;
   for (const [soul, node] of nodes) {
-    if (!allowedSoul(soul) || node?._?.["#"] !== soul) return false;
+    const forum = soul === items || (soul.startsWith(items + "/") && statement.test(soul.slice(items.length + 1)));
+    if ((!forum && !allowedSoul(soul)) || node?._?.["#"] !== soul) return false;
     for (const [key, value] of Object.entries(node)) {
       if (key === "_") continue;
-      if (soul === "s3rch" && !collections.has(key)) return false;
-      if (record(value) && !allowedSoul(value["#"])) return false;
+      if (!allowedField(soul, key, value)) return false;
     }
   }
   return true;

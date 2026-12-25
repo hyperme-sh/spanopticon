@@ -36,9 +36,10 @@ gun.opt({peers: [root + "/gun"]});
 gun._.on("out", {dam: "hi"});
 await connected;
 phase = process.argv[2];
-const record = gun.get("s3rch/items/peer-check");
+const id = "stmt_p_" + "a".repeat(128) + "_" + "b".repeat(32);
+const record = gun.get("s3rch").get("items").get(id);
 if (process.argv[2] === "write") {
-  await new Promise((resolve, reject) => record.put({value: "retained"}, ack => {
+  await new Promise((resolve, reject) => record.put({id, value: "retained"}, ack => {
     if (ack.err) reject(Error("Peer rejected write"));
     else resolve();
   }));
