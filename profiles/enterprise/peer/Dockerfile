@@ -1,0 +1,8 @@
+FROM node:24.15.0-alpine3.23
+WORKDIR /peer
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund && mkdir /data && chown node:node /data
+COPY feed.mjs peer.mjs server.mjs ./
+USER node
+EXPOSE 8080
+CMD ["node", "server.mjs"]

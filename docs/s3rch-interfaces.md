@@ -363,23 +363,37 @@ when the static client replaces
 
 ## GunDB bootstrap peer (network placement)
 
-The hosted GunDB **bootstrap peer** (`scripts/seed-peer.ts` in `s3r.ch`) is
-network infrastructure for the `s3r.ch` principal, not part of the static web
-bundle. It runs under **Spanopticon in the `s3r.ch` tenant** (enterprise preset
-service `s3rch-web` holds Gun radisk data today; the seed peer migrates to
-Spanopticon-hosted paths per [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920)).
-
-Public paths on the Spanopticon origin (target contract):
+The optional Spanopticon [s3rch-peer overlay](../profiles/enterprise/README.md#s3rch-peer)
+serves one s3r.ch tenant from the Worker behind the site's existing public
+origin. Use `https://s3r.ch` or `https://www.s3r.ch` for production and
+`https://test.s3r.ch` for TEST. Leave `NEXT_PUBLIC_SEED_PEER_URL` unset
+for same-origin Gun discovery.
 
 | Path | Role |
 | --- | --- |
-| `/gun` | Gun wire/WebSocket bootstrap peer for sync |
-| `/feed-cache/snapshot.json` | Published feed-cache snapshot for static clients |
+| `/gun` | Gun WebSocket bootstrap peer for sync. Use WSS and include the browser Origin. |
+| `/feed-cache/snapshot.json` | GET or HEAD the public feed snapshot. |
+| `/health/ready` | Internal HTTP readiness probe. |
 
-**Gap (this repository):** no Compose, Helm, or edge requirement in Spanopticon
-yet names `/gun` or `/feed-cache/snapshot.json` routing; provisioning and TLS
-remain operator / edge work once the peer is removed from the `s3r.ch` app
-container.
+The peer maintains Radisk files under `/data/radata`. Keep encrypted
+forum media available in Gun caches for offline use. Recovery copies use
+the tenant's Storage provider through the media interfaces above. The
+peer holds no tenant API key and executes no SQL.
+
+The peer pulls the public Bluesky AppView what's-hot feed at startup and
+every two hours. Only this fixed public source contributes to the snapshot.
+At most 20 posts are mapped into the site's FeedItem format and seeded
+into Gun under `s3rch/items`. The snapshot has `items`, `seededAt`,
+`sourcesOk`, `sourcesTried` and `error`. An empty or failed pull leaves
+the previous successful window intact. The peer restores
+`/data/snapshot.json` on replacement. Until the first successful pull,
+the snapshot contains no rows and `seededAt` is null. Incoming mesh writes
+are untrusted and never populate this public snapshot.
+
+[FyberLabs/s3r.ch#932](https://github.com/FyberLabs/s3r.ch/issues/932)
+retires the site seed workflow. There is no HTTP seed command, inbound
+seed secret or GitHub timer. Hosted public feed persistence beyond the
+tenant volume stays separate under [s3r.ch#340](https://github.com/FyberLabs/s3r.ch/issues/340).
 
 ## ACL signed graph sources (Squad)
 

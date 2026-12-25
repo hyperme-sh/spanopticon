@@ -116,8 +116,8 @@ validates that overlay at deploy time; removing the former stateful `s3rch-web`
 Compose/Helm contract does not remove this tenant binding.
 
 The **GunDB bootstrap peer** for the s3r.ch network is hosted under Spanopticon
-in the s3r.ch tenant. It is separate from static web hosting and from any
-browser-facing origin.
+in the s3r.ch tenant. Install the [optional peer overlay](#s3rch-peer)
+separately from static hosting.
 
 `compose.s3rch.yaml` and `helm/values.s3rch.yaml` are intentionally empty
 service lists. Pair them with the generic Spanopticon template and enable the
@@ -275,3 +275,43 @@ Extract the downloaded preset archive and run the matching Compose or Helm
 command above. The separate `bundle.json` records the exact configuration tag
 and the service image tags the files use. The bundle and service tags move
 independently. Each TEST service tracks its own `latest` tag.
+
+
+## s3r.ch peer
+
+Use the s3rch enterprise bundle. Keep one writer, volume and Worker
+credential per tenant and environment. Retain the existing s3r.ch Worker
+routes for `/gun` and `/feed-cache/snapshot.json`. Set their origin to the
+tenant HAProxy host for `s3rch-peer` and keep the WebSocket upgrade and
+browser Origin intact. The Worker must overwrite the private origin header
+on every request. Restrict the origin to Worker traffic.
+
+In the private `s3rch-peer.env` file under `SPANOPTICON_CONFIG_DIR`, set
+exactly one of these existing Worker credentials (32–256 printable ASCII
+characters without spaces). Keep them out of browser configuration.
+
+| Deployment | Peer setting | Header on origin requests |
+| --- | --- | --- |
+| Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
+| TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
+
+For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
+HAProxy renderer input and the final Compose command. Use `up --build -d`.
+The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
+the original path and upgrades HTTP/1.1 to WebSocket. Preserve the named
+volume `s3rch-peer-data` on replacement. Allocate a quota on the volume
+and restrict network egress to DNS and the public AppView HTTPS endpoint.
+
+For Helm, build the image from `peer/Dockerfile` with `peer` as context
+in the operator's image pipeline. Use an existing ReadWriteOnce PVC
+`s3rch-peer-data` writable by group 1000 and a Secret `s3rch-peer-origin`
+with the same single setting. In the tenant release include
+`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$PEER_IMAGE"`
+with the qualified version tag. Enable the chart's HAProxy as described
+above. The deployment uses one replica with Recreate and mounts the PVC
+at `/data`. Never mount this claim into the static site or another peer.
+
+The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
+describes cache refresh and the client URLs. Run the ephemeral Compose
+workflow via dispatch to check Gun client connectivity, read the snapshot,
+replace the container and read the stored Gun record using a fresh client.

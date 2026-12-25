@@ -67,6 +67,10 @@ class EnterpriseBundles(TestCase):
                         "render_compose_haproxy.py", "helm/files/haproxy-image",
                         "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml",
                     ]
+                    if profile == "s3rch":
+                        expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
+                        expected.extend("peer/" + name for name in ("Dockerfile", "package.json", "package-lock.json",
+                                                                   "peer.mjs", "feed.mjs", "server.mjs"))
                     if profile == "spanopticon":
                         expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
@@ -226,6 +230,32 @@ class EnterprisePresetRender(TestCase):
             if name == "plane":
                 self.assertTrue(container["image"].startswith("ghcr.io/hyperme-sh/hypermesh-plane/core:"))
         self.assertNotRegex(json.dumps([compose, helm]), self.FORBIDDEN + r"|verification|hyperme-web|imagePullSecrets")
+
+    def test_peer_opt_in_serves_one_tenant_from_one_durable_volume(self):
+        (self.config / "s3rch-peer.env").touch()
+        compose = json.loads(subprocess.check_output([
+            "docker", "compose", "-p", "s3rch", "-f", str(PRESETS / "compose.s3rch-peer.yaml"),
+            "config", "--format", "json"], env={**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config)}))
+        peer = compose["services"]["s3rch-peer"]
+        self.assertEqual(peer["volumes"][0]["target"], "/data")
+        self.assertEqual(peer["volumes"][0]["type"], "volume")
+        self.assertFalse(peer.get("ports"))
+        proxy = json.loads(subprocess.check_output([
+            "python3", str(PRESETS / "render_compose_haproxy.py"), "--domain", "example.org",
+            "--cert-dir", str(self.config), "--subnet", "192.0.2.0/24"], input=json.dumps(compose).encode()))
+        self.assertIn("s3rch-peer.example.org s3rch-peer 8080", proxy["configs"]["haproxy_backends"]["content"])
+        manifests = list(yaml.safe_load_all(subprocess.check_output([
+            "helm", "template", "s3rch", str(PRESETS / "helm"), "-f", str(PRESETS / "helm/values.s3rch-peer.yaml"),
+            "--set", "services.s3rch-peer.image=example.org/peer:1.0.0",
+            "--set", "haproxy.enabled=true,haproxy.domain=example.org,haproxy.tlsSecret=peer-tls"])))
+        resources = {item["metadata"]["name"]: item for item in manifests if item and item["kind"] == "Deployment"}
+        deployment = resources["s3rch-s3rch-peer"]["spec"]
+        self.assertEqual(deployment["replicas"], 1)
+        self.assertEqual(deployment["strategy"]["type"], "Recreate")
+        pod = deployment["template"]["spec"]
+        self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], "s3rch-peer-data")
+        self.assertEqual(pod["containers"][0]["volumeMounts"][0]["mountPath"], "/data")
+        self.assertIn("s3rch-peer.example.org s3rch-s3rch-peer.default.svc.cluster.local 8080", json.dumps(manifests))
 
     def test_base_presets_exclude_payment_crypto_and_non_postgres_dependencies(self):
         for preset, expected in (("s3rch", ()), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):

@@ -1,0 +1,12 @@
+{
+  "name": "spanopticon-s3rch-peer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "gun": "0.2020.1241",
+    "ws": "8.23.4"
+  },
+  "overrides": {
+    "gun": {"ws": "$ws"}
+  }
+}
