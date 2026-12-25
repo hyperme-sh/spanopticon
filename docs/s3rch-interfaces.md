@@ -188,12 +188,6 @@ browser. See
 [Decision 17](https://github.com/hyperme-sh/hypermesh-docs/blob/main/decisions/2026-11-27-v0-design-locks.md#17-squad-is-user-owned)
 and the [Squad design](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/squad-agent-workers.md).
 
-**Allowed browser origins:** production `https://s3r.ch` plus any additional
-static deploy origins operators register on the `s3rch-web` client `webOrigins`
-and redirect URI lists. Browsers call the Spanopticon **HTTPS origin** configured
-for the tenant (for example `https://edge.example.test` in fixtures), not
-same-origin `s3r.ch` API paths.
-
 **Direct service prefixes** (when the matching `CPEDGE_*_SERVICE_URL` upstream is
 enabled on edge): `/auth` and auth-service APIs, `/api/v1/acl/...`,
 `/api/v1/storage/...`, Plane hypermesh bot routes under `/api/v1/hypermesh/...`,
@@ -201,6 +195,134 @@ and payment / oracles / TURN routes exposed by the deployment's edge aggregation
 Requests omit cookies for cross-origin API calls, use bearer tokens from PKCE
 login, and should reject redirects. Forum ownership, grants, and agent
 delegations remain ACL checks independent of gateway scopes.
+
+## Static browser collections
+
+These are target contracts for [#242](https://github.com/hyperme-sh/spanopticon/issues/242).
+The [static client](https://github.com/FyberLabs/s3r.ch/issues/932) composes calls
+against the configured Spanopticon HTTPS origin. No site API, tenant key, cookie,
+or fallback to a same-origin path participates. Keep an unavailable collection
+disabled until its owner ships it.
+
+[Edge](https://github.com/hyperme-sh/controlplane-edge/issues/144) verifies the
+Keycloak access token (issuer, signature, validity, `typ=Bearer`, `azp` and
+audience `s3rch-web`, subject, `principal`, `currentKey`), binds
+`S3RCH_SPANOPTICON_TENANT_ID` and refuses caller tenant selection. Services
+verify the signed user and operation scope again. Send `Authorization: Bearer`,
+omit cookies and reject redirects. Permit OPTIONS preflight from
+`https://test.s3r.ch` in TEST or `https://s3r.ch` and `https://www.s3r.ch` in
+production for the operation's GET, HEAD, POST or PUT. Allow Authorization and
+Content-Type, plus X-Media-Owner for payload uploads and If-Match and
+If-None-Match for conditional record writes. Expose ETag on
+record and payload responses. Keep private results uncached.
+
+Return 401 for unauthenticated or expired tokens, 403 for scope, tenant or
+authority refusal, 400/413/415/422 for invalid input, 409/412 on conflict,
+429 for rate limits, and 503 when required authority is unavailable. On conflict
+read fresh state before signing again. Never turn an error into an empty graph,
+a missing vault or an implicit grant. Every SQL-backed operation uses a typed
+[Plane contract](https://github.com/hyperme-sh/plane/issues/28) inside the
+owning service. Private Plane journals stay inaccessible to browsers.
+
+### Squad forum composition
+
+The browser composes the [ACL graph operations](#acl-signed-graph-sources-squad)
+owned by [acl-service](https://github.com/hyperme-sh/acl-service/issues/335).
+The `/forums/*` names describe UI operations. There is no dedicated public
+Squad handler. Replace `NEXT_PUBLIC_FORUMS_URL` project and roster suffixes with
+the following calls at the configured ACL collection.
+
+| Operation | Request | Result and authority |
+| --- | --- | --- |
+| client-config | Read the static deployment's public URLs and signed-in session locally | Public service locations and the signed principal only |
+| roster, visor-roster, project, companion, contributors, room, meeting, authority | POST `/api/v1/acl/sociacl/statements/{scope}/snapshot` with `{evaluatedAt}` and `acl:statements:read` | Verify the returned `{fence,snapshot}`, resolve the requested forum and project only authorized rows into the view |
+| create (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/create` with `{evaluatedAt,forum,rows}` and `acl:statements:write` | Under an exclusive grant, submit the signed sequence-one owner rotation and matching ownership record for `{ok:true}` |
+| rotation (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/rotate` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Submit the next signed owner rotation and required re-signed authority rows together for `{ok:true}` |
+| project update, statement, contributor, room and meeting changes | POST `/api/v1/acl/sociacl/statements/{scope}/append` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Admitted signed application rows return `{ok:true}` |
+| enrollment, agent changes and companion delegations | POST `/api/v1/acl/sociacl/delegations/{scope}/snapshot` or `/append` with the same envelopes and `acl:delegations:read` or `acl:delegations:write` | Verify the delegation audience, current owner, expiry and revocation at use time |
+
+Ordinary append only accepts statement rows in an existing scope. It cannot
+create a forum or admit an `owner-rotate` row. Keep creation and rotation disabled
+until [ACL #340](https://github.com/hyperme-sh/acl-service/issues/340) and
+[Plane #64](https://github.com/hyperme-sh/plane/issues/64) land and Edge routes
+the new operations. No client read derives permission from list
+membership alone. Bot actions retain the [existing Plane checks](#plane-forum-bot-routes-squad).
+See [Plane #57](https://github.com/hyperme-sh/plane/issues/57) for the private
+ACL handoff. A browser cannot substitute a record write for an authorized change.
+
+### Media objects
+
+Gun sync and local encrypted caches come first. The public collections split
+authority from recovery storage. Never send a browser bearer to a tenant's
+Blob, S3 or optional IPFS endpoint.
+
+- Route signed media commands to [ACL](https://github.com/hyperme-sh/acl-service/issues/335)
+  at `/api/v1/acl/sociacl/media`. POST `/catalog`, `/read-wrap`, `/groups/*`
+  and `/owner/*` with their operation-specific subject, signed command and
+  resource selectors. Reads require `acl:media:read` and return authorized
+  catalog entries or encrypted wraps. Writes also require `acl:media:write` and
+  return the admitted command result. Verify owner, current membership,
+  consent and withdrawal before releasing any bytes. [Plane #58](https://github.com/hyperme-sh/plane/issues/58)
+  owns media and group metadata.
+- Set `NEXT_PUBLIC_MEDIA_URL` to `/api/v1/storage` on the edge origin for
+  [Storage](https://github.com/hyperme-sh/controlplane-core/issues/175) calls.
+  Dispatch ACL commands separately before building the URL. POST
+  `/allocations/issue` with `{object,owner,ownershipDigest,request}` for the
+  allocation grant (`storage:allocations:issue`). PUT encrypted octets at
+  `/media/payloads/{object}/{kind}/{digest}` with `storage:media:payload:write`
+  and `X-Media-Owner` matching the signed principal for 201/204 and ETag.
+  GET the same path or `/media/payloads/{object}/ciphertext` with
+  `storage:media:payload:read` to retrieve octets.
+  POST `/media/observe` with `{object,references}` for the observed references
+  (`storage:media:observe`) or `/media/retire` with
+  `{object,owner,command,request}` for retirement status (`storage:media:retire`).
+- For private encrypted objects GET or HEAD `/objects/{sha256}` with
+  `storage:objects:read` or PUT with `storage:objects:write`.
+- For private indexes GET or PUT `/records/cache/{name}` or
+  `/records/recovery/{name}` with `storage:records:read` or
+  `storage:records:write`. For `/records/media/{name}` use
+  `storage:media:read` or `storage:media:write`. Read opaque bytes and
+  ETag. Create with `If-None-Match: *` or replace with `If-Match` and the
+  prior revision. Storage scopes the namespace to the authenticated owner.
+  See [Plane #59](https://github.com/hyperme-sh/plane/issues/59) for recovery metadata.
+
+### Signed vault
+
+Set `NEXT_PUBLIC_VAULT_URL` to [ACL's signed operation](https://github.com/hyperme-sh/acl-service/issues/337)
+at `POST /api/v1/acl/sociacl/vault`. Send JSON `{op,sig,bytes}` per
+[the client contract](https://github.com/FyberLabs/s3r.ch/blob/master/lib/vault-api-contract.ts).
+ACL checks the active owner's signature, authorized origin, owner, vault and
+object IDs, content digest, expected revision and validity window (at most
+60 seconds). Bytes are base64 ciphertext for writes and null for reads.
+
+| Action | Scope | HTTP 200 JSON |
+| --- | --- | --- |
+| read | `acl:vault:read` | `{bytes,revision}` or null if absent |
+| getObject | `acl:vault:read` | `{bytes}` or null if absent |
+| write | `acl:vault:write` | `{revision}` after conditional update |
+| putObject | `acl:vault:write` | `{ok:true}` after verified upload |
+
+Only ACL calls the protected Storage `/api/v1/storage/records/vault/{key}`
+with its service credential. A browser record scope never authorizes access
+to this namespace. Keys and plaintext stay with the owner.
+
+### Grant-key reads
+
+Replace the `NEXT_PUBLIC_GRANTS_URL` fetch with local derivation from the
+verified statement snapshot above (`acl:statements:read`). Given
+`{principal,issuedAt}`, resolve the signing epoch from complete authenticated
+history, check revocations and current read authority, and return
+`{status:"ready",key}` locally. Return `{status:"denied"}` for unauthorized
+or ambiguous keys and `{status:"unavailable"}` for incomplete or stale state.
+A historical key alone cannot authorize new content. Plane's
+`/api/v1/grants` manages privileges and never supplies SEA signing keys.
+
+### TURN allocation
+
+[TURN](https://github.com/hyperme-sh/turn/issues/14) accepts
+`POST /api/v1/turn/allocate` with `turn:allocate` and `{"ttlSec":300}`.
+The response `{iceServers,expiresAt}` is scoped to the signed-in subject
+and expires within five minutes or at access token expiry, whichever is earlier.
 
 ## Public-feed CORS and SSRF boundaries
 
