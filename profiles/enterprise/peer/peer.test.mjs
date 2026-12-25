@@ -254,3 +254,35 @@ test("bot and Visor statements use exact links without acquiring seed write acce
   assert.ok(!accepted([link(bot), write(items + "/" + seed)]));
   assert.ok(!accepted(change("s3rch", "items", {"#":items, extra:true})));
 });
+
+test("bound Gun state timestamps and require one state per field before mesh dispatch", () => {
+  const socket = new EventEmitter();
+  socket.close = code => {socket.code = code;};
+  const messages = [];
+  gunWire(socket, admission(() => true)("visitor", socket)).on("message", data => messages.push(data));
+  const soul = "s3rch/rooms/test/chat";
+  const row = states => ({put:{[soul]:{_:{"#":soul, ">":states}, value:"ok"}}});
+  const send = data => socket.emit("message", Buffer.from(JSON.stringify(data)), false);
+  send(row({value:Date.now() + 0.5}));
+  for (const states of [undefined, {}, {other:1}, {value:1, unused:1}, {value:-1}, {value:"1"}, {value:null}]) {
+    send(row(states));
+  }
+  send([write(soul), row({value:Date.now() + 60000})]);
+  socket.emit("message", Buffer.from(JSON.stringify(row({value:"overflow"})).replace('"overflow"', "1e400")), false);
+  assert.equal(socket.code, 1008);
+  assert.equal(messages.length, 1);
+});
+
+test("field budget covers all nodes and batched graphs", () => {
+  const admit = admission(() => true)("visitor", new EventEmitter());
+  const accepted = message => admit(Buffer.from(JSON.stringify(message)));
+  function graph(soul, count) {
+    const fields = Object.fromEntries(Array.from({length:count}, (_, i) => ["k" + i, 1]));
+    return {[soul]:{_:{"#":soul, ">":fields}, ...fields}};
+  }
+  const first = graph("s3rch/rooms/one", 2048);
+  const second = graph("s3rch/rooms/two", 1);
+  assert.ok(accepted({put:first}));
+  assert.ok(!accepted({put:{...first, ...second}}));
+  assert.ok(!accepted([{put:first}, {put:second}]));
+});

@@ -39,17 +39,31 @@ function allowedField(soul, key, value) {
   return !record(value) || allowedSoul(value["#"]);
 }
 
-function allowedGraph(graph) {
+// Gun may defer each future field independently. Bound both the delay
+// and the number of fields across an entire frame, including batched puts.
+function allowedNode(soul, node, budget) {
+  const metadata = node?._;
+  const states = metadata?.[">"];
+  if (!record(metadata) || metadata["#"] !== soul || Object.keys(metadata).length !== 2 || !record(states)) return false;
+  const count = Object.keys(node).length - 1;
+  if (count < 1 || count > budget.remaining || Object.keys(states).length !== count) return false;
+  budget.remaining -= count;
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "_") continue;
+    const state = states[key];
+    if (!Object.hasOwn(states, key) || !Number.isFinite(state) || state < 0 || state > budget.latest) return false;
+    if (!allowedField(soul, key, value)) return false;
+  }
+  return true;
+}
+
+function allowedGraph(graph, budget) {
   if (!record(graph)) return false;
   const nodes = Object.entries(graph);
   if (!nodes.length || nodes.length > 512) return false;
   for (const [soul, node] of nodes) {
     const forum = soul === items || (soul.startsWith(items + "/") && statement.test(soul.slice(items.length + 1)));
-    if ((!forum && !allowedSoul(soul)) || node?._?.["#"] !== soul) return false;
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "_") continue;
-      if (!allowedField(soul, key, value)) return false;
-    }
+    if ((!forum && !allowedSoul(soul)) || !allowedNode(soul, node, budget)) return false;
   }
   return true;
 }
@@ -100,8 +114,9 @@ export function admission(hasSpace, clock = () => performance.now(), capacity = 
       }
       const messages = Array.isArray(frame) ? frame : [frame];
       if (messages.length > 512) return false;
+      const budget = {remaining:2048, latest:Date.now() + 2000};
       return messages.every(message => record(message) &&
-        (!Object.hasOwn(message, "put") || (hasSpace(data.length) && allowedGraph(message.put))));
+        (!Object.hasOwn(message, "put") || (hasSpace(data.length) && allowedGraph(message.put, budget))));
     };
   };
 }

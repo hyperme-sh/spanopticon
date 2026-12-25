@@ -386,6 +386,9 @@ ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
 8 MiB and 2,048 frames per Worker-authenticated address, and 32 MiB
 and 8,192 frames across all sockets. The peer retains up to 4,096 visitor
 budgets and reclaims disconnected entries after ten seconds. The single writer caps Radisk
+Each frame may carry up to 2,048 fields across all batched writes. Every
+field requires one finite, nonnegative Gun state timestamp in milliseconds
+no more than two seconds ahead of the peer clock.
 at 512 MiB and 8,192 files, counting staged writes and reconstructing
 usage on restart. Reserve additional space for the feed snapshot. When
 full the peer rejects writes while permitting reads.
