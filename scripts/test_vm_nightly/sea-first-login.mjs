@@ -12,7 +12,7 @@ export async function firstEnrollment(page) {
   const result = await finish.json();
   const sent = finish.request().postDataJSON();
   if (initial.principal !== null || !initial.challenge || sent.challenge !== initial.challenge ||
-      Object.keys(sent).sort().join(",") !== "challenge,principal,signature" ||
+      Object.keys(sent).length !== 3 ||
       !sent.signature || !sent.principal || sent.principal !== result.principal ||
       result.currentKey !== result.principal) throw Error("First enrollment contract failed");
 }
