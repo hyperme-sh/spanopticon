@@ -3,7 +3,8 @@ import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
-import {policy} from "./peer.mjs";
+import {EventEmitter} from "node:events";
+import {gunWire, policy} from "./peer.mjs";
 import {empty, publish, pull, refresh, restore} from "./feed.mjs";
 
 const testId = "a".repeat(36);
@@ -56,4 +57,15 @@ test("refresh persists public items only and retains the previous window on fail
 test("discard oversized and non-successful responses", async () => {
   await assert.rejects(pull(async () => new Response(new Uint8Array(2097153))), /too large/);
   await assert.rejects(pull(async () => new Response("", {status:503})), /unavailable/);
+});
+
+test("Gun wire receives text frames as strings and rejects binary frames", () => {
+  const socket = new EventEmitter();
+  const messages = [];
+  socket.close = code => {socket.code = code;};
+  gunWire(socket).on("message", data => messages.push(data));
+  socket.emit("message", Buffer.from('{"dam":"hi"}'), false);
+  socket.emit("message", Buffer.from("[]"), true);
+  assert.deepEqual(messages, ['{"dam":"hi"}']);
+  assert.equal(socket.code, 1003);
 });

@@ -4,10 +4,10 @@ import {publish, refresh, restore} from "./feed.mjs";
 
 const path = "/data/snapshot.json";
 let snapshot = await restore(path);
-const {server, sockets} = createPeer(process.env, () => snapshot);
+const {server, mesh} = createPeer(process.env, () => snapshot);
 const gun = Gun({
   file: "/data/radata", peers: [], multicast: false, axe: false, stats: false, faith: false,
-  ws: {noServer: true, web: sockets}
+  ws: {noServer: true, web: mesh}
 });
 publish(gun, snapshot);
 server.listen(8080, "0.0.0.0");

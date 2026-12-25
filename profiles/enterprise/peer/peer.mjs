@@ -1,4 +1,5 @@
 import {timingSafeEqual} from "node:crypto";
+import {EventEmitter} from "node:events";
 import {createServer} from "node:http";
 import {WebSocketServer} from "ws";
 
@@ -19,6 +20,23 @@ export function policy(env) {
     return actual.length === expected.length && timingSafeEqual(actual, expected)
       && ((!upgrade && headers.origin === undefined) || accepted.includes(headers.origin));
   };
+}
+
+// ws 8 delivers even text frames as Buffer objects. Gun dispatches on the
+// first character of a string, so expose only decoded text to its wire API.
+export function gunWire(socket) {
+  const wire = new EventEmitter();
+  wire.send = data => {
+    if (socket.bufferedAmount > 4 * 1024 * 1024) return socket.terminate();
+    socket.send(data);
+  };
+  socket.on("message", (data, binary) => {
+    if (binary) return socket.close(1003);
+    wire.emit("message", data.toString("utf8"));
+  });
+  socket.on("close", () => wire.emit("close"));
+  socket.on("error", () => socket.terminate());
+  return wire;
 }
 
 export function createPeer(env, snapshot) {
@@ -46,6 +64,7 @@ export function createPeer(env, snapshot) {
   });
   server.maxConnections = 512;
   const sockets = new WebSocketServer({noServer: true, perMessageDeflate: false, maxPayload: 1024 * 1024});
+  const mesh = new EventEmitter();
   server.on("upgrade", (req, socket, head) => {
     if (req.method !== "GET" || req.url.split("?")[0] !== "/gun" || !allowed(req.headers, true)) {
       return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -54,8 +73,8 @@ export function createPeer(env, snapshot) {
     sockets.handleUpgrade(req, socket, head, wire => {
       // Gun records upgrade headers on its peer object. Never forward the
       // Worker credential, browser cookies or bearer headers to the mesh.
-      sockets.emit("connection", wire, {headers: {origin: req.headers.origin}});
+      mesh.emit("connection", gunWire(wire), {headers: {origin: req.headers.origin}});
     });
   });
-  return {server, sockets};
+  return {server, mesh};
 }
