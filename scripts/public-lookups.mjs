@@ -4,7 +4,6 @@ import { encodeFunctionData, parseAbi } from "viem";
 import { mainnet, polygon } from "viem/chains";
 
 const address = "0x0000000000000000000000000000000000000000";
-const registry = "io.github.modelcontextprotocol/server-everything";
 function rpc(to, signature, args) {
   return {
     id: 1, jsonrpc: "2.0", method: "eth_call",
@@ -30,7 +29,7 @@ const checks = [
     variables: { address },
   }],
   ["RSS3", "https://gi.rss3.io/decentralized/" + address + "?limit=10&action_limit=1"],
-  ["MCP", "https://registry.modelcontextprotocol.io/v0.1/servers/" + encodeURIComponent(registry) + "/versions/latest"],
+  ["MCP", "https://registry.modelcontextprotocol.io/v0.1/servers/" + encodeURIComponent("io.github.modelcontextprotocol/server-everything") + "/versions/latest"],
 ];
 
 async function lookup([name, url, payload]) {
@@ -77,19 +76,26 @@ async function checkOrigin(browser, origin) {
   await page.goto(origin);
   const session = await context.newCDPSession(page);
   await session.send("Network.enable");
-  let failure;
+  const requests = new Map();
+  const failures = new Map();
+  session.on("Network.requestWillBeSent", event => requests.set(event.requestId, event.request.url));
   session.on("Network.loadingFailed", event => {
-    failure = event.corsErrorStatus?.corsError ?? event.errorText;
+    const url = requests.get(event.requestId);
+    if (url && (event.corsErrorStatus || !failures.has(url))) {
+      failures.set(url, event.corsErrorStatus?.corsError ?? event.errorText);
+    }
   });
   try {
     for (const check of checks) {
-      failure = undefined;
       let outcome;
       try {
         outcome = await page.evaluate(lookup, check);
       } catch (error) {
         if (!/Failed to fetch|TimeoutError|SyntaxError|AbortError/.test(error.message)) throw error;
-        outcome = failure ?? "unavailable";
+        // CDP events can arrive after the page promise rejects. Flush the event
+        // stream and associate any transport reason with this exact request.
+        await session.send("Runtime.getIsolateId");
+        outcome = failures.get(check[1]) ?? "unavailable";
       }
       console.log(origin, check[0], outcome);
     }
