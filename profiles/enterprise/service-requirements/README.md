@@ -75,8 +75,8 @@ HYPERMESH_PLANE_URL=https://plane.example.org
 PLANE_SERVICE_URL=https://plane.example.org
 ```
 
-Share `PLANE_PAYMENT_PAYER_TOKEN` between Payment and Plane. Deliver
-`PLANE_PAYMENT_BUDGET_TOKEN` only to Plane. Each must differ from every other
+Share `PLANE_PAYMENT_PAYER_TOKEN` and
+`PLANE_PAYMENT_BUDGET_TOKEN` between Payment and Plane. Each must differ from every other
 Plane operation token. Fyber Labs declares these settings in Infra `config/`
 and applies them through `scripts/sync-environment.py`.
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 import stat
 import subprocess
 import tempfile
@@ -28,6 +29,19 @@ def _write_key(raw: str) -> Path:
     return path
 
 
+def budget_check_command() -> str:
+    # Payment performs the authenticated Plane request. No service secret leaves the container.
+    probe = (
+        "import http.client; "
+        "c=http.client.HTTPConnection('127.0.0.1',8000,timeout=10); "
+        "c.request('GET','/api/v1/health/budgets'); "
+        "r=c.getresponse(); "
+        "raise SystemExit(0 if r.status==204 and not r.read(1) else 1)"
+    )
+    return (f"docker compose -p {COMPOSE_PROJECT} exec -T payment "
+            f"/app/.venv/bin/python -c {shlex.quote(probe)}")
+
+
 def remote_compose_ps(env: dict) -> str:
     target = env["STACKS_TEST_SSH_TARGET"].strip()
     key_path = _write_key(env["TEST_SSH_KEY"])
@@ -44,7 +58,7 @@ def remote_compose_ps(env: dict) -> str:
         ]
         if jump:
             ssh.extend(["-J", jump])
-        ssh.extend([target, compose_ps_remote_command()])
+        ssh.extend([target, compose_ps_remote_command() + " && " + budget_check_command()])
         return subprocess.check_output(ssh, text=True, timeout=120)
     finally:
         key_path.unlink(missing_ok=True)
