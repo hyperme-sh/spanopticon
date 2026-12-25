@@ -1,13 +1,5 @@
-services:
-  s3rch-web:
-    image: ${S3RCH_WEB_IMAGE:-ghcr.io/fyberlabs/s3r.ch:latest}
-    pull_policy: always
-    restart: unless-stopped
-    env_file:
-      - ${SPANOPTICON_CONFIG_DIR:-./config}/s3rch-web.env
-    expose: ["8080"]
-    volumes:
-      - s3rch-data:/app/data
-
-volumes:
-  s3rch-data:
+# s3r.ch is static-only (no API routes in the site bundle). Deploy static assets
+# separately and enable Spanopticon backends with compose.spanopticon.yaml
+# profiles. Tenant binding lives in FyberLabs/s3r.ch deploy/spanopticon/overlay.json
+# (product s3r.ch, plane_overlay s3rch).
+services: {}

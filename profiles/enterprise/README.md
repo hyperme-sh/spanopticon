@@ -4,7 +4,7 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 
 | Configuration | Starts by default | Suggested additions |
 | --- | --- | --- |
-| s3r.ch | s3r.ch web app with persistent Gun and forum data | See [s3r.ch sign-in](#s3rch-sign-in) for Auth and User. Add Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
+| s3r.ch | No containers in the site preset (static hosting is separate) | See [s3r.ch static tenant](#s3rch-static-tenant). Merge `compose.spanopticon.yaml` (or Helm `values.spanopticon.yaml`) and enable Edge, Auth, User, ACL, Storage, Gateway, Plane and any other Spanopticon services your static site calls. |
 | Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
 | Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
@@ -100,26 +100,46 @@ Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
 writes the selected backend to a release-specific ConfigMap and reads database
 credentials from the existing Secret.
 
-## s3r.ch sign-in
+## s3r.ch static tenant
 
-For shared sign-in, connect the s3r.ch web app to Auth and User. Both services
-use the same Plane HTTP API. In `auth.env` and `user.env`, set
+s3r.ch ships as **pure static hosting** with zero API routes in the site bundle.
+Browsers authenticate directly against Spanopticon **Auth** and Keycloak using
+PKCE and user tokens. Spanopticon is the only API and backend; adapters in the
+static site call Spanopticon over HTTPS.
+
+The **tenant overlay** for hosted and self-hosted Spanopticon installs remains the
+data-only product file in the s3r.ch repository:
+[`deploy/spanopticon/overlay.json`](https://github.com/FyberLabs/s3r.ch/blob/master/deploy/spanopticon/overlay.json)
+(`schema_version: 1`, `product: "s3r.ch"`, `plane_overlay: "s3rch"`,
+`services: ["plane", "keycloak"]`, `login.kind: "shared-issuer"`). Spanopticon
+validates that overlay at deploy time; removing the former stateful `s3rch-web`
+Compose/Helm contract does not remove this tenant binding.
+
+The **GunDB bootstrap peer** for the s3r.ch network is hosted under Spanopticon
+in the s3r.ch tenant. It is separate from static web hosting and from any
+browser-facing origin.
+
+`compose.s3rch.yaml` and `helm/values.s3rch.yaml` are intentionally empty
+service lists. Pair them with the generic Spanopticon template and enable the
+profiles or Helm flags your deployment needs.
+
+For shared sign-in, provision Auth and User against the same Plane HTTP API as
+other Hypermesh products. In `auth.env` and `user.env`, set
 `HYPERMESH_PLANE_URL` and `PLANE_SERVICE_URL` to the Plane origin reachable
 from those containers. For a shared Compose network, use `http://plane:8000`.
 See [Plane connection](service-requirements/README.md#plane-connection).
 
 Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
-for the web app's session, signing and identity settings. The preset uses no
-global shared session secret.
+for static-site session, signing and identity settings.
 
 ## Compose
 
 Run these commands from this directory. Set `SPANOPTICON_CONFIG_DIR` to the
-directory containing your service environment files. The s3r.ch preset reads
-`s3rch-web.env`. Gun and forum data stay in the `s3rch-data` volume.
+directory containing your service environment files.
 
 ```sh
-docker compose -p s3rch -f compose.s3rch.yaml up -d
+docker compose -p s3rch -f compose.s3rch.yaml -f compose.spanopticon.yaml \
+  --profile auth --profile user --profile edge --profile acl --profile storage up -d
 docker compose -p hyperme -f compose.hyperme.yaml up -d
 docker compose -p spanopticon -f compose.spanopticon.yaml --profile portal up -d
 ```
@@ -141,12 +161,13 @@ docker compose -p s3rch -f compose.s3rch.yaml -f compose.spanopticon.yaml --prof
 Use the same chart with the values file for the selected preset. Create the ConfigMaps
 and Secrets referenced by the enabled services in the release namespace. Set
 `imagePullSecrets` for private images. Set `services.hyperme-web.image` to your
-registry's tagged image if you run a copy of the Hyperme.sh web app. For s3r.ch, supply a persistent claim named
-`s3rch-data` or set `services.s3rch-web.data.existingClaim` to your claim. It runs one
-writer and replaces that pod before starting its successor.
+registry's tagged image if you run a copy of the Hyperme.sh web app. For s3r.ch,
+merge `values.spanopticon.yaml` and enable only the Spanopticon services the
+static site uses; static assets are not deployed by this chart.
 
 ```sh
-helm upgrade --install s3rch ./helm -f helm/values.s3rch.yaml -n s3rch
+helm upgrade --install s3rch ./helm -f helm/values.spanopticon.yaml -f helm/values.s3rch.yaml -n s3rch \
+  --set services.edge.enabled=true --set services.auth.enabled=true --set services.user.enabled=true
 helm upgrade --install hyperme ./helm -f helm/values.hyperme.yaml -n hyperme
 helm upgrade --install spanopticon ./helm -f helm/values.spanopticon.yaml -n spanopticon \
   --set services.portal.enabled=true
