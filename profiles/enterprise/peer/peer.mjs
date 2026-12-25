@@ -42,8 +42,42 @@ export function gunWire(socket, admit) {
   return wire;
 }
 
+// Count only accepted Gun traffic as activity. Ping/pong control frames
+// cannot keep an otherwise idle socket indefinitely.
+export function socketPool(connect, clock = () => performance.now(), capacity = 256) {
+  const active = new Map();
+  function release(socket) {
+    const entry = active.get(socket);
+    if (active.delete(socket)) entry.lease.emit("close");
+  }
+  function sweep() {
+    const now = clock();
+    for (const [socket, entry] of active) {
+      if (entry.expires > now) continue;
+      release(socket);
+      socket.destroy();
+    }
+  }
+  function reserve(id, socket) {
+    sweep();
+    if (active.size >= capacity) return null;
+    const lease = new EventEmitter();
+    const admit = connect(id, lease);
+    if (!admit) return null;
+    const entry = {lease, expires:clock() + 120000};
+    active.set(socket, entry);
+    socket.once("close", () => release(socket));
+    return data => {
+      if (!active.has(socket) || !admit(data)) return false;
+      entry.expires = clock() + 120000;
+      return true;
+    };
+  }
+  return {reserve, sweep};
+}
+
 export function createPeer(env, snapshot, hasSpace) {
-  const newConnection = admission(hasSpace);
+  const pool = socketPool(admission(hasSpace));
   const allowed = policy(env);
   const server = createServer({headersTimeout: 10000, requestTimeout: 15000}, (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -67,16 +101,18 @@ export function createPeer(env, snapshot, hasSpace) {
     }
   });
   server.maxConnections = 512;
+  const cleanup = setInterval(pool.sweep, 30000);
+  cleanup.unref();
+  server.once("close", () => clearInterval(cleanup));
   const sockets = new WebSocketServer({noServer: true, perMessageDeflate: false, maxPayload: 1024 * 1024});
   const mesh = new EventEmitter();
   server.on("upgrade", (req, socket, head) => {
     if (req.method !== "GET" || req.url.split("?")[0] !== "/gun" || !allowed(req.headers, true)) {
       return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     }
-    if (sockets.clients.size >= 256) return socket.destroy();
     const id = visitor(req.headers, env.S3RCH_TEST_ORIGIN_ID || env.S3RCH_PEER_ORIGIN);
     if (!id) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-    const admit = newConnection(id, socket);
+    const admit = pool.reserve(id, socket);
     if (!admit) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
     sockets.handleUpgrade(req, socket, head, wire => {
       // Gun records upgrade headers on its peer object. Never forward the

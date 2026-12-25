@@ -313,7 +313,9 @@ The Worker derives a pseudonymous visitor key from the Cloudflare managed
 client address and signs a short-lived upgrade header. Forward that header
 unchanged through HAProxy. Upgrades without this proof fail closed. Clients
 behind one public address share a budget. The peer also caps each visitor at
-eight sockets and keeps limits across reconnects.
+eight sockets and keeps limits across reconnects. Connections with no
+accepted Gun frames for two minutes expire before new admission and on a
+30-second timer. WebSocket control frames do not refresh this timeout.
 
 For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
 HAProxy renderer input and the final Compose command. Use `up --build -d`.

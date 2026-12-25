@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {EventEmitter} from "node:events";
-import {gunWire, policy} from "./peer.mjs";
+import {gunWire, policy, socketPool} from "./peer.mjs";
 import {empty, publish, pull, refresh, restore} from "./feed.mjs";
 
 const testId = "a".repeat(36);
@@ -183,4 +183,29 @@ test("Worker routes only peer paths with authenticated upgrades and no browser s
   assert.equal((await route(request, env, forward)).url, env.PEER_ORIGIN_URL + "/feed-cache/snapshot.json");
   request.url = "https://test.s3r.ch/api/seed";
   assert.equal((await route(request, env, forward)).status, 404);
+});
+
+test("evict idle leases before checking global and visitor capacity", () => {
+  let now = 0;
+  const pool = socketPool(admission(() => true, () => now), () => now, 9);
+  function socket() {
+    const wire = new EventEmitter();
+    wire.destroy = () => {wire.destroyed = true;};
+    return wire;
+  }
+  const idle = Array.from({length:8}, socket);
+  for (const wire of idle) assert.ok(pool.reserve("idle", wire));
+  const active = socket();
+  const admit = pool.reserve("active", active);
+  assert.equal(pool.reserve("third", socket()), null);
+  now = 90000;
+  assert.ok(admit(Buffer.from('{"dam":"hi"}')));
+  now = 120000;
+  assert.ok(pool.reserve("idle", socket()));
+  assert.ok(idle.every(wire => wire.destroyed));
+  assert.ok(!active.destroyed);
+  for (const wire of idle) wire.emit("close");
+  now = 210000;
+  pool.sweep();
+  assert.ok(active.destroyed);
 });
