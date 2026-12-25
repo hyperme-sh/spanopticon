@@ -65,6 +65,11 @@ compose_files:
   compose.s3rch.yaml:
     path: profiles/enterprise/compose.s3rch.yaml
     services: {}
+  compose.s3rch-peer.yaml:
+    path: profiles/enterprise/compose.s3rch-peer.yaml
+    services:
+      s3rch-peer:
+        detail: s3rch-peer.yaml
 services:
   - name: portal
     detail: portal.yaml
@@ -88,3 +93,6 @@ services:
     detail: verification.yaml
   - name: hyperme-web
     detail: hyperme-web.yaml
+
+  - name: s3rch-peer
+    detail: s3rch-peer.yaml

@@ -1,0 +1,24 @@
+service: s3rch-peer
+source_repo: hyperme-sh/spanopticon
+source_entrypoint: profiles/enterprise/peer/server.mjs
+source_docs:
+  - profiles/enterprise/README.md#s3rch-peer
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:?Set the tenant configuration directory}/s3rch-peer.env
+helm:
+  secret: s3rch-peer-origin
+requirements:
+  - name: SPANOPTICON_CONFIG_DIR/s3rch-peer.env
+    delivery: env_file
+    required: true
+    purpose: Supply exactly one Worker origin credential per deployment.
+  - name: S3RCH_PEER_ORIGIN
+    delivery: environment
+    required: one_of:worker_origin
+    purpose: Authenticate production HTTP requests and WebSocket upgrades.
+    notes: Use the production Worker's X-S3rch-Peer-Origin value.
+  - name: S3RCH_TEST_ORIGIN_ID
+    delivery: environment
+    required: one_of:worker_origin
+    purpose: Authenticate TEST HTTP requests and WebSocket upgrades.
+    notes: Use only the TEST peer Worker's X-Azure-FDID value.
