@@ -2,19 +2,22 @@ import {timingSafeEqual} from "node:crypto";
 import {createServer} from "node:http";
 import {WebSocketServer} from "ws";
 
+const testOrigins = ["https://test.s3r.ch"];
+const productionOrigins = ["https://s3r.ch", "https://www.s3r.ch"];
+
 export function policy(env) {
   const test = env.S3RCH_TEST_ORIGIN_ID;
   const production = env.S3RCH_PEER_ORIGIN;
   if (!!production === !!test || !/^[!-~]{32,256}$/.test(test || production)) {
     throw Error("Configure exactly one s3r.ch origin credential");
   }
-  const origins = test ? ["https://test.s3r.ch"] : ["https://s3r.ch", "https://www.s3r.ch"];
+  const accepted = test ? testOrigins : productionOrigins;
   const header = test ? "x-azure-fdid" : "x-s3rch-peer-origin";
   const expected = Buffer.from(test || production);
   return (headers, upgrade) => {
     const actual = Buffer.from(headers[header] ?? "");
     return actual.length === expected.length && timingSafeEqual(actual, expected)
-      && ((!upgrade && headers.origin === undefined) || origins.includes(headers.origin));
+      && ((!upgrade && headers.origin === undefined) || accepted.includes(headers.origin));
   };
 }
 
@@ -27,7 +30,8 @@ export function createPeer(env, snapshot) {
     if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(405).end();
     if (req.url === "/health/ready") return res.writeHead(200).end("ok");
     if (!allowed(req.headers, false)) return res.writeHead(403).end();
-    if (req.headers.origin) res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+    const origin = [...testOrigins, ...productionOrigins].find(trusted => trusted === req.headers.origin);
+    if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Content-Type", "application/json");
     switch (req.url.split("?")[0]) {
       case "/feed-cache/snapshot.json":
