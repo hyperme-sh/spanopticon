@@ -1,12 +1,18 @@
 name: Public contact verification
 on:
   workflow_dispatch:
+    inputs:
+      public_lookups:
+        description: Check s3r.ch browser access to public lookup providers only
+        type: boolean
+        default: false
   pull_request:
     paths: ['verification/**', 'tests/test_local_verification.py', 'tests/test_verification_backup_expiry.py', 'tests/test_verification_backup_replica.py', 'tests/test_verification_azure_backup.py', 'tests/test_operator_delivery.py', 'examples/operator/**', 'profiles/minimum/setup.py', 'profiles/minimum/keycloak_check.py', 'scripts/install_deployment_test_tools.py', '.github/workflows/local-verification.yml']
 permissions:
   contents: read
 jobs:
   challenge:
+    if: github.event_name != 'workflow_dispatch' || !inputs.public_lookups
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -21,6 +27,7 @@ jobs:
       - run: python3 -m unittest discover -s tests -p test_operator_delivery.py
       - run: python3 -m verification.qualify_operator
   versioned-backups:
+    if: github.event_name != 'workflow_dispatch' || !inputs.public_lookups
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -33,6 +40,7 @@ jobs:
           "$RUNNER_TEMP/backup-tests/bin/pip" install 'moto[s3]==5.1.11' 'boto3==1.38.46'
           "$RUNNER_TEMP/backup-tests/bin/python" -m verification.qualify_s3
   keycloak-helm:
+    if: github.event_name != 'workflow_dispatch' || !inputs.public_lookups
     strategy:
       fail-fast: false
       matrix:
@@ -52,3 +60,19 @@ jobs:
           "$RUNNER_TEMP/human-browser/bin/pip" install playwright==1.56.0
           echo "$RUNNER_TEMP/human-browser/bin" >> "$GITHUB_PATH"
       - run: bash verification/qualify-helm.sh "${{ matrix.delivery }}"
+
+  public-lookups:
+    if: github.event_name == 'workflow_dispatch' && inputs.public_lookups
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check fixed public lookups from a headless browser
+        run: |
+          mkdir "$RUNNER_TEMP/public-lookups"
+          cp scripts/public-lookups.mjs "$RUNNER_TEMP/public-lookups/"
+          cd "$RUNNER_TEMP/public-lookups"
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.56.0 viem@2.58.13
+          node public-lookups.mjs
