@@ -28,7 +28,12 @@ def _write_key(raw: str) -> Path:
     return path
 
 
-def remote_compose_ps(env: dict) -> str:
+def host_ban_command() -> str:
+    return (f"docker compose -p {COMPOSE_PROJECT} exec -T user "
+            "/app/.venv/bin/python -I -")
+
+
+def _remote(env: dict, command: str, *, source=None) -> str:
     target = env["STACKS_TEST_SSH_TARGET"].strip()
     key_path = _write_key(env["TEST_SSH_KEY"])
     jump = (env.get("STACKS_TEST_JUMP_HOST") or "").strip()
@@ -44,10 +49,18 @@ def remote_compose_ps(env: dict) -> str:
         ]
         if jump:
             ssh.extend(["-J", jump])
-        ssh.extend([target, compose_ps_remote_command()])
-        return subprocess.check_output(ssh, text=True, timeout=120)
+        ssh.extend([target, command])
+        return subprocess.check_output(ssh, input=source, text=True, timeout=120)
     finally:
         key_path.unlink(missing_ok=True)
+
+
+def remote_compose_ps(env: dict) -> str:
+    return _remote(env, compose_ps_remote_command())
+
+
+def check_host_bans(env: dict) -> None:
+    _remote(env, host_ban_command(), source=Path(__file__).with_name("host_bans.py").read_text())
 
 
 def parse_compose_ps(output: str) -> None:

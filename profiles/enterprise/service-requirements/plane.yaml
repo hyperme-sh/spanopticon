@@ -16,6 +16,16 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_USER_BAN_WRITE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate staged User ban changes over private HTTPS alongside a signed tenant session.
+    notes: Keep separate from lookup and host credentials. Leave unset until authoritative grants and bans are available.
+  - name: PLANE_USER_BANS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate the staged User active-ban lookup over private HTTPS.
+    notes: Share only with Plane and User once Plane holds authoritative bans. Keep distinct from the host caller credential.
   - name: PLANE_PAYMENT_PAYER_TOKEN
     delivery: environment
     required: true
