@@ -31,28 +31,3 @@ jobs:
           for project in "${projects[@]:-}"; do
             docker compose --project-name "$project" down --volumes --remove-orphans || true
           done
-  peer:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: profiles/enterprise
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Build the peer and check feed and origin policy units
-        run: |
-          docker build -t spanopticon-peer-unit peer
-          docker run --rm --network none -v "$PWD/peer/peer.test.mjs:/peer/peer.test.mjs:ro" \
-            spanopticon-peer-unit node --test peer.test.mjs
-      - name: Check Gun synchronization and a retained volume after restart
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          export SPANOPTICON_CONFIG_DIR="$RUNNER_TEMP" COMPOSE_FILE=compose.s3rch-peer.yaml
-          echo "S3RCH_TEST_ORIGIN_ID=$(cat /proc/sys/kernel/random/uuid)" > "$RUNNER_TEMP/s3rch-peer.env"
-          trap 'docker compose down -v' EXIT
-          docker compose up --build --wait --wait-timeout 90
-          docker compose exec -T s3rch-peer node --input-type=module - write < peer/smoke.mjs
-          docker compose up --force-recreate --wait --wait-timeout 90
-          docker compose exec -T s3rch-peer node --input-type=module - read < peer/smoke.mjs

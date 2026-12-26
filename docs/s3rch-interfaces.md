@@ -363,6 +363,8 @@ when the static client replaces
 
 ## GunDB bootstrap peer (network placement)
 
+[gun-peer](https://github.com/hyperme-sh/gun-peer) owns the service image
+and Worker. Spanopticon owns deployment and verification.
 The optional Spanopticon [s3rch-peer overlay](../profiles/enterprise/README.md#s3rch-peer)
 serves one s3r.ch tenant from the Worker behind the site's existing public
 origin. Use `https://s3r.ch` or `https://www.s3r.ch` for production and

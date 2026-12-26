@@ -69,8 +69,6 @@ class EnterpriseBundles(TestCase):
                     ]
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
-                        expected.extend("peer/" + name for name in ("Dockerfile", "package.json", "package-lock.json",
-                                                                   "worker.mjs", "admission.mjs", "peer.mjs", "feed.mjs", "server.mjs"))
                     if profile == "spanopticon":
                         expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
@@ -235,8 +233,11 @@ class EnterprisePresetRender(TestCase):
         (self.config / "s3rch-peer.env").touch()
         compose = json.loads(subprocess.check_output([
             "docker", "compose", "-p", "s3rch", "-f", str(PRESETS / "compose.s3rch-peer.yaml"),
-            "config", "--format", "json"], env={**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config)}))
+            "config", "--format", "json"], env={**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config),
+                                                   "GUN_PEER_IMAGE": "ghcr.io/hyperme-sh/gun-peer:v1.0.0"}))
         peer = compose["services"]["s3rch-peer"]
+        self.assertEqual(peer["image"], "ghcr.io/hyperme-sh/gun-peer:v1.0.0")
+        self.assertNotIn("build", peer)
         self.assertEqual(peer["volumes"][0]["target"], "/data")
         self.assertEqual(peer["volumes"][0]["type"], "volume")
         self.assertFalse(peer.get("ports"))
@@ -246,13 +247,14 @@ class EnterprisePresetRender(TestCase):
         self.assertIn("s3rch-peer.example.org s3rch-peer 8080", proxy["configs"]["haproxy_backends"]["content"])
         manifests = list(yaml.safe_load_all(subprocess.check_output([
             "helm", "template", "s3rch", str(PRESETS / "helm"), "-f", str(PRESETS / "helm/values.s3rch-peer.yaml"),
-            "--set", "services.s3rch-peer.image=example.org/peer:1.0.0",
+            "--set", "services.s3rch-peer.image=ghcr.io/hyperme-sh/gun-peer:v1.0.0",
             "--set", "haproxy.enabled=true,haproxy.domain=example.org,haproxy.tlsSecret=peer-tls"])))
         resources = {item["metadata"]["name"]: item for item in manifests if item and item["kind"] == "Deployment"}
         deployment = resources["s3rch-s3rch-peer"]["spec"]
         self.assertEqual(deployment["replicas"], 1)
         self.assertEqual(deployment["strategy"]["type"], "Recreate")
         pod = deployment["template"]["spec"]
+        self.assertEqual(pod["containers"][0]["image"], peer["image"])
         self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], "s3rch-peer-data")
         self.assertEqual(pod["containers"][0]["volumeMounts"][0]["mountPath"], "/data")
         self.assertIn("s3rch-peer.example.org s3rch-s3rch-peer.default.svc.cluster.local 8080", json.dumps(manifests))

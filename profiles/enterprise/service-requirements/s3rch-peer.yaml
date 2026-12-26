@@ -1,6 +1,7 @@
 service: s3rch-peer
-source_repo: hyperme-sh/spanopticon
-source_entrypoint: profiles/enterprise/peer/server.mjs
+image: ghcr.io/hyperme-sh/gun-peer
+source_repo: hyperme-sh/gun-peer
+source_entrypoint: server.mjs
 source_docs:
   - profiles/enterprise/README.md#s3rch-peer
 compose:
@@ -8,6 +9,10 @@ compose:
 helm:
   secret: s3rch-peer-origin
 requirements:
+  - name: GUN_PEER_IMAGE
+    delivery: environment
+    required: true
+    purpose: Set the full qualified ghcr.io/hyperme-sh/gun-peer image with its release tag.
   - name: SPANOPTICON_CONFIG_DIR/s3rch-peer.env
     delivery: env_file
     required: true

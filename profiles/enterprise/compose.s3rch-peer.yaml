@@ -1,7 +1,7 @@
 # Optional tenant backend. Public traffic arrives via the existing HAProxy overlay.
 services:
   s3rch-peer:
-    build: ./peer
+    image: ${GUN_PEER_IMAGE:?Set the qualified ghcr.io/hyperme-sh/gun-peer image}
     restart: unless-stopped
     expose: ["8080"]
     env_file:

@@ -295,7 +295,10 @@ characters without spaces). Keep them out of browser configuration.
 | Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
 | TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
 
-Install `peer/worker.mjs` as the Cloudflare module Worker on the peer
+The private [gun-peer service](https://github.com/hyperme-sh/gun-peer)
+owns the image and Worker. Set `GUN_PEER_IMAGE` to the full tagged image reference
+and provide registry pull access to `ghcr.io/hyperme-sh/gun-peer`. Install
+`worker.mjs` from that same service release as the Worker on the peer
 routes only. Set `PEER_ORIGIN_URL` to the HTTPS tenant HAProxy origin
 without a trailing slash. Bind the same private credential from the table
 as a Worker secret. Enable `nodejs_compat` with a compatibility date
@@ -318,22 +321,22 @@ accepted Gun frames for two minutes expire before new admission and on a
 30-second timer. WebSocket control frames do not refresh this timeout.
 
 For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
-HAProxy renderer input and the final Compose command. Use `up --build -d`.
+HAProxy renderer input and the final Compose command. Use `up -d`.
 The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
 the original path and upgrades HTTP/1.1 to WebSocket. Preserve the named
 volume `s3rch-peer-data` on replacement. Allocate a quota on the volume
 and restrict network egress to DNS and the public AppView HTTPS endpoint.
 
-For Helm, build the image from `peer/Dockerfile` with `peer` as context
-in the operator's image pipeline. Use an existing ReadWriteOnce PVC
+For Helm, use an existing ReadWriteOnce PVC
 `s3rch-peer-data` writable by group 1000 and a Secret `s3rch-peer-origin`
 with the same single setting. In the tenant release include
-`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$PEER_IMAGE"`
+`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$GUN_PEER_IMAGE"`
 with the qualified version tag. Enable the chart's HAProxy as described
 above. The deployment uses one replica with Recreate and mounts the PVC
 at `/data`. Never mount this claim into the static site or another peer.
 
 The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
-describes cache refresh and the client URLs. Run the ephemeral Compose
-workflow via dispatch to check Gun client connectivity, read the snapshot,
+describes cache refresh and the client URLs. Dispatch the private gun-peer verification
+workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
+`GUN_PEER_IMAGE=gun-peer:ci`. The check uses a Gun client to read the snapshot,
 replace the container and read the stored Gun record using a fresh client.

@@ -1,4 +1,4 @@
-# Supply the operator-built tagged image and a per-tenant origin Secret.
+# Supply the qualified ghcr.io/hyperme-sh/gun-peer image and a per-tenant origin Secret.
 services:
   s3rch-peer:
     enabled: true
