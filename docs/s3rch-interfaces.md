@@ -306,6 +306,21 @@ Only ACL calls the protected Storage `/api/v1/storage/records/vault/{key}`
 with its service credential. A browser record scope never authorizes access
 to this namespace. Keys and plaintext stay with the owner.
 
+Use fresh vaults only. ACL stages immutable ciphertext, then asks
+[Plane](https://github.com/hyperme-sh/plane/blob/main/docs/features/acl-journals.md#fresh-vault-publication)
+to publish the pointer under the current authority and expected revision.
+A failed commit leaves any staged bytes unreachable through the signed API.
+An absent pointer returns null even if Storage has a record at an older address.
+
+The [fresh vault scenario](../scripts/test_vm_nightly/fresh-vault.mjs)
+requires a disposable enrolled owner with both scopes and a new vault ID.
+The browser fixture supplies `owner`, `origin`, `vaultId`, a `sign(bytes)`
+callback returning the compact signature, and an authenticated
+`post(path, body)` returning a Fetch Response. It checks immutable object
+retries and two competing replacements followed by a read of the winner.
+PR CI runs the scenario with a synthetic transport. Shared TEST activation
+requires a provisioned browser fixture.
+
 ### Grant-key reads
 
 Replace the `NEXT_PUBLIC_GRANTS_URL` fetch with local derivation from the
