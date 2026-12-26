@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hyperme-sh/plane
-          ref: 85c6d2218b75d35f2514052fdfd4f669df7f5cbc
+          ref: c40c959646b9c108ec9c0e65f32296eefee95238
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
