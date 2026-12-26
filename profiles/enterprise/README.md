@@ -338,5 +338,7 @@ at `/data`. Never mount this claim into the static site or another peer.
 The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
 describes cache refresh and the client URLs. Dispatch the private gun-peer verification
 workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
-`GUN_PEER_IMAGE=gun-peer:ci`. The check uses a Gun client to read the snapshot,
-replace the container and read the stored Gun record using a fresh client.
+`GUN_PEER_IMAGE=gun-peer:ci`. The check reads the snapshot and writes a statement
+using the current forum ID format (192 lowercase hex characters for the P-384
+principal and 32 for entropy). After container replacement a fresh Gun client
+reads the same record.
