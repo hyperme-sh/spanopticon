@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
+import { refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
 
 test("only the TEST issuer and exact Squad callback can receive a fresh login", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -44,4 +44,11 @@ test("the fresh owner and both created records must survive a separate roster re
   assert.throws(() => verify({ rows: [object, object] }));
   assert.throws(() => verify({ rows: [{ ...object, record: { ...object.record, owner: "other" } }] }));
   assert.throws(() => verify({ history: { accounts: [{ principal: "owner", rotations: [{}] }] } }));
+});
+
+test("Squad refusals expose only predefined stages", () => {
+  assert.equal(refusalStage("Invalid or conflicting token tenant"), "edge-binding");
+  assert.equal(refusalStage("Statement source rejected"), "acl-admission");
+  assert.equal(refusalStage("private data"), "unclassified");
+  assert.equal(refusalStage(null), "unclassified");
 });

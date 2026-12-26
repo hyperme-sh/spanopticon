@@ -22,14 +22,17 @@ export function enrollmentProgress(page) {
   const sea = "https://api.test.hyperme.sh/auth/sea/";
   const names = new Map([[tokenUrl, "token"], [sea + "challenge", "challenge"], [sea + "complete", "complete"]]);
   const statuses = new Map();
+  let exchanges = 0;
   function record(request, status) {
     const name = names.get(request.url());
+    if (name === "token" && request.method() === "POST" && status === "pending") exchanges++;
     if (name && request.method() === "POST") statuses.set(name, status);
   }
   page.on("request", request => record(request, "pending"));
   page.on("requestfailed", request => record(request, "failed"));
   page.on("response", response => record(response.request(), response.status()));
-  return () => Array.from(names.values(), name => name + "=" + (statuses.get(name) ?? "unseen")).join(" ");
+  return () => Array.from(names.values(), name => name + "=" + (statuses.get(name) ?? "unseen")).join(" ") +
+    (exchanges > 1 ? " repeat-token-exchange" : "");
 }
 
 async function revision(context) {
@@ -62,6 +65,30 @@ export function assertOwnerReadback(owner, creation, read, result) {
   deepStrictEqual(objects[0], rows[1]);
 }
 
+// Never log arbitrary error text, headers, credentials or request bodies.
+export function refusalStage(detail) {
+  switch (detail) {
+    case "Invalid or conflicting token tenant": return "edge-binding";
+    case "Browser authority refused": return "acl-browser";
+    case "Statement scope required": return "acl-scope";
+    case "Invalid TEST squad grant": return "acl-test-grant";
+    case "No browser forum binding": return "acl-forum";
+    case "Statement source refused": return "acl-binding";
+    case "No statement source binding": return "acl-source";
+    case "Statement source rejected": return "acl-admission";
+    default: return "unclassified";
+  }
+}
+
+async function requireSuccess(response) {
+  if (response?.status() === 200) return;
+  if (response?.status() === 403) {
+    const error = await response.json().catch(() => null);
+    stage += " " + refusalStage(error?.detail);
+  }
+  throw Error();
+}
+
 async function createAndRead(page, owner) {
   stage = "Squad creation form";
   const label = "TEST Squad " + randomUUID();
@@ -73,7 +100,8 @@ async function createAndRead(page, owner) {
     page.getByRole("button", { name: "Create squad", exact: true }).click(),
   ]);
   stage = "Squad creation HTTP " + created.status();
-  if (created.status() !== 200 || (await created.json()).ok !== true) throw Error();
+  await requireSuccess(created);
+  if ((await created.json()).ok !== true) throw Error();
   const creation = created.request().postDataJSON();
   stage = "Squad roster request";
   const target = created.url().replace(/create$/, "snapshot");
@@ -83,7 +111,7 @@ async function createAndRead(page, owner) {
   ]);
   const response = await request.response();
   stage = "Squad roster HTTP " + response?.status();
-  if (response?.status() !== 200) throw Error();
+  await requireSuccess(response);
   stage = "Squad roster owner";
   assertOwnerReadback(owner, creation, request.postDataJSON(), await response.json());
   const roster = page.getByRole("region", { name: "Squad roster", exact: true });

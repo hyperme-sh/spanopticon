@@ -593,5 +593,6 @@ a new snapshot request for the same scope. The check compares the returned
 owner rotation and ownership row with the signed creation records, checks
 snapshot time and fence, and requires the named Squad and its Owner entry in
 the Squad roster region. No identity, statement, signature or fence goes into
-the report. Use a disposable TEST grant and retire its scope through the owner
+the report. A 403 adds a fixed refusal stage when recognized. A repeated token
+exchange is marked without reading token contents. Use a disposable TEST grant and retire its scope through the owner
 fixture lifecycle. Enable only after the ACL and Edge creation contracts land.
