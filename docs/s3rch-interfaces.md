@@ -619,3 +619,10 @@ callback and first enrollment, then checks that the fresh owner sees the empty
 Squad board with the matching signer unlocked. It verifies the same served
 revision before and after and logs only the revision, stages and HTTP statuses.
 Infra retires the actor on success or failure. This check creates no Squad.
+
+Production browser verification uses four separate, temporary Keycloak users.
+The owner supplies them over stdin to `scripts/test_vm_nightly/production-sea.mjs`.
+A fresh context checks each exact forum callback on the apex and www hosts,
+the S256 exchange, a previously empty account binding, matching signing proof
+and the final signed-in screen. The owner retires the accounts even on failure.
+The TEST driver retains its TEST endpoint.
