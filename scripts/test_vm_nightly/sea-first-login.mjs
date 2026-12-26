@@ -5,8 +5,9 @@ function response(page, operation, base) {
   return page.waitForResponse(r => r.url() === base + operation && r.request().method() === "POST");
 }
 
-export async function firstEnrollment(page, base = testBase) {
-  if (![testBase, "https://api.hyperme.sh/auth/sea/"].includes(base)) throw Error("Unexpected SEA endpoint");
+export async function firstEnrollment(page, environment = "test") {
+  if (environment !== "test" && environment !== "production") throw Error("Unexpected SEA environment");
+  const base = environment === "production" ? "https://api.hyperme.sh/auth/sea/" : testBase;
   const [start, finish] = await Promise.all([response(page, "challenge", base), response(page, "complete", base)]);
   if (start.status() !== 200 || finish.status() !== 200) throw Error("Enrollment refused");
   const initial = await start.json();

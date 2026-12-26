@@ -44,7 +44,7 @@ async function verify(browser, target, actor) {
     stage = "exchange and first enrollment";
     const [token] = await Promise.all([
       page.waitForResponse(r => r.url() === oidc + "/token" && r.request().method() === "POST"),
-      firstEnrollment(page, "https://api.hyperme.sh/auth/sea/"),
+      firstEnrollment(page, "production"),
       form.locator("#kc-login").click(),
     ]);
     if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== new URL(target).origin) throw Error();

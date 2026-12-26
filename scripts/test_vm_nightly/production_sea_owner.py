@@ -36,6 +36,7 @@ def api(path, method="GET", body=None):
             raise RuntimeError("Owner request failed")
         if method == "GET":
             return json.load(response)
+        return None
 
 
 def preflight():
