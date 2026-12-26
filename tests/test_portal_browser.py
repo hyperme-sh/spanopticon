@@ -68,10 +68,12 @@ class PortalBrowserTests(unittest.TestCase):
                 portal.verify_session({**session, **patch}, SUBJECT)
 
     def test_browser_errors_are_bounded(self):
+        page = Mock()
+        page.locator.return_value.wait_for.side_effect = RuntimeError("private browser details")
         output = io.StringIO()
         with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as failure:
             with portal.stage("upstream-form"):
-                raise RuntimeError("private browser details")
+                portal.form(page, "#password", portal.PASSWORD)
         self.assertEqual(str(failure.exception), "portal-keycloak-browser failed at upstream-form")
         self.assertNotIn("private", output.getvalue())
         self.assertTrue(failure.exception.__suppress_context__)
