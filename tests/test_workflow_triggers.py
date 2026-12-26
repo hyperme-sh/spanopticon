@@ -20,6 +20,12 @@ class WorkflowTriggerTests(unittest.TestCase):
             jobs = yaml.safe_load(path.read_text())["jobs"]
             for name, job in jobs.items():
                 with self.subTest(workflow=workflow, job=name):
+                    if name == "keycloak-owner" and workflow == "spanopticon-integration.yml":
+                        self.assertEqual(job["environment"], "production")
+                        self.assertIn("keycloak-owner-ephemeral", job["runs-on"])
+                        self.assertEqual(job["needs"], "authorize")
+                        self.assertIn("needs.authorize.outputs.production == 'true'", job["if"])
+                        continue
                     self.assertEqual(job["runs-on"]["group"], "spanopticon-test-vm")
                     self.assertEqual(job["runs-on"]["labels"], "debrunner")
                     if name != "authorize":
