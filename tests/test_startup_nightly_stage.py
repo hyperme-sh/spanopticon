@@ -10,7 +10,7 @@ from scripts.startup_nightly import stage_fixtures as stage
 
 class FixtureTests(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory()
+        tmp = TemporaryDirectory(dir="/dev/shm", prefix="span-startup.")
         self.addCleanup(tmp.cleanup)
         self.env = dict(TMPDIR=tmp.name, RUNNER_TEMP=tmp.name, NIGHTLY_SUITE="startup-identity",
                         STARTUP_KEY_VAULT=stage.VAULT, KEYCLOAK_INTERNAL_URL=stage.ISSUER)

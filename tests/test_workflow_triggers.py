@@ -27,7 +27,7 @@ class WorkflowTriggerTests(unittest.TestCase):
                         self.assertEqual(job["environment"], "test")
                         self.assertEqual(job["steps"][1]["run"], "python3 -m scripts.ci_scheduler.authorize")
 
-    def test_startup_fixture_steps_share_runner_temp(self):
+    def test_startup_fixture_steps_share_private_memory(self):
         path = ROOT / ".github/workflows/startup-nightly.yml"
         jobs = yaml.safe_load(path.read_text())["jobs"]
         for name in ("startup-identity", "startup-consumers"):
@@ -39,4 +39,4 @@ class WorkflowTriggerTests(unittest.TestCase):
                          or "--fixture" in step.get("run", "")]
                 self.assertEqual(len(steps), 2)
                 for step in steps:
-                    self.assertEqual(step["env"]["TMPDIR"], "${{ runner.temp }}")
+                    self.assertEqual(step["env"]["TMPDIR"], "${{ steps.memory.outputs.dir }}")

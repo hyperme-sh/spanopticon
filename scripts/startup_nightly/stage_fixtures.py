@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 from urllib.parse import urlencode
 from urllib.request import Request, ProxyHandler, build_opener
@@ -56,16 +57,24 @@ def stage(env):
             or origins != {k: "https://api.test.hyperme.sh" if k != "user" else "https://user.test.hyperme.sh"
                            for k in ("user", "auth", "acl", *fixture["consumers"])}):
         raise ValueError("Invalid TEST origins")
-    tmp = env["TMPDIR"]
-    if not tmp or tmp != env["RUNNER_TEMP"]:
-        raise ValueError("Expected runner temporary directory")
-    root = Path(tmp).resolve(strict=True) / "startup-owner-fixture"
+    tmp = Path(env["TMPDIR"]).resolve(strict=True)
+    if (tmp.parent != Path("/dev/shm") or not tmp.name.startswith("span-startup.")
+            or tmp.stat().st_uid != os.geteuid() or stat.S_IMODE(tmp.stat().st_mode) != 0o700):
+        raise ValueError("Expected a private memory-backed job directory")
+    root = tmp / "startup-owner-fixture"
     root.mkdir(mode=0o700)
 
     def write(name, value):
+        # The existing owner commands require single-link regular files.
+        # Never persist credentials on the self-hosted runner's workspace disk.
         path = root / name
-        with open(path, "x", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
-            stream.write(value)
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        try:
+            data = value.encode()
+            if os.write(fd, data) != len(data):
+                raise OSError("Incomplete in-memory fixture")
+        finally:
+            os.close(fd)
         return str(path)
 
     try:
