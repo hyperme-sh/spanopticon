@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from scripts.test_vm_nightly.targets import COMPOSE_PROJECT
+
 
 _UNHEALTHY = re.compile(r"\b(unhealthy|exited|dead|restarting)\b", re.IGNORECASE)
 
@@ -26,7 +28,7 @@ def remote_probe(env, name):
     with tempfile.TemporaryDirectory(dir=env.get("RUNNER_TEMP")) as tmp:
         root = Path(tmp)
         (root / "known_hosts").write_text(env["STACKS_TEST_KNOWN_HOSTS"].strip() + "\n")
-        with (root / "identity").open("x", opener=lambda path, flags: os.open(path, flags, 0o600)) as key:
+        with open(root / "identity", "x", opener=lambda path, flags: os.open(path, flags, 0o600)) as key:
             key.write(env["TEST_SSH_KEY"].rstrip() + "\n")
         common = """User azureuser
 BatchMode yes
