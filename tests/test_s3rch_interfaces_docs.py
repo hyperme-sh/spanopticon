@@ -71,10 +71,16 @@ class SquadInterfaceDocsTests(unittest.TestCase):
                 "/api/feed/conversation",
                 "/api/live",
                 "Spanopticon's public gateway",
+                "NEXT_PUBLIC_INGEST_URL",
+                "NEXT_PUBLIC_FEED_MEDIA_URL",
+                "NEXT_PUBLIC_CONVERSATION_URL",
+                "NEXT_PUBLIC_LIVE_URL",
+                "public_lookups",
             ),
             "Wallet-to-OAuth linking": (
                 "auth-service",
                 "credential-source/read",
+                "pairing direct between devices",
             ),
             "GunDB bootstrap peer (network placement)": (
                 "/gun",
