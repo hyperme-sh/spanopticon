@@ -116,8 +116,8 @@ validates that overlay at deploy time; removing the former stateful `s3rch-web`
 Compose/Helm contract does not remove this tenant binding.
 
 The **GunDB bootstrap peer** for the s3r.ch network is hosted under Spanopticon
-in the s3r.ch tenant. It is separate from static web hosting and from any
-browser-facing origin.
+in the s3r.ch tenant. Install the [optional peer overlay](#s3rch-peer)
+separately from static hosting.
 
 `compose.s3rch.yaml` and `helm/values.s3rch.yaml` are intentionally empty
 service lists. Pair them with the generic Spanopticon template and enable the
@@ -275,3 +275,68 @@ Extract the downloaded preset archive and run the matching Compose or Helm
 command above. The separate `bundle.json` records the exact configuration tag
 and the service image tags the files use. The bundle and service tags move
 independently. Each TEST service tracks its own `latest` tag.
+
+
+## s3r.ch peer
+
+Use the s3rch enterprise bundle. Keep one writer, volume and Worker
+credential per tenant and environment. Retain the existing s3r.ch Worker
+routes for `/gun` and `/feed-cache/snapshot.json`. Set their origin to the
+tenant HAProxy host for `s3rch-peer` and keep the WebSocket upgrade and
+browser Origin intact. The Worker must overwrite the private origin header
+on every request. Restrict the origin to Worker traffic.
+
+In the private `s3rch-peer.env` file under `SPANOPTICON_CONFIG_DIR`, set
+exactly one of these existing Worker credentials (32–256 printable ASCII
+characters without spaces). Keep them out of browser configuration.
+
+| Deployment | Peer setting | Header on origin requests |
+| --- | --- | --- |
+| Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
+| TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
+
+The private [gun-peer service](https://github.com/hyperme-sh/gun-peer)
+owns the image and Worker. Set `GUN_PEER_IMAGE` to the full tagged image reference
+and provide registry pull access to `ghcr.io/hyperme-sh/gun-peer`. Install
+`worker.mjs` from that same service release as the Worker on the peer
+routes only. Set `PEER_ORIGIN_URL` to the HTTPS tenant HAProxy origin
+without a trailing slash. Bind the same private credential from the table
+as a Worker secret. Enable `nodejs_compat` with a compatibility date
+of 2025-09-01 or later. Add this Wrangler binding with a unique namespace
+ID per tenant and environment, replacing the example ID.
+
+```toml
+[[ratelimits]]
+name = "PEER_UPGRADES"
+namespace_id = "1001"
+simple = { limit = 12, period = 10 }
+```
+
+The Worker derives a pseudonymous visitor key from the Cloudflare managed
+client address and signs a short-lived upgrade header. Forward that header
+unchanged through HAProxy. Upgrades without this proof fail closed. Clients
+behind one public address share a budget. The peer also caps each visitor at
+eight sockets and keeps limits across reconnects. Connections with no
+accepted Gun frames for two minutes expire before new admission and on a
+30-second timer. WebSocket control frames do not refresh this timeout.
+
+For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
+HAProxy renderer input and the final Compose command. Use `up -d`.
+The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
+the original path and upgrades HTTP/1.1 to WebSocket. Preserve the named
+volume `s3rch-peer-data` on replacement. Allocate a quota on the volume
+and restrict network egress to DNS and the public AppView HTTPS endpoint.
+
+For Helm, use an existing ReadWriteOnce PVC
+`s3rch-peer-data` writable by group 1000 and a Secret `s3rch-peer-origin`
+with the same single setting. In the tenant release include
+`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$GUN_PEER_IMAGE"`
+with the qualified version tag. Enable the chart's HAProxy as described
+above. The deployment uses one replica with Recreate and mounts the PVC
+at `/data`. Never mount this claim into the static site or another peer.
+
+The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
+describes cache refresh and the client URLs. Dispatch the private gun-peer verification
+workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
+`GUN_PEER_IMAGE=gun-peer:ci`. The check uses a Gun client to read the snapshot,
+replace the container and read the stored Gun record using a fresh client.

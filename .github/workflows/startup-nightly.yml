@@ -28,7 +28,9 @@ jobs:
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,12 +43,15 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, debrunner]
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     environment: test
     timeout-minutes: 60
     permissions:
       contents: read
       issues: write
+      id-token: write
     env:
       NIGHTLY_SUITE: startup-identity
       STARTUP_IDENTITY_ENABLED: "1"
@@ -66,18 +71,41 @@ jobs:
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
           echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+      - name: Allocate private memory for startup credentials
+        id: memory
+        run: |
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          echo "dir=$(mktemp -d /dev/shm/span-startup.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Stage startup owner fixtures
         env:
-          TMPDIR: ${{ runner.temp }}
-          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
-          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+          TMPDIR: ${{ steps.memory.outputs.dir }}
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup identity nightly
         env:
-          TMPDIR: ${{ runner.temp }}
+          TMPDIR: ${{ steps.memory.outputs.dir }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
-          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.nightly --fixture "$TMPDIR/startup-owner-fixture/fixture.json" --output "$RUNNER_TEMP/startup-identity"
+      - name: Remove job credentials
+        if: always() && steps.memory.outcome == 'success'
+        env:
+          PRIVATE_ROOT: ${{ steps.memory.outputs.dir }}
+        run: |
+          [[ "$PRIVATE_ROOT" =~ ^/dev/shm/span-startup\.[a-zA-Z0-9]{8}$ ]]
+          rm -rf -- "$PRIVATE_ROOT"
+        shell: bash
       - name: Report nightly failure
         if: failure()
         env:
@@ -88,12 +116,15 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, debrunner]
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     environment: test
     timeout-minutes: 60
     permissions:
       contents: read
       issues: write
+      id-token: write
     env:
       NIGHTLY_SUITE: startup-consumers
       STARTUP_IDENTITY_ENABLED: "1"
@@ -113,18 +144,107 @@ jobs:
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
           echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+      - name: Allocate private memory for startup credentials
+        id: memory
+        run: |
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          echo "dir=$(mktemp -d /dev/shm/span-startup.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Stage startup owner fixtures
         env:
-          TMPDIR: ${{ runner.temp }}
-          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
-          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+          TMPDIR: ${{ steps.memory.outputs.dir }}
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup consumers nightly
         env:
-          TMPDIR: ${{ runner.temp }}
+          TMPDIR: ${{ steps.memory.outputs.dir }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
-          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.consumer_nightly --fixture "$TMPDIR/startup-owner-fixture/consumers.json" --output "$RUNNER_TEMP/startup-consumers"
+      - name: Remove job credentials
+        if: always() && steps.memory.outcome == 'success'
+        env:
+          PRIVATE_ROOT: ${{ steps.memory.outputs.dir }}
+        run: |
+          [[ "$PRIVATE_ROOT" =~ ^/dev/shm/span-startup\.[a-zA-Z0-9]{8}$ ]]
+          rm -rf -- "$PRIVATE_ROOT"
+        shell: bash
+      - name: Report nightly failure
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.ci_scheduler.report_failure
+
+  portal-keycloak-browser:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
+    environment: test
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 -m scripts.ci_scheduler.authorize
+      - name: Prepare isolated Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser_env=$(mktemp -d "$RUNNER_TEMP/portal-browser.XXXXXXXX")
+          echo "BROWSER_ENV=$browser_env" >> "$GITHUB_ENV"
+          python3 -m venv "$browser_env"
+          "$browser_env/bin/python" -m pip install --only-binary=:all: playwright==1.56.0 pyotp==2.9.0
+          PLAYWRIGHT_BROWSERS_PATH="$browser_env/browsers" "$browser_env/bin/python" -m playwright install chromium --only-shell
+      - name: Allocate private memory for startup credentials
+        id: memory
+        run: |
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          echo "dir=$(mktemp -d /dev/shm/span-startup.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify TEST Portal broker login, session and logout
+        timeout-minutes: 6
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+        run: |
+          PLAYWRIGHT_BROWSERS_PATH="$BROWSER_ENV/browsers" "$BROWSER_ENV/bin/python" -m scripts.startup_nightly.portal_browser
+      - name: Remove job credentials
+        if: always() && steps.memory.outcome == 'success'
+        env:
+          PRIVATE_ROOT: ${{ steps.memory.outputs.dir }}
+        run: |
+          [[ "$PRIVATE_ROOT" =~ ^/dev/shm/span-startup\.[a-zA-Z0-9]{8}$ ]]
+          rm -rf -- "$PRIVATE_ROOT"
+        shell: bash
+      - name: Remove isolated browser
+        if: always() && env.BROWSER_ENV != ''
+        run: rm -rf -- "$BROWSER_ENV"
       - name: Report nightly failure
         if: failure()
         env:

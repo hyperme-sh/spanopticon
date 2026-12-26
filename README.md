@@ -57,11 +57,25 @@ is `/health/ready`.
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
 
-### TEST relay inventory
+## Scheduled TEST jobs
 
-The TEST VM nightly job reports `running_coturn_images` before checking Compose
-health. It lists running Docker images whose container name or image reference
-contains `coturn`, including containers outside the Compose project. An empty
-list means no matching container was running. For an active host
-`coturn.service`, `coturn_host_service_package` records the Debian package version
-or `untracked` if unavailable. Neither field proves that a relay accepts connections.
+Infra dispatches hourly integration and both nightly workflows. The dedicated
+`spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows
+on main. Public PR checks stay on hosted runners. Each workload rechecks the
+scheduler actor and original 15-minute UTC window.
+
+Infra syncs a probe-only SSH identity, both host pins and both addresses to
+the main-only TEST environment. The router relays only to the TEST guest.
+The guest accepts fixed probes for Compose status, coturn inventory, Plane version,
+readiness and four suites. Before checking Compose health, the TEST VM nightly
+logs the [Infra coturn inventory](https://github.com/FyberLabs/infra/pull/5359).
+`running_coturn_images` lists matching running Docker images, including relays
+outside Compose. `coturn_host_service_package` records the active host service's
+Debian package version or an explicit status. An empty list only means no
+matching container was running. A missing or malformed probe response fails
+the inventory check.
+The runner fetches the matching Plane Git release and checks that the deployed
+probe reports the same version. Keycloak tooling comes from the source revision
+verified against the published GHCR version in `keycloak/tooling_source.json`.
+Startup
+identity and consumer fixtures are separate from the VM probe transport.

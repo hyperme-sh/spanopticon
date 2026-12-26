@@ -1,14 +1,31 @@
 """Compose status parsing for TEST plane SSH probes."""
+import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from scripts.test_vm_nightly import ssh_compose
 from scripts.test_vm_nightly.ssh_compose import parse_compose_ps
 
 
 class SshComposeParseTests(unittest.TestCase):
-    def test_remote_command_includes_all_flag(self):
-        self.assertIn("ps --all", ssh_compose.compose_ps_remote_command())
+    def test_pinned_transport_and_cleanup(self):
+        env = dict(STACKS_TEST_SSH_TARGET="azureuser@192.0.2.1",
+                   STACKS_TEST_JUMP_HOST="azureuser@192.0.2.2",
+                   TEST_SSH_KEY="fixture", STACKS_TEST_KNOWN_HOSTS="pins")
+        def transport(argv, *, cwd, **kwargs):
+            self.assertEqual(argv[-1], "compose-status")
+            self.assertEqual((cwd / "identity").stat().st_mode & 0o777, 0o600)
+            self.assertNotIn("TEST_SSH_KEY", kwargs["env"])
+            self.assertIn("StrictHostKeyChecking yes", (cwd / "config").read_text())
+            self.assertEqual((cwd / "known_hosts").read_text(), "pins\n")
+            return cwd
+        with patch.object(ssh_compose.subprocess, "check_output", side_effect=transport):
+            directory = ssh_compose.remote_compose_ps(env)
+        self.assertFalse(directory.exists())
+
+    def test_endpoint_cannot_inject_options(self):
+        with self.assertRaises(ValueError):
+            ssh_compose.address("azureuser@localhost\nProxyCommand false")
 
     def test_accepts_running_and_up(self):
         parse_compose_ps("api\tUp 2 hours (healthy)\nworker\tUp 3 minutes\n")
@@ -29,32 +46,37 @@ class SshComposeParseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no services"):
             parse_compose_ps("   \n")
 
+
 class CoturnInventoryTests(unittest.TestCase):
-    def test_reports_only_relay_images(self):
-        rows = (
-            "plane-test-coturn-1\tregistry/relay:v4.19.2\n"
-            "unrelated\tprivate/other:1.0\n"
-            "relay\tcoturn/coturn:4.19.2-r0-debian\n"
-        )
-        self.assertEqual(
-            ssh_compose.coturn_images(rows),
-            ["coturn/coturn:4.19.2-r0-debian", "registry/relay:v4.19.2"],
-        )
+    @patch("scripts.test_vm_nightly.ssh_compose.remote_probe")
+    def test_fixed_names_and_separate_service_version(self, remote):
+        env = {}
+        payload = {
+            "running_coturn_images": ["coturn/coturn:4.19.2-r0-debian"],
+            "coturn_host_service_package": "4.6.2-1",
+        }
+        remote.side_effect = [json.dumps(payload), "api\tUp 2 hours"]
+        with patch("builtins.print") as output:
+            ssh_compose.assert_plane_services_running(env)
+        self.assertEqual(remote.call_args_list, [
+            call(env, "coturn-inventory"), call(env, "compose-status"),
+        ])
+        output.assert_called_once_with(json.dumps(payload, sort_keys=True), flush=True)
 
-    def test_absent_relay_is_an_empty_inventory(self):
-        self.assertEqual(ssh_compose.coturn_images("postgres\tpostgres:17\n"), [])
-
-    def test_invalid_row_is_not_an_empty_inventory(self):
-        with self.assertRaises(ValueError):
-            ssh_compose.coturn_images("invalid")
-
-
-    @patch("scripts.test_vm_nightly.ssh_compose._remote_output")
-    def test_host_package_is_separate_from_docker_images(self, remote):
-        remote.side_effect = ["postgres\tpostgres:17\n", "4.6.2-1"]
+    @patch("scripts.test_vm_nightly.ssh_compose.remote_probe")
+    def test_absent_relay_is_distinct_from_bad_inventory(self, remote):
+        payload = {"running_coturn_images": [], "coturn_host_service_package": "inactive"}
+        remote.return_value = json.dumps(payload)
         with patch("builtins.print") as output:
             ssh_compose.report_coturn({})
-        output.assert_called_once_with(
-            '{"running_coturn_images": [], "coturn_host_service_package": "4.6.2-1"}',
-            flush=True,
-        )
+        output.assert_called_once_with(json.dumps(payload, sort_keys=True), flush=True)
+        for invalid in [
+            None, {}, {**payload, "extra": "unexpected"},
+            {**payload, "running_coturn_images": "not a list"},
+            {**payload, "running_coturn_images": ["invalid image"]},
+            {**payload, "coturn_host_service_package": "bad\nvalue"},
+            {**payload, "running_coturn_images": ["x" * 512] * 2},
+        ]:
+            remote.return_value = json.dumps(invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ssh_compose.report_coturn({})

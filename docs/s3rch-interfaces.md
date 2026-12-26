@@ -306,6 +306,21 @@ Only ACL calls the protected Storage `/api/v1/storage/records/vault/{key}`
 with its service credential. A browser record scope never authorizes access
 to this namespace. Keys and plaintext stay with the owner.
 
+Use fresh vaults only. ACL stages immutable ciphertext, then asks
+[Plane](https://github.com/hyperme-sh/plane/blob/main/docs/features/acl-journals.md#fresh-vault-publication)
+to publish the pointer under the current authority and expected revision.
+A failed commit leaves any staged bytes unreachable through the signed API.
+An absent pointer returns null even if Storage has a record at an older address.
+
+The [fresh vault scenario](../scripts/test_vm_nightly/fresh-vault.mjs)
+requires a disposable enrolled owner with both scopes and a new vault ID.
+The browser fixture supplies `owner`, `origin`, `vaultId`, a `sign(bytes)`
+callback returning the compact signature, and an authenticated
+`post(path, body)` returning a Fetch Response. It checks immutable object
+retries and two competing replacements followed by a read of the winner.
+PR CI runs the scenario with a synthetic transport. Shared TEST activation
+requires a provisioned browser fixture.
+
 ### Grant-key reads
 
 Replace the `NEXT_PUBLIC_GRANTS_URL` fetch with local derivation from the
@@ -364,23 +379,56 @@ separate. Only the authorized service subject may call
 
 ## GunDB bootstrap peer (network placement)
 
-The hosted GunDB **bootstrap peer** (`scripts/seed-peer.ts` in `s3r.ch`) is
-network infrastructure for the `s3r.ch` principal, not part of the static web
-bundle. It runs under **Spanopticon in the `s3r.ch` tenant** (enterprise preset
-service `s3rch-web` holds Gun radisk data today; the seed peer migrates to
-Spanopticon-hosted paths per [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920)).
-
-Public paths on the Spanopticon origin (target contract):
+[gun-peer](https://github.com/hyperme-sh/gun-peer) owns the service image
+and Worker. Spanopticon owns deployment and verification.
+The optional Spanopticon [s3rch-peer overlay](../profiles/enterprise/README.md#s3rch-peer)
+serves one s3r.ch tenant from the Worker behind the site's existing public
+origin. Use `https://s3r.ch` or `https://www.s3r.ch` for production and
+`https://test.s3r.ch` for TEST. Leave `NEXT_PUBLIC_SEED_PEER_URL` unset
+for same-origin Gun discovery.
 
 | Path | Role |
 | --- | --- |
-| `/gun` | Gun wire/WebSocket bootstrap peer for sync |
-| `/feed-cache/snapshot.json` | Published feed-cache snapshot for static clients |
+| `/gun` | Gun WebSocket bootstrap peer for sync. Use WSS and include the browser Origin. |
+| `/feed-cache/snapshot.json` | GET or HEAD the public feed snapshot. |
+| `/health/ready` | Internal HTTP readiness probe. |
 
-**Gap (this repository):** no Compose, Helm, or edge requirement in Spanopticon
-yet names `/gun` or `/feed-cache/snapshot.json` routing; provisioning and TLS
-remain operator / edge work once the peer is removed from the `s3r.ch` app
-container.
+The peer maintains Radisk files under `/data/radata`. Keep encrypted
+forum media available in Gun caches for offline use. Recovery copies use
+the tenant's Storage provider through the media interfaces above. The
+peer holds no tenant API key and executes no SQL.
+The Worker authenticates the tenant ingress. It does not identify individual
+users. The peer limits incoming writes to the s3rch collections and SEA
+user graphs. Application readers must still verify signed records. Every
+ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
+8 MiB and 2,048 frames per Worker-authenticated address, and 32 MiB
+and 8,192 frames across all sockets. The peer retains up to 4,096 visitor
+budgets and reclaims disconnected entries after ten seconds.
+Each frame may carry up to 2,048 fields across all batched writes. Every
+field requires one finite, nonnegative Gun state timestamp in milliseconds
+no more than two seconds ahead of the peer clock.
+The single writer caps Radisk at 512 MiB and 8,192 files, counting staged writes and reconstructing
+usage on restart. Reserve additional space for the feed snapshot. When
+full the peer rejects writes while permitting reads.
+
+The peer pulls the public Bluesky AppView what's-hot feed at startup and
+every two hours. Only this fixed public source contributes to the snapshot.
+At most 20 posts are mapped into the site's FeedItem format and seeded
+into Gun under `s3rch/items`. The snapshot has `items`, `seededAt`,
+`sourcesOk`, `sourcesTried` and `error`. An empty or failed pull leaves
+the previous successful window intact. The peer restores
+`/data/snapshot.json` on replacement. Until the first successful pull,
+the snapshot contains no rows and `seededAt` is null. Incoming mesh writes
+are untrusted and never populate this public snapshot. The peer reserves
+`s3rch/meta` and all seeded `at://` items for local publication. The forum bot
+and Visor reporter can publish statements under `s3rch/items` using the
+canonical `stmt_p_<128 lowercase hex>_<32 lowercase hex>` identifier and
+matching Gun links. Readers still verify signatures and forum authority.
+
+[FyberLabs/s3r.ch#932](https://github.com/FyberLabs/s3r.ch/issues/932)
+retires the site seed workflow. There is no HTTP seed command, inbound
+seed secret or GitHub timer. Hosted public feed persistence beyond the
+tenant volume stays separate under [s3r.ch#340](https://github.com/FyberLabs/s3r.ch/issues/340).
 
 ## ACL signed graph sources (Squad)
 
@@ -586,3 +634,27 @@ callback and first enrollment, then checks that the fresh owner sees the empty
 Squad board with the matching signer unlocked. It verifies the same served
 revision before and after and logs only the revision, stages and HTTP statuses.
 Infra retires the actor on success or failure. This check creates no Squad.
+
+The separate `--create-and-read` case requires the client to create a Squad
+from that fresh session and expose **Refresh roster**. The browser must make
+a new snapshot request for the same scope. The check compares the returned
+owner rotation and ownership row with the signed creation records, checks
+snapshot time and fence, and requires the named Squad and its Owner entry in
+the Squad roster region. No identity, statement, signature or fence goes into
+the report. A 403 adds a fixed refusal stage when recognized. A repeated token
+exchange is marked without reading token contents. Use a disposable TEST grant and retire its scope through the owner
+fixture lifecycle. Enable only after the ACL and Edge creation contracts land.
+
+Production browser verification uses four separate, temporary Keycloak users.
+The owner supplies them over stdin to `scripts/test_vm_nightly/production-sea.mjs`.
+A fresh context checks each exact forum callback on the apex and www hosts,
+the S256 exchange, a previously empty account binding, matching signing proof
+and the final signed-in screen. The owner retires the accounts even on failure.
+The TEST driver retains its TEST endpoint.
+
+The VPN integration workflow admits the production owner only on one reviewed
+scheduler occurrence matching scripts/test_vm_nightly/production-occurrence.txt.
+The default disabled sentinel cannot match. Never dispatch it manually. The
+production environment requires a dedicated ephemeral Keycloak owner runner
+with the private mount and isolated browser described in FyberLabs/infra
+docs/s3rch-production-enrollment.md. Keep the gate disabled until owner review.
