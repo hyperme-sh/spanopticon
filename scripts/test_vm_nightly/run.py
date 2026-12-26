@@ -32,6 +32,9 @@ def main() -> int:
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
             results["plane-test-compose"] = "ok"
+            if not args.suite:
+                ssh_compose.check_group_registry(env)
+                results["storage-group-registry"] = "ok"
         for name in selected:
             try:
                 suites.run_suite(name, env, workspace)

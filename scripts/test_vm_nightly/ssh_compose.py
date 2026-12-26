@@ -29,6 +29,15 @@ def _write_key(raw: str) -> Path:
 
 
 def remote_compose_ps(env: dict) -> str:
+    return _remote(env, compose_ps_remote_command())
+
+
+def check_group_registry(env: dict) -> None:
+    command = f"docker compose -p {COMPOSE_PROJECT} exec -T storage /opt/storage/bin/python -I -"
+    _remote(env, command, source=Path(__file__).with_name("group_registry.py").read_text())
+
+
+def _remote(env: dict, command: str, *, source=None) -> str:
     target = env["STACKS_TEST_SSH_TARGET"].strip()
     key_path = _write_key(env["TEST_SSH_KEY"])
     jump = (env.get("STACKS_TEST_JUMP_HOST") or "").strip()
@@ -44,8 +53,8 @@ def remote_compose_ps(env: dict) -> str:
         ]
         if jump:
             ssh.extend(["-J", jump])
-        ssh.extend([target, compose_ps_remote_command()])
-        return subprocess.check_output(ssh, text=True, timeout=120)
+        ssh.extend([target, command])
+        return subprocess.check_output(ssh, input=source, text=True, timeout=120)
     finally:
         key_path.unlink(missing_ok=True)
 
