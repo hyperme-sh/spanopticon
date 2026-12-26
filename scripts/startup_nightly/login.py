@@ -83,7 +83,7 @@ def login(issuer, account, password, seed):
         path = urlsplit(url).path
         if step == 0 and path == "/realms/startup-nightly/login-actions/authenticate":
             body = urlencode(dict(username=account["username"], password=password)).encode()
-        elif step == 1 and path == "/realms/controlplane/login-actions/authenticate":
+        elif step == 1 and path == "/realms/controlplane/login-actions/post-broker-login":
             body = urlencode(dict(otp=otp(seed))).encode()
         else:
             raise ValueError("Unexpected TEST login step")

@@ -19,7 +19,8 @@ class LoginTests(TestCase):
             seen.append(request)
             if len(seen) <= 2:
                 realm = "startup-nightly" if len(seen) == 1 else "controlplane"
-                path = f"/realms/{realm}/login-actions/authenticate?session_code=one&amp;tab_id=two"
+                action = "authenticate" if len(seen) == 1 else "post-broker-login"
+                path = f"/realms/{realm}/login-actions/{action}?session_code=one&amp;tab_id=two"
                 return io.BytesIO(f'<form action="{path}" method="post"></form>'.encode())
             if len(seen) == 3:
                 state, = parse_qs(urlsplit(seen[0].full_url).query)["state"]

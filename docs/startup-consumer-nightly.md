@@ -48,6 +48,24 @@ output never contains credentials, service bodies or private identity fields.
 
 These checks establish consumer identity and scope behavior. They do not perform
 model inference, qualify a physical host, publish a release or activate TEST.
-Strix Halo mapping remains deferred. The separate Infra `startup-portal-browser`
-case exercises the Portal UI through actual provider login and organization
-selection; the existing s3r.ch browser case covers saved SEA-key preservation.
+Strix Halo mapping remains deferred.
+
+## Portal TEST browser
+
+The independent `portal-keycloak-browser` job in `startup-nightly.yml` uses
+the same VPN scheduler authorization and restricted TEST runner as the startup
+lane. It needs Chromium system libraries on the runner. It installs Playwright
+and a headless browser in a temporary environment for this job.
+
+The independent Portal job uses the declared TEST operator subject and reads
+only the operator password and OTP seed from Key Vault via Azure OIDC.
+It keeps the startup-nightly-oidc-v1 checks in memory. No separate GitHub
+login fixture is needed.
+
+A fresh context visits Portal /login, checks the Keycloak S256 handoff and
+startup-nightly provider link, follows the upstream redirect, submits the
+operator form and completes broker OTP. Both authorization returns must carry
+a code. The dashboard session must match the declared subject. Sign-out must
+clear the Portal session and a silent Keycloak request must return login_required.
+The log identifies the first failing stage without URLs, page contents or traces.
+A readiness or provider-link failure does not establish a callback failure.
