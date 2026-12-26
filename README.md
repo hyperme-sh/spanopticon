@@ -56,3 +56,17 @@ is `/health/ready`.
 
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
+
+
+## Scheduled TEST jobs
+
+The VPN scheduler dispatches hourly integration, TEST VM nightly and startup
+nightly on main. Each job runs on a fresh GitHub-hosted Ubuntu 24.04 runner.
+The workload checks the original scheduler identity and UTC slot again before
+running TEST commands. A run delayed past its 15-minute window must wait for
+the next scheduled occurrence.
+
+A hosted runner has no persistent SSH host trust or private network access.
+TEST transport, trusted host keys and fixture settings must be provisioned
+separately. Keep strict SSH host checking enabled. Plane suites require
+`scripts/test_vm_integration.py` at the revision in `plane/tooling_source.json`.

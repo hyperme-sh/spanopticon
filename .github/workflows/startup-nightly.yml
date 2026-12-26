@@ -41,7 +41,7 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, debrunner]
+    runs-on: ubuntu-24.04
     environment: test
     timeout-minutes: 60
     permissions:
@@ -88,7 +88,7 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, x64, debrunner]
+    runs-on: ubuntu-24.04
     environment: test
     timeout-minutes: 60
     permissions:
