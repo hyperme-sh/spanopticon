@@ -658,3 +658,12 @@ The default disabled sentinel cannot match. Never dispatch it manually. The
 production environment requires a dedicated ephemeral Keycloak owner runner
 with the private mount and isolated browser described in FyberLabs/infra
 docs/s3rch-production-enrollment.md. Keep the gate disabled until owner review.
+
+### TEST VM parity spec
+
+The [contract sequence](https://github.com/hyperme-sh/docs/blob/main/architecture/delivery-shapes.md)
+uses scripts/test_vm_nightly/static-parity.mjs with two enrolled fixture principals,
+a private webhook sender, capture-only social transports and synthetic access.
+The harness supplies status-bearing HTTP failures and a unique room. Keep this
+out of the active suite until the isolated fixtures and service routes exist.
+No provider accounts, payment instruments or live posts belong in this suite.
