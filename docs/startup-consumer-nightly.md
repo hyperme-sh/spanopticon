@@ -15,18 +15,20 @@ Both startup jobs set `TMPDIR` to `runner.temp` in the fixture staging and
 execution steps. GitHub cannot resolve that context in job-level `env`.
 
 Before `python3 -m startup.consumer_nightly`, the workflow runs
-`python3 -m scripts.startup_nightly.stage_fixtures`, which materializes private
-bundles from the `test` GitHub Environment into
-`$TMPDIR/startup-owner-fixture` (`fixture.json`, `consumers.json`, and referenced
-credential files). The private fixture extends the existing owner fixture with four
+`python3 -m scripts.startup_nightly.stage_fixtures`, which reads Infra's TEST declaration
+from the environment variable STARTUP_TEST_FIXTURES. Azure OIDC grants
+read access to named startup secrets only. The version 2 observer exchanges
+its scoped client secret for a short-lived token. Each job stages only its
+own files in a private runner directory and removes them on exit.
+The private fixture extends the existing owner fixture with four
 HTTPS service roots (`marketplace`, `keys`, `plane`, `gateway`), one declared
 organization, a distinct negative tenant, existing listing/key/lease IDs, the key
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must
 include both an enabled and a disabled platform-admin scope, so cross-grant
 leakage cannot pass merely because every expected grant is enabled. A separate existing API
-key and a verified second broker login with the same email are required. Fixture
-bundles are supplied via environment secrets at run time; staging removes only
-run-owned files under the temp directory. There is no resource creation, lease purchase, provider
+key and a verified second broker login with the same email are required. Owner provisioning must publish fresh
+broker logins and active consumer records before the scheduled jobs run.
+There is no resource creation, lease purchase, provider
 provisioning, policy repair or shared-data reset in this harness.
 
 | Case | Assertion |

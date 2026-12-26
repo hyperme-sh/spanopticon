@@ -51,6 +51,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      id-token: write
     env:
       NIGHTLY_SUITE: startup-identity
       STARTUP_IDENTITY_ENABLED: "1"
@@ -70,18 +71,31 @@ jobs:
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
           echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        env:
+          AZURE_CONFIG_DIR: ${{ runner.temp }}/startup-azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Stage startup owner fixtures
         env:
           TMPDIR: ${{ runner.temp }}
-          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
-          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+          AZURE_CONFIG_DIR: ${{ runner.temp }}/startup-azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup identity nightly
         env:
           TMPDIR: ${{ runner.temp }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
-          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.nightly --fixture "$TMPDIR/startup-owner-fixture/fixture.json" --output "$RUNNER_TEMP/startup-identity"
+      - name: Remove job credentials
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/startup-owner-fixture" "$RUNNER_TEMP/startup-azure"
       - name: Report nightly failure
         if: failure()
         env:
@@ -100,6 +114,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      id-token: write
     env:
       NIGHTLY_SUITE: startup-consumers
       STARTUP_IDENTITY_ENABLED: "1"
@@ -119,18 +134,31 @@ jobs:
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
           echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        env:
+          AZURE_CONFIG_DIR: ${{ runner.temp }}/startup-azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Stage startup owner fixtures
         env:
           TMPDIR: ${{ runner.temp }}
-          STARTUP_IDENTITY_FIXTURE_BUNDLE: ${{ secrets.STARTUP_IDENTITY_FIXTURE_BUNDLE }}
-          STARTUP_CONSUMERS_FIXTURE_BUNDLE: ${{ secrets.STARTUP_CONSUMERS_FIXTURE_BUNDLE }}
+          AZURE_CONFIG_DIR: ${{ runner.temp }}/startup-azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup consumers nightly
         env:
           TMPDIR: ${{ runner.temp }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
-          KEYCLOAK_INTERNAL_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
+          KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
         run: python3 -m startup.consumer_nightly --fixture "$TMPDIR/startup-owner-fixture/consumers.json" --output "$RUNNER_TEMP/startup-consumers"
+      - name: Remove job credentials
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/startup-owner-fixture" "$RUNNER_TEMP/startup-azure"
       - name: Report nightly failure
         if: failure()
         env:
