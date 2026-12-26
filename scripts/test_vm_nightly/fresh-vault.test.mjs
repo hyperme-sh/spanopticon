@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyFreshVault } from "./fresh-vault.mjs";
 
-function fixture({ bothWin = false, wrongHead = false, existing = false } = {}) {
+function fixture({ busy = false, bothWin = false, wrongHead = false, existing = false } = {}) {
   let head = existing ? {} : null;
   let object = null;
   let version = 0;
@@ -22,6 +22,10 @@ function fixture({ bothWin = false, wrongHead = false, existing = false } = {}) 
         return ok({ ok: true });
       }
       assert.equal(op.action, "write");
+      if (busy && op.expected) {
+        busy = false;
+        return new Response(null, { status: 429 });
+      }
       if (!bothWin && op.expected !== (head?.revision ?? null)) return new Response(null, { status: 409 });
       head = { bytes, revision: String(++version).repeat(64) };
       return ok({ revision: head.revision });
@@ -31,6 +35,7 @@ function fixture({ bothWin = false, wrongHead = false, existing = false } = {}) 
 
 test("fresh vault publication and conditional replacement", async () => {
   await verifyFreshVault(fixture());
+  await verifyFreshVault(fixture({ busy: true }));
   await assert.rejects(verifyFreshVault(fixture({ existing: true })), /unused/);
   await assert.rejects(verifyFreshVault(fixture({ bothWin: true })), /one publication/);
   await assert.rejects(verifyFreshVault(fixture({ wrongHead: true })), /published candidate/);

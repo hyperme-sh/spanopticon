@@ -40,7 +40,14 @@ export async function verifyFreshVault({ owner, origin, vaultId, sign, post }) {
   const heads = [randomBytes(64), randomBytes(64)];
   const results = await Promise.all(heads.map(data => operation("write", data, first.revision)));
   const winner = results.findIndex(r => r.status === 200);
-  if (winner < 0 || results[1 - winner].status !== 409) throw Error("Expected one publication");
+  if (winner < 0) throw Error("Expected one publication");
+  const loser = 1 - winner;
+  // A concurrent body may be refused before reaching the publication lock.
+  // Retry that contender once against its original revision after the winner.
+  if (results[loser].status === 429) {
+    results[loser] = await operation("write", heads[loser], first.revision);
+  }
+  if (results[loser].status !== 409) throw Error("Expected one publication");
   const revision = (await success(results[winner])).revision;
   if (!/^[a-f0-9]{64}$/.test(revision) || revision === first.revision) throw Error("Revision did not advance");
   const current = await success(await operation("read"));
