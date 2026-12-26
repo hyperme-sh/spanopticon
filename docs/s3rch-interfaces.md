@@ -626,3 +626,10 @@ A fresh context checks each exact forum callback on the apex and www hosts,
 the S256 exchange, a previously empty account binding, matching signing proof
 and the final signed-in screen. The owner retires the accounts even on failure.
 The TEST driver retains its TEST endpoint.
+
+The VPN integration workflow admits the production owner only on one reviewed
+scheduler occurrence matching scripts/test_vm_nightly/production-occurrence.txt.
+The default disabled sentinel cannot match. Never dispatch it manually. The
+production environment requires a dedicated ephemeral Keycloak owner runner
+with the private mount and isolated browser described in FyberLabs/infra
+docs/s3rch-production-enrollment.md. Keep the gate disabled until owner review.
