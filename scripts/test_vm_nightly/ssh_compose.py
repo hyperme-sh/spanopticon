@@ -1,6 +1,7 @@
 """Run docker compose health probes on the stacks TEST plane VM over SSH."""
 from __future__ import annotations
 
+import json
 import re
 import stat
 import subprocess
@@ -28,7 +29,7 @@ def _write_key(raw: str) -> Path:
     return path
 
 
-def remote_compose_ps(env: dict) -> str:
+def _remote_output(env: dict, command: str) -> str:
     target = env["STACKS_TEST_SSH_TARGET"].strip()
     key_path = _write_key(env["TEST_SSH_KEY"])
     jump = (env.get("STACKS_TEST_JUMP_HOST") or "").strip()
@@ -44,10 +45,29 @@ def remote_compose_ps(env: dict) -> str:
         ]
         if jump:
             ssh.extend(["-J", jump])
-        ssh.extend([target, compose_ps_remote_command()])
+        ssh.extend([target, command])
         return subprocess.check_output(ssh, text=True, timeout=120)
     finally:
         key_path.unlink(missing_ok=True)
+
+
+def remote_compose_ps(env: dict) -> str:
+    return _remote_output(env, compose_ps_remote_command())
+
+
+def coturn_images(rows: str) -> list[str]:
+    """Return only running relay image references, never the full host inventory."""
+    images = []
+    for line in rows.splitlines():
+        name, image = line.split("\t", 1)
+        if "coturn" in name.lower() or "coturn" in image.lower():
+            images.append(image)
+    return sorted(images)
+
+
+def report_coturn(env: dict) -> None:
+    rows = _remote_output(env, "docker ps --format '{{.Names}}\t{{.Image}}'")
+    print(json.dumps({"running_coturn_images": coturn_images(rows)}), flush=True)
 
 
 def parse_compose_ps(output: str) -> None:
@@ -66,4 +86,5 @@ def parse_compose_ps(output: str) -> None:
 
 
 def assert_plane_services_running(env: dict) -> None:
+    report_coturn(env)
     parse_compose_ps(remote_compose_ps(env))

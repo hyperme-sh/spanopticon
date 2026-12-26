@@ -56,3 +56,11 @@ is `/health/ready`.
 
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
+
+### TEST relay inventory
+
+The TEST VM nightly job reports `running_coturn_images` before checking Compose
+health. It lists running Docker images whose container name or image reference
+contains `coturn`, including containers outside the Compose project. An empty
+list means no matching container was running. It does not identify host packages
+or prove that a relay accepts connections.
