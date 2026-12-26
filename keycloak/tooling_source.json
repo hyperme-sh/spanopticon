@@ -1,7 +1,6 @@
 {
   "repository": "hyperme-sh/controlplane-keycloak",
-  "revision": "c922a648fbdc4cc1e94a1c905b6558d8686821d1",
-  "tag": "v0.24.1",
+  "revision": "76d4b9513728180c46efce296285ac9a5fa603d8",
   "realm_import": "keycloak/import/controlplane-realm.json",
   "configure_brokers": "keycloak/configure_idp_brokers.py",
   "production_realm": "keycloak/production_realm.py"
