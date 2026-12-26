@@ -25,6 +25,8 @@ env:
 
 jobs:
   authorize:
+    outputs:
+      production: ${{ steps.gate.outputs.production }}
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
@@ -36,6 +38,14 @@ jobs:
           persist-credentials: false
       - name: Authorize VPN scheduler dispatch
         run: python3 -m scripts.ci_scheduler.authorize
+
+      - id: gate
+        name: Match a single reviewed production occurrence
+        run: |
+          approved=$(cat scripts/test_vm_nightly/production-occurrence.txt)
+          if [[ "$approved" == "$CI_SCHEDULER_OCCURRENCE" ]]; then
+            echo production=true >> "$GITHUB_OUTPUT"
+          fi
 
   integration:
     needs: authorize
@@ -62,3 +72,23 @@ jobs:
           STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
           TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
         run: python3 -m scripts.spanopticon_integration.run
+
+  keycloak-owner:
+    needs: authorize
+    if: needs.authorize.outputs.production == 'true' && github.run_attempt == '1'
+    environment: production
+    runs-on: [self-hosted, linux, x64, debrunner, keycloak-owner-ephemeral]
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify four independent first sign-ins
+        run: |
+          set -eu
+          mkdir browser-spec
+          cp scripts/test_vm_nightly/{production-sea,sea-first-login}.mjs browser-spec/
+          python3 -m scripts.test_vm_nightly.production_sea_owner
+      - name: Retire any interrupted subjects
+        if: always() && hashFiles('scripts/test_vm_nightly/production_sea_owner.py') != ''
+        run: python3 -m scripts.test_vm_nightly.production_sea_owner --retire
