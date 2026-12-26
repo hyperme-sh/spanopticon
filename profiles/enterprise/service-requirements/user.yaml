@@ -12,6 +12,11 @@ compose:
 helm:
   secret: user-secrets
 requirements:
+  - name: PLANE_USER_BANS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate the staged User active-ban lookup over private HTTPS.
+    notes: Share only with Plane and User once Plane holds authoritative bans. Keep distinct from the host caller credential.
   - name: SPANOPTICON_CONFIG_DIR/user.env
     delivery: env_file
     required: true
