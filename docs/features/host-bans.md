@@ -9,3 +9,9 @@ separate credential. No database, token or subject inventory goes to CI.
 The check fails on absent configuration or a mismatched answer.
 Keep this spec in draft until the staged route and authoritative fixture
 are installed. It neither creates nor modifies a ban.
+
+The staged [operator write path](https://github.com/hyperme-sh/plane/pull/70)
+must reject an absent session with 401 and an invalid session with 403.
+The probe uses a fresh device UUID and requires no-store on both responses.
+A 503 does not qualify. This checks denial only. Successful create and lift
+still require a provisioned TEST operator and separate qualification.

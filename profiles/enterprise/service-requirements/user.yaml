@@ -12,6 +12,11 @@ compose:
 helm:
   secret: user-secrets
 requirements:
+  - name: PLANE_USER_BAN_WRITE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate staged User ban changes over private HTTPS alongside a signed tenant session.
+    notes: Keep separate from lookup and host credentials. Leave unset until authoritative grants and bans are available.
   - name: PLANE_USER_BANS_TOKEN
     delivery: environment
     required: false

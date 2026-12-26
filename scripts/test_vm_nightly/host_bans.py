@@ -34,9 +34,27 @@ def post(query):
         connection.close()
 
 
+def check_operator_denial(tenant):
+    # Use a new device identifier, never the permanent registration group.
+    payload = json.dumps(dict(subject_kind="device", subject_id=str(uuid4()), reason="TEST denial"))
+    for session, expected in ((None, 401), ("invalid.session.probe", 403)):
+        headers = {"X-Tenant-ID": str(tenant), "Content-Type": "application/json"}
+        if session:
+            headers["Authorization"] = "Bearer " + session
+        connection = http.client.HTTPConnection("127.0.0.1", 8000, timeout=8)
+        try:
+            connection.request("POST", "/api/v1/operator/bans", payload, headers)
+            response = connection.getresponse()
+            if response.status != expected or response.getheader("Cache-Control") != "no-store":
+                raise ValueError("Unexpected operator ban denial")
+        finally:
+            connection.close()
+
+
 if __name__ == "__main__":
     from user_service.registration_ban_fixture import GROUP, TENANT
 
     if os.environ.get("PLANE_STARTUP_MODE") != "staged":
         raise ValueError("Expected staged User")
     check(post, TENANT, GROUP)
+    check_operator_denial(TENANT)

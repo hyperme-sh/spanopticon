@@ -15,3 +15,20 @@ class HostBans(unittest.TestCase):
                       {"banned": True}, {"banned": False}, {"banned": 1}):
             with self.assertRaises(ValueError):
                 check(lambda query: {**query, "banned": "groups" in query, **patch}, uuid4(), uuid4())
+
+    def test_operator_denial_requires_both_responses(self):
+        from unittest.mock import Mock, patch
+        from scripts.test_vm_nightly.host_bans import check_operator_denial
+
+        with patch("scripts.test_vm_nightly.host_bans.http.client.HTTPConnection") as connect:
+            reply = connect.return_value.getresponse.return_value
+            reply.getheader.return_value = "no-store"
+            reply.status = 401
+            connect.return_value.getresponse.side_effect = [
+                reply, Mock(status=403, getheader=reply.getheader)]
+            check_operator_denial(uuid4())
+            connect.return_value.getresponse.side_effect = None
+            for code in (200, 401, 503):
+                reply.status = code
+                with self.assertRaises(ValueError):
+                    check_operator_denial(uuid4())
