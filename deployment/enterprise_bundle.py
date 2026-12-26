@@ -52,6 +52,8 @@ def package(root, profile, candidate, revision, output):
         detail = service["detail"]
         b.require(b.matches(r"[a-z0-9-]+\.yaml", detail), "Invalid service guide filename")
         files.append(f"service-requirements/{detail}")
+    if profile == "s3rch":
+        files.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
     if profile == "spanopticon":
         files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
     entries = {name: (root / name).read_bytes() for name in files}

@@ -22,6 +22,7 @@ function fixture(principal, extra = {}, history) {
 
 test("first enrollment excludes returning users and private fields", async () => {
   await firstEnrollment(fixture(null));
+  await assert.rejects(firstEnrollment(fixture(null), "production.example"), /Unexpected SEA environment/);
   await assert.rejects(firstEnrollment(fixture("key")));
   await assert.rejects(firstEnrollment(fixture(null, {priv: "fixture"})));
   await assert.rejects(firstEnrollment(fixture(null, {challenge: "different"})));
@@ -31,7 +32,7 @@ test("fresh creation requires both public history proofs and no private fields",
   const context = {issuedAt: 42};
   const history = {issuedAt: 42, epub: "a".repeat(43) + "." + "b".repeat(43),
     genesisSig: "c".repeat(128), linkSig: "d".repeat(128)};
-  await firstEnrollment(fixture(null, {history}, context), true);
-  await assert.rejects(firstEnrollment(fixture(null), true));
-  await assert.rejects(firstEnrollment(fixture(null, {history: {...history, priv: "secret"}}, context), true));
+  await firstEnrollment(fixture(null, {history}, context), "test", true);
+  await assert.rejects(firstEnrollment(fixture(null), "test", true));
+  await assert.rejects(firstEnrollment(fixture(null, {history: {...history, priv: "secret"}}, context), "test", true));
 });
