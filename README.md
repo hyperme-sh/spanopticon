@@ -56,3 +56,5 @@ is `/health/ready`.
 
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
+
+Lock cryptography 51.0.1 for both sample services because the operator includes settlement requirements.
