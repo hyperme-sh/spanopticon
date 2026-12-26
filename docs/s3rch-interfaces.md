@@ -578,3 +578,11 @@ and possession before consuming the challenge through
 cannot replace an existing identity. The TEST browser runs
 `scripts/test_vm_nightly/sea-first-login.mjs` for two independent fresh
 accounts. The signed-in UI and exact return path are also required.
+
+For a focused owner registration check, Infra supplies one disposable TEST
+actor on stdin to `scripts/test_vm_nightly/squad-owner.mjs` with Playwright
+installed. The scenario starts on `/feed/squad`, requires the exact PKCE
+callback and first enrollment, then checks that the fresh owner sees the empty
+Squad board with the matching signer unlocked. It verifies the same served
+revision before and after and logs only the revision, stages and HTTP statuses.
+Infra retires the actor on success or failure. This check creates no Squad.
