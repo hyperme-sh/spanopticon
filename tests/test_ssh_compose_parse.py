@@ -27,3 +27,11 @@ class SshComposeParseTests(unittest.TestCase):
     def test_rejects_empty_output(self):
         with self.assertRaisesRegex(ValueError, "no services"):
             parse_compose_ps("   \n")
+
+class BudgetReadinessTests(unittest.TestCase):
+    def test_budget_command_includes_no_credential(self):
+        command = ssh_compose.budget_check_command()
+        assert "exec -T payment" in command
+        assert "/api/v1/health/budgets" in command
+        assert "r.status==204" in command
+        assert "TOKEN" not in command

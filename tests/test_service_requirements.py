@@ -66,10 +66,9 @@ class ServiceRequirementsTests(TestCase):
         for service in ("plane", "payment"):
             rows = yaml.safe_load((docs / f"{service}.yaml").read_text())["requirements"]
             settings = {item["name"]: item for item in rows}
-            for name in ([payer, budget] if service == "plane" else [payer]):
+            for name in (payer, budget):
                 self.assertEqual(settings[name]["delivery"], "environment")
                 self.assertTrue(settings[name]["required"])
                 self.assertIn("distinct", settings[name]["notes"])
             if service == "payment":
-                self.assertNotIn(budget, settings)
                 self.assertIn("HTTPS", settings["HYPERMESH_PLANE_URL"]["notes"])

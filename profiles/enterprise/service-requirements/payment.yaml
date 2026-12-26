@@ -8,6 +8,11 @@ compose:
 helm:
   secret: payment-secrets
 requirements:
+  - name: PLANE_PAYMENT_BUDGET_TOKEN
+    delivery: environment
+    required: true
+    purpose: Authenticate budget reads, writes and budget writer readiness.
+    notes: Match the Plane budget token and keep it distinct from all other operation credentials.
   - name: PLANE_PAYMENT_PAYER_TOKEN
     delivery: environment
     required: true
