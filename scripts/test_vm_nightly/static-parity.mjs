@@ -1,0 +1,123 @@
+// Invoked only by the Infra TEST browser job with disposable SEA actors.
+// Only the public fixture principal and subscription identifier cross the
+// restricted parent pipe. Browser authorization never leaves its context.
+import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
+import { firstEnrollment } from "./sea-first-login.mjs";
+
+const site = "https://test.s3r.ch/forum";
+const api = "https://api.test.hyperme.sh/api/v1/";
+const issuer = "https://auth.test.hyperme.sh/realms/controlplane";
+
+export function authorization(url) {
+  const params = url.searchParams;
+  return url.origin + url.pathname === issuer + "/protocol/openid-connect/auth" &&
+    params.get("client_id") === "s3rch-web" && params.get("redirect_uri") === site &&
+    params.get("response_type") === "code" && params.get("code_challenge_method") === "S256" &&
+    ["nonce", "state", "code_challenge"].every(key => Boolean(params.get(key)));
+}
+
+function requireOk(condition) {
+  if (!condition) throw Error("TEST contract refused");
+}
+
+const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
+
+async function signIn(browser, actor) {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(25000);
+  requireOk((await page.goto(site)).ok() && page.url() === site);
+  await click(page, "Sign in with your account");
+  await page.waitForURL(authorization);
+  const form = page.locator("#kc-form-login");
+  const action = new URL(await form.getAttribute("action"), page.url());
+  requireOk(action.href.startsWith(issuer + "/login-actions/authenticate?") &&
+    authorization(new URL(page.url())));
+  await form.locator("#username").fill(actor.username);
+  await form.locator("#password").fill(actor.password);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === "https://api.test.hyperme.sh/auth/sea/complete" &&
+      r.request().method() === "POST"), firstEnrollment(page), form.locator("#kc-login").click(),
+  ]);
+  const { principal } = await response.json();
+  const signedIn = page.getByRole("heading", { name: "Your session", exact: true });
+  await signedIn.waitFor();
+  // The first token predates enrollment. Use the same browser's issuer SSO
+  // for a fresh PKCE exchange after the mapping exists.
+  await page.reload();
+  await click(page, "Sign in with your account");
+  await signedIn.waitFor();
+  requireOk(page.url() === site);
+  await page.getByText("Room updates and TEST fixtures", { exact: true }).click();
+  return { page, principal };
+}
+
+async function operation(page, label, path, status = 200) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === api + path && r.request().method() === "POST"),
+    click(page, label),
+  ]);
+  requireOk(response.status() === status);
+  if (status === 200) return response.json();
+}
+
+export async function staticParity(browser, actors, fixture) {
+  requireOk(actors.length === 2 && actors[0].username !== actors[1].username);
+  const owner = await signIn(browser, actors[0]);
+  const other = await signIn(browser, actors[1]);
+  requireOk(owner.principal && other.principal && owner.principal !== other.principal);
+  const page = owner.page;
+  const rooms = "events/room-webhooks/";
+  const social = "events/social/";
+  await fixture({ operation: "member", principal: owner.principal });
+  const { subscription } = await operation(page, "Subscribe", rooms + "subscribe");
+  try {
+    await operation(other.page, "Subscribe", rooms + "subscribe", 403);
+    const id = randomUUID();
+    await fixture({ operation: "duplicate", subscription, id, principal: owner.principal });
+    const { events } = await operation(page, "Check updates", rooms + "inbox");
+    requireOk(events.filter(row => row.eventId === id).length === 1);
+  } finally {
+    await operation(page, "Unsubscribe", rooms + "remove");
+  }
+  for (const [destination, name] of [["farcaster", "Farcaster"], ["atproto", "Bluesky (AT Protocol)"], ["nostr", "Nostr"]]) {
+    await page.getByLabel("Destination").selectOption(destination);
+    await page.getByLabel("Sample social post").fill("Synthetic TEST sample " + randomUUID());
+    const binding = await operation(page, "Allow " + name + " simulation", social + "consent");
+    requireOk(binding.grant);
+    try {
+      const captured = await operation(page, "Capture sample", social + "post");
+      requireOk(captured.captured === true);
+    } finally {
+      const revoked = await operation(page, "Revoke permission", social + "revoke");
+      requireOk(revoked.ok === true);
+    }
+    await page.getByRole("button", { name: "Capture sample" }).waitFor({ state: "hidden" });
+  }
+  const access = await operation(page, "Simulate access without payment", "payments/v0/receipt");
+  requireOk(access.sandbox === true && access.resource.startsWith("fixture:") && access.expires * 1000 > Date.now());
+}
+
+async function main() {
+  const lines = createInterface({ input: process.stdin });
+  const input = lines[Symbol.asyncIterator]();
+  const actors = JSON.parse((await input.next()).value);
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ headless: true });
+  try {
+    await staticParity(browser, actors, async command => {
+      process.stdout.write(JSON.stringify(command) + "\n");
+      requireOk((await input.next()).value === "ok");
+    });
+    process.stdout.write("passed\n");
+  } finally {
+    lines.close();
+    await browser.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => { console.error("Static TEST fixture check failed"); process.exit(1); });
+}
