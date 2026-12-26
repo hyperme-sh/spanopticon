@@ -6,11 +6,11 @@ function response(page, operation) {
 }
 
 function publicProof(sent, initial, required) {
-  const keys = Object.keys(sent).sort().join(",");
+  const keys = Object.keys(sent).sort((a, b) => a.localeCompare(b)).join(",");
   if (keys === "challenge,principal,signature") return !required && !initial.history;
   if (keys !== "challenge,history,principal,signature" || !initial.history || !sent.history) return false;
   const {epub, genesisSig, issuedAt, linkSig} = sent.history;
-  return Object.keys(sent.history).sort().join(",") === "epub,genesisSig,issuedAt,linkSig" &&
+  return Object.keys(sent.history).sort((a, b) => a.localeCompare(b)).join(",") === "epub,genesisSig,issuedAt,linkSig" &&
     Number.isSafeInteger(issuedAt) && issuedAt === initial.history.issuedAt &&
     typeof epub === "string" && /^[A-Za-z0-9_-]{43}[.][A-Za-z0-9_-]{43}$/.test(epub) &&
     [genesisSig, linkSig].every(sig => typeof sig === "string" && /^[A-Za-z0-9_-]{128}$/.test(sig));
