@@ -67,7 +67,17 @@ def coturn_images(rows: str) -> list[str]:
 
 def report_coturn(env: dict) -> None:
     rows = _remote_output(env, "docker ps --format '{{.Names}}\t{{.Image}}'")
-    print(json.dumps({"running_coturn_images": coturn_images(rows)}), flush=True)
+    host = _remote_output(
+        env,
+        "if systemctl is-active --quiet coturn.service; then "
+        "dpkg-query -W -f='${Version}' coturn || echo untracked; "
+        "elif systemctl show -p ActiveState coturn.service >/dev/null; then "
+        "echo inactive; else echo unknown; fi",
+    ).strip()
+    print(json.dumps({
+        "running_coturn_images": coturn_images(rows),
+        "coturn_host_service_package": host or "unknown",
+    }), flush=True)
 
 
 def parse_compose_ps(output: str) -> None:

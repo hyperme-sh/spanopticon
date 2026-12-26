@@ -1,5 +1,6 @@
 """Compose status parsing for TEST plane SSH probes."""
 import unittest
+from unittest.mock import patch
 
 from scripts.test_vm_nightly import ssh_compose
 from scripts.test_vm_nightly.ssh_compose import parse_compose_ps
@@ -46,3 +47,14 @@ class CoturnInventoryTests(unittest.TestCase):
     def test_invalid_row_is_not_an_empty_inventory(self):
         with self.assertRaises(ValueError):
             ssh_compose.coturn_images("invalid")
+
+
+    @patch("scripts.test_vm_nightly.ssh_compose._remote_output")
+    def test_host_package_is_separate_from_docker_images(self, remote):
+        remote.side_effect = ["postgres\tpostgres:17\n", "4.6.2-1"]
+        with patch("builtins.print") as output:
+            ssh_compose.report_coturn({})
+        output.assert_called_once_with(
+            '{"running_coturn_images": [], "coturn_host_service_package": "4.6.2-1"}',
+            flush=True,
+        )
