@@ -57,16 +57,16 @@ is `/health/ready`.
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
 
-
 ## Scheduled TEST jobs
 
-The VPN scheduler dispatches hourly integration, TEST VM nightly and startup
-nightly on main. Each job runs on a fresh GitHub-hosted Ubuntu 24.04 runner.
-The workload checks the original scheduler identity and UTC slot again before
-running TEST commands. A run delayed past its 15-minute window must wait for
-the next scheduled occurrence.
+Infra dispatches hourly integration and both nightly workflows. The dedicated
+`spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows
+on main. Public PR checks stay on hosted runners. Each workload rechecks the
+scheduler actor and original 15-minute UTC window.
 
-A hosted runner has no persistent SSH host trust or private network access.
-TEST transport, trusted host keys and fixture settings must be provisioned
-separately. Keep strict SSH host checking enabled. Plane suites require
-`scripts/test_vm_integration.py` at the revision in `plane/tooling_source.json`.
+Infra syncs a probe-only SSH identity, both host pins and both addresses to
+the main-only TEST environment. The router relays only to the TEST guest.
+The guest accepts fixed Compose status, Plane readiness and four suite names.
+It executes a locally installed copy of the pinned Plane harness. Only the
+bounded result goes to the verifier in `plane/tooling_source.json`. Startup
+identity and consumer fixtures are separate from the VM probe transport.

@@ -28,7 +28,9 @@ jobs:
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -41,7 +43,9 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     environment: test
     timeout-minutes: 60
     permissions:
@@ -88,7 +92,9 @@ jobs:
     needs: authorize
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
     environment: test
     timeout-minutes: 60
     permissions:

@@ -14,13 +14,14 @@ class WorkflowTriggerTests(unittest.TestCase):
         errors = check_workflow_triggers.check(ROOT)
         self.assertEqual(errors, [], "\n".join(errors))
 
-    def test_scheduled_jobs_use_hosted_runners_and_recheck_authorization(self):
+    def test_scheduled_jobs_use_restricted_group_and_recheck_authorization(self):
         for workflow in check_workflow_triggers.SCHEDULER_WORKFLOWS:
             path = ROOT / ".github/workflows" / workflow
             jobs = yaml.safe_load(path.read_text())["jobs"]
             for name, job in jobs.items():
                 with self.subTest(workflow=workflow, job=name):
-                    self.assertEqual(job["runs-on"], "ubuntu-24.04")
+                    self.assertEqual(job["runs-on"]["group"], "spanopticon-test-vm")
+                    self.assertEqual(job["runs-on"]["labels"], "debrunner")
                     if name != "authorize":
                         self.assertEqual(job["needs"], "authorize")
                         self.assertEqual(job["environment"], "test")

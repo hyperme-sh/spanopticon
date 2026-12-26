@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from scripts.http_guard import https_json
+from scripts.test_vm_nightly.ssh_compose import remote_probe
 from scripts.test_vm_nightly.targets import SUITE_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,10 +45,8 @@ def keycloak_health(env: dict) -> None:
 
 
 def plane_health(env: dict) -> None:
-    base = (env.get("TEST_PLANE_BASE_URL") or "https://plane.test.hyperme.sh").rstrip("/")
-    health = https_json(f"{base}/api/health")
-    if health.get("status") != "ok":
-        raise ValueError("Plane health refused")
+    if remote_probe(env, "plane-health").strip() != "ready":
+        raise ValueError("Plane readiness failed on TEST")
 
 
 def _checkout_plane(workspace: Path, token: str | None) -> Path:
@@ -62,7 +61,7 @@ def _checkout_plane(workspace: Path, token: str | None) -> Path:
     if destination.exists() and any(destination.iterdir()):
         raise ValueError("plane checkout directory is not empty")
     destination.mkdir(parents=True, exist_ok=True)
-    env = os.environ.copy()
+    env = {"PATH": os.defpath, "GIT_TERMINAL_PROMPT": "0"}
     if token:
         env["GIT_TERMINAL_PROMPT"] = "0"
     clone_url = f"https://github.com/{repo}.git"
@@ -97,8 +96,9 @@ def run_plane_owned_suite(name: str, env: dict, workspace: Path) -> None:
             "hyperme-sh/plane scripts/test_vm_integration.py is unavailable at the pinned revision; "
             "qualify the owner harness in hyperme-sh/plane instead of substituting reachability checks"
         )
-    merged = {**env, "PLANE_WORKSPACE": str(plane), "TEST_VM_SUITE": suite}
-    subprocess.run([sys.executable, str(script)], cwd=plane, env=merged, check=True)
+    evidence = remote_probe(env, suite)
+    subprocess.run([sys.executable, "-I", str(script)], input=evidence, text=True,
+                   cwd=plane, env={"TEST_VM_SUITE": suite}, check=True, timeout=30)
 
 
 def run_suite(name: str, env: dict, workspace: Path) -> None:
