@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import ipaddress
+import json
 import os
 import subprocess
 import tempfile
@@ -75,5 +76,29 @@ def parse_compose_ps(output: str) -> None:
             raise ValueError(f"compose service unhealthy: {line}")
 
 
+def report_coturn(env: dict) -> None:
+    raw = remote_probe(env, "coturn-inventory")
+    if len(raw.strip()) > 1024:
+        raise ValueError("oversized coturn inventory")
+    inventory = json.loads(raw)
+    if not isinstance(inventory, dict) or set(inventory) != {
+        "running_coturn_images", "coturn_host_service_package",
+    }:
+        raise ValueError("invalid coturn inventory")
+    images = inventory["running_coturn_images"]
+    package = inventory["coturn_host_service_package"]
+    if not isinstance(images, list) or not all(
+        isinstance(image, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._/@:-]{0,511}", image)
+        for image in images
+    ):
+        raise ValueError("invalid coturn images")
+    if not isinstance(package, str) or not re.fullmatch(
+        r"inactive|unknown|untracked|[0-9][A-Za-z0-9.+:~_-]*", package,
+    ):
+        raise ValueError("invalid coturn package")
+    print(json.dumps(inventory, sort_keys=True), flush=True)
+
+
 def assert_plane_services_running(env: dict) -> None:
+    report_coturn(env)
     parse_compose_ps(remote_compose_ps(env))

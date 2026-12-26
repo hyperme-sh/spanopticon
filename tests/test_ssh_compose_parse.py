@@ -1,6 +1,7 @@
 """Compose status parsing for TEST plane SSH probes."""
+import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from scripts.test_vm_nightly import ssh_compose
 from scripts.test_vm_nightly.ssh_compose import parse_compose_ps
@@ -44,3 +45,38 @@ class SshComposeParseTests(unittest.TestCase):
     def test_rejects_empty_output(self):
         with self.assertRaisesRegex(ValueError, "no services"):
             parse_compose_ps("   \n")
+
+
+class CoturnInventoryTests(unittest.TestCase):
+    @patch("scripts.test_vm_nightly.ssh_compose.remote_probe")
+    def test_fixed_names_and_separate_service_version(self, remote):
+        env = {}
+        payload = {
+            "running_coturn_images": ["coturn/coturn:4.19.2-r0-debian"],
+            "coturn_host_service_package": "4.6.2-1",
+        }
+        remote.side_effect = [json.dumps(payload), "api\tUp 2 hours"]
+        with patch("builtins.print") as output:
+            ssh_compose.assert_plane_services_running(env)
+        self.assertEqual(remote.call_args_list, [
+            call(env, "coturn-inventory"), call(env, "compose-status"),
+        ])
+        output.assert_called_once_with(json.dumps(payload, sort_keys=True), flush=True)
+
+    @patch("scripts.test_vm_nightly.ssh_compose.remote_probe")
+    def test_absent_relay_is_distinct_from_bad_inventory(self, remote):
+        payload = {"running_coturn_images": [], "coturn_host_service_package": "inactive"}
+        remote.return_value = json.dumps(payload)
+        with patch("builtins.print") as output:
+            ssh_compose.report_coturn({})
+        output.assert_called_once_with(json.dumps(payload, sort_keys=True), flush=True)
+        for invalid in [
+            None, {}, {**payload, "extra": "unexpected"},
+            {**payload, "running_coturn_images": "not a list"},
+            {**payload, "running_coturn_images": ["invalid image"]},
+            {**payload, "coturn_host_service_package": "bad\nvalue"},
+            {**payload, "running_coturn_images": ["x" * 512] * 2},
+        ]:
+            remote.return_value = json.dumps(invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ssh_compose.report_coturn({})
