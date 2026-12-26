@@ -11,22 +11,24 @@ protocol unit vectors with in-memory responses; they do not contact services.
 All three scheduler workflows require the repository Actions variable
 `EXTERNAL_CI_ACTOR_ID` to match the numeric GitHub user ID of
 `infra-action-scheduler[bot]`. An empty value blocks dispatch authorization.
-Both startup jobs set `TMPDIR` to `runner.temp` in the fixture staging and
+Both startup jobs set `TMPDIR` to a job-private tmpfs directory in the fixture staging and
 execution steps. GitHub cannot resolve that context in job-level `env`.
 
 Before `python3 -m startup.consumer_nightly`, the workflow runs
-`python3 -m scripts.startup_nightly.stage_fixtures`, which materializes private
-bundles from the `test` GitHub Environment into
-`$TMPDIR/startup-owner-fixture` (`fixture.json`, `consumers.json`, and referenced
-credential files). The private fixture extends the existing owner fixture with four
+`python3 -m scripts.startup_nightly.stage_fixtures`, which reads Infra's TEST declaration
+from the environment variable STARTUP_TEST_FIXTURES. Azure OIDC grants
+read access to named startup secrets only. The version 2 observer exchanges
+its scoped client secret for a short-lived token. Each job stages only its
+own files in a private runner directory and removes them on exit.
+The private fixture extends the existing owner fixture with four
 HTTPS service roots (`marketplace`, `keys`, `plane`, `gateway`), one declared
 organization, a distinct negative tenant, existing listing/key/lease IDs, the key
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must
 include both an enabled and a disabled platform-admin scope, so cross-grant
 leakage cannot pass merely because every expected grant is enabled. A separate existing API
-key and a verified second broker login with the same email are required. Fixture
-bundles are supplied via environment secrets at run time; staging removes only
-run-owned files under the temp directory. There is no resource creation, lease purchase, provider
+key and a verified second broker login with the same email are required. Each job obtains fresh broker tokens with PKCE and OTP. Owner prep must
+create the active consumer records before the scheduled jobs run.
+There is no resource creation, lease purchase, provider
 provisioning, policy repair or shared-data reset in this harness.
 
 | Case | Assertion |
@@ -55,12 +57,10 @@ the same VPN scheduler authorization and restricted TEST runner as the startup
 lane. It needs Chromium system libraries on the runner. It installs Playwright
 and a headless browser in a temporary environment for this job.
 
-The TEST environment supplies the existing `NIGHTLY_STARTUP_PORTAL_FIXTURE_JSON`
-only to the browser step. It expects version 1, the TEST Portal and API origins,
-`expected.broker_subject` and `login.driver` set to `startup-nightly-oidc-v1`.
-The synthetic operator credentials in `login.credentials` include username,
-password and the hexadecimal OTP seed. Missing or invalid inputs fail at
-`fixture`. No administrator session or alternate identity is used.
+The independent Portal job uses the declared TEST operator subject and reads
+only the operator password and OTP seed from Key Vault via Azure OIDC.
+It keeps the startup-nightly-oidc-v1 checks in memory. No separate GitHub
+login fixture is needed.
 
 A fresh context visits Portal /login, checks the Keycloak S256 handoff and
 startup-nightly provider link, follows the upstream redirect, submits the

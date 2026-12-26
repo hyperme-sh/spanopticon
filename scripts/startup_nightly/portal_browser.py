@@ -47,6 +47,25 @@ def fixture(raw):
     return account, subject
 
 
+def operator(env):
+    from scripts.startup_nightly.stage_fixtures import VAULT, read_secret
+
+    declared = json.loads(env["STARTUP_TEST_FIXTURES"])
+    require(env["STARTUP_KEY_VAULT"] == VAULT and declared["environment"] == "test" and declared["version"] == 1)
+    owner = declared["identities"][0]
+    require(owner["key"] == "owner" and owner["username"] == "startup-nightly-operator")
+    require(owner["password_secret"] == "test-fixture-startup-owner-password")
+    require(owner["otp_secret"] == "test-fixture-startup-owner-otp")
+    return fixture(json.dumps({
+        "version": 1, "site_origin": PORTAL, "auth_origin": declared["origins"]["auth"],
+        "expected": {"broker_subject": owner["broker_subject"]},
+        "login": {"driver": "startup-nightly-oidc-v1", "credentials": {
+            "username": owner["username"], "password": read_secret(owner["password_secret"]),
+            "otp_seed": read_secret(owner["otp_secret"]),
+        }},
+    }))
+
+
 def endpoint(url):
     return urlsplit(url)._replace(query="", fragment="").geturl()
 
@@ -153,8 +172,7 @@ def run():
         authorize()
         require(os.environ["CI_SCHEDULER_LANE"] == "spanopticon-startup-nightly")
         require(os.environ["GITHUB_JOB"] == "portal-keycloak-browser")
-        # Remove the bundle before starting either Playwright or Chromium.
-        account, expected = fixture(os.environ.pop("NIGHTLY_STARTUP_PORTAL_FIXTURE_JSON"))
+        account, expected = operator(os.environ)
     with stage("browser"):
         from playwright.sync_api import sync_playwright
 

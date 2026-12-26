@@ -56,3 +56,19 @@ is `/health/ready`.
 
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
+
+## Scheduled TEST jobs
+
+Infra dispatches hourly integration and both nightly workflows. The dedicated
+`spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows
+on main. Public PR checks stay on hosted runners. Each workload rechecks the
+scheduler actor and original 15-minute UTC window.
+
+Infra syncs a probe-only SSH identity, both host pins and both addresses to
+the main-only TEST environment. The router relays only to the TEST guest.
+The guest accepts fixed Compose status, Plane version, readiness and four suite names.
+The runner fetches the matching Plane Git release and checks that the deployed
+probe reports the same version. Keycloak tooling comes from the source revision
+verified against the published GHCR version in `keycloak/tooling_source.json`.
+Startup
+identity and consumer fixtures are separate from the VM probe transport.

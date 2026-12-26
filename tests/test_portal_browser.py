@@ -22,7 +22,8 @@ class PortalBrowserTests(unittest.TestCase):
         self.assertEqual(job["environment"], "test")
         self.assertIn("refs/heads/main", job["if"])
         self.assertEqual(job["steps"][1]["run"], "python3 -m scripts.ci_scheduler.authorize")
-        secret = "NIGHTLY_STARTUP_PORTAL_FIXTURE_JSON"
+        self.assertEqual(job["permissions"]["id-token"], "write")
+        secret = "STARTUP_TEST_FIXTURES"
         steps = [step for step in job["steps"] if secret in str(step)]
         self.assertEqual(len(steps), 1)
         self.assertIn("scripts.startup_nightly.portal_browser", steps[0]["run"])
