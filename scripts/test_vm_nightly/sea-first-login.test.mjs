@@ -22,6 +22,7 @@ function fixture(principal, extra = {}) {
 
 test("first enrollment excludes returning users and private fields", async () => {
   await firstEnrollment(fixture(null));
+  await assert.rejects(firstEnrollment(fixture(null), "production.example"), /Unexpected SEA environment/);
   await assert.rejects(firstEnrollment(fixture("key")));
   await assert.rejects(firstEnrollment(fixture(null, {priv: "fixture"})));
   await assert.rejects(firstEnrollment(fixture(null, {challenge: "different"})));
