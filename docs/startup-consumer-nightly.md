@@ -26,8 +26,8 @@ organization, a distinct negative tenant, existing listing/key/lease IDs, the ke
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must
 include both an enabled and a disabled platform-admin scope, so cross-grant
 leakage cannot pass merely because every expected grant is enabled. A separate existing API
-key and a verified second broker login with the same email are required. Owner provisioning must publish fresh
-broker logins and active consumer records before the scheduled jobs run.
+key and a verified second broker login with the same email are required. Each job obtains fresh broker tokens with PKCE and OTP. Owner prep must
+create the active consumer records before the scheduled jobs run.
 There is no resource creation, lease purchase, provider
 provisioning, policy repair or shared-data reset in this harness.
 

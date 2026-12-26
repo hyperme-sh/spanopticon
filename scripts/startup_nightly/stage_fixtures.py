@@ -9,13 +9,14 @@ from urllib.parse import urlencode
 from urllib.request import Request, ProxyHandler, build_opener
 
 from scripts.ci_scheduler.startup_gate import require_startup_nightly
+from scripts.startup_nightly.login import login
 from startup.command import NoRedirect
 from startup.contract import validate
 
 VAULT = "kv-fyber-eus2-cg47"
 ISSUER = "https://auth.test.hyperme.sh"
-BASE = {"user", "auth", "acl", "observer", "mapping", "broker"}
-CONSUMERS = {"same_email", "consumer_key", "targets"}
+BASE = {"user", "auth", "acl", "observer", "mapping", "owner_password", "owner_otp"}
+CONSUMERS = {"same_email_password", "same_email_otp", "consumer_key"}
 
 
 def read_secret(name):
@@ -89,13 +90,17 @@ def stage(env):
             config[f"STARTUP_{key.upper()}_URL"] = origins[key]
             config[f"STARTUP_{key.upper()}_TOKEN_FILE"] = write(key, read_secret(names[key]))
         config["STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE"] = write("observer", observe_token(read_secret(names["observer"])))
+        def broker(index, prefix):
+            return login(env["KEYCLOAK_INTERNAL_URL"], fixture["identities"][index],
+                         read_secret(names[prefix + "_password"]), read_secret(names[prefix + "_otp"]))
+
         document = {"owner": "hyperme-sh/spanopticon", "isolated": True, "environment": config,
                     "foreign_organization_id": fixture["foreign_organization_id"],
-                    "state_dir": str(root / "state"), "broker_token_file": write("broker", read_secret(names["broker"]))}
+                    "state_dir": str(root / "state"), "broker_token_file": write("broker", broker(0, "owner"))}
         if consumers:
             document.update(consumer_urls={key: origins[key] for key in fixture["consumers"]},
-                            targets=json.loads(read_secret(names["targets"])),
-                            same_email_token_file=write("same_email", read_secret(names["same_email"])),
+                            targets=fixture["targets"],
+                            same_email_token_file=write("same_email", broker(1, "same_email")),
                             consumer_key_file=write("consumer_key", read_secret(names["consumer_key"])))
         write("consumers.json" if consumers else "fixture.json", json.dumps(document))
         return root

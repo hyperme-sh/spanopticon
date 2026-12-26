@@ -36,7 +36,7 @@ class FixtureTests(unittest.TestCase):
     @patch.object(stage, "require_startup_nightly")
     @patch.object(stage, "read_secret")
     def test_rejects_foreign_secret_before_read(self, read, gate):
-        self.fixture["runtime"]["broker"] = "test-fixture-startup-user"
+        self.fixture["runtime"]["owner_password"] = "test-fixture-startup-user"
         with self.assertRaises(ValueError):
             self.resolve()
         read.assert_not_called()
@@ -52,7 +52,8 @@ class FixtureTests(unittest.TestCase):
     @patch.object(stage, "observe_token", return_value="scoped")
     @patch.object(stage, "validate")
     @patch.object(stage, "read_secret", return_value="{}")
-    def test_identity_only(self, read, validate, observe, gate):
+    @patch.object(stage, "login", return_value="fresh")
+    def test_identity_only(self, login, read, validate, observe, gate):
         validate.return_value = {"binding": {"version": 2, "oidc": self.fixture["identities"][0]},
                                  "owner": {"tenant_id": "tenant"}}
         root = self.resolve()
