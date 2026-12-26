@@ -1,0 +1,21 @@
+# Optional tenant backend. Public traffic arrives via the existing HAProxy overlay.
+services:
+  s3rch-peer:
+    image: ${GUN_PEER_IMAGE:?Set the qualified ghcr.io/hyperme-sh/gun-peer image}
+    restart: unless-stopped
+    expose: ["8080"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:?Set the tenant configuration directory}/s3rch-peer.env
+    volumes:
+      - s3rch-peer-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+volumes:
+  s3rch-peer-data: {}

@@ -364,23 +364,56 @@ separate. Only the authorized service subject may call
 
 ## GunDB bootstrap peer (network placement)
 
-The hosted GunDB **bootstrap peer** (`scripts/seed-peer.ts` in `s3r.ch`) is
-network infrastructure for the `s3r.ch` principal, not part of the static web
-bundle. It runs under **Spanopticon in the `s3r.ch` tenant** (enterprise preset
-service `s3rch-web` holds Gun radisk data today; the seed peer migrates to
-Spanopticon-hosted paths per [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920)).
-
-Public paths on the Spanopticon origin (target contract):
+[gun-peer](https://github.com/hyperme-sh/gun-peer) owns the service image
+and Worker. Spanopticon owns deployment and verification.
+The optional Spanopticon [s3rch-peer overlay](../profiles/enterprise/README.md#s3rch-peer)
+serves one s3r.ch tenant from the Worker behind the site's existing public
+origin. Use `https://s3r.ch` or `https://www.s3r.ch` for production and
+`https://test.s3r.ch` for TEST. Leave `NEXT_PUBLIC_SEED_PEER_URL` unset
+for same-origin Gun discovery.
 
 | Path | Role |
 | --- | --- |
-| `/gun` | Gun wire/WebSocket bootstrap peer for sync |
-| `/feed-cache/snapshot.json` | Published feed-cache snapshot for static clients |
+| `/gun` | Gun WebSocket bootstrap peer for sync. Use WSS and include the browser Origin. |
+| `/feed-cache/snapshot.json` | GET or HEAD the public feed snapshot. |
+| `/health/ready` | Internal HTTP readiness probe. |
 
-**Gap (this repository):** no Compose, Helm, or edge requirement in Spanopticon
-yet names `/gun` or `/feed-cache/snapshot.json` routing; provisioning and TLS
-remain operator / edge work once the peer is removed from the `s3r.ch` app
-container.
+The peer maintains Radisk files under `/data/radata`. Keep encrypted
+forum media available in Gun caches for offline use. Recovery copies use
+the tenant's Storage provider through the media interfaces above. The
+peer holds no tenant API key and executes no SQL.
+The Worker authenticates the tenant ingress. It does not identify individual
+users. The peer limits incoming writes to the s3rch collections and SEA
+user graphs. Application readers must still verify signed records. Every
+ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
+8 MiB and 2,048 frames per Worker-authenticated address, and 32 MiB
+and 8,192 frames across all sockets. The peer retains up to 4,096 visitor
+budgets and reclaims disconnected entries after ten seconds.
+Each frame may carry up to 2,048 fields across all batched writes. Every
+field requires one finite, nonnegative Gun state timestamp in milliseconds
+no more than two seconds ahead of the peer clock.
+The single writer caps Radisk at 512 MiB and 8,192 files, counting staged writes and reconstructing
+usage on restart. Reserve additional space for the feed snapshot. When
+full the peer rejects writes while permitting reads.
+
+The peer pulls the public Bluesky AppView what's-hot feed at startup and
+every two hours. Only this fixed public source contributes to the snapshot.
+At most 20 posts are mapped into the site's FeedItem format and seeded
+into Gun under `s3rch/items`. The snapshot has `items`, `seededAt`,
+`sourcesOk`, `sourcesTried` and `error`. An empty or failed pull leaves
+the previous successful window intact. The peer restores
+`/data/snapshot.json` on replacement. Until the first successful pull,
+the snapshot contains no rows and `seededAt` is null. Incoming mesh writes
+are untrusted and never populate this public snapshot. The peer reserves
+`s3rch/meta` and all seeded `at://` items for local publication. The forum bot
+and Visor reporter can publish statements under `s3rch/items` using the
+canonical `stmt_p_<128 lowercase hex>_<32 lowercase hex>` identifier and
+matching Gun links. Readers still verify signatures and forum authority.
+
+[FyberLabs/s3r.ch#932](https://github.com/FyberLabs/s3r.ch/issues/932)
+retires the site seed workflow. There is no HTTP seed command, inbound
+seed secret or GitHub timer. Hosted public feed persistence beyond the
+tenant volume stays separate under [s3r.ch#340](https://github.com/FyberLabs/s3r.ch/issues/340).
 
 ## ACL signed graph sources (Squad)
 

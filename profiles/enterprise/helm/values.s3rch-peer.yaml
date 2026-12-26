@@ -1,0 +1,12 @@
+# Supply the qualified ghcr.io/hyperme-sh/gun-peer image and a per-tenant origin Secret.
+services:
+  s3rch-peer:
+    enabled: true
+    image: ""
+    port: 8080
+    healthPath: /health/ready
+    secret: s3rch-peer-origin
+    data:
+      existingClaim: s3rch-peer-data
+      mountPath: /data
+      fsGroup: 1000
