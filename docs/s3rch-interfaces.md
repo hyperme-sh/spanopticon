@@ -664,6 +664,7 @@ docs/s3rch-production-enrollment.md. Keep the gate disabled until owner review.
 The [contract sequence](https://github.com/hyperme-sh/docs/blob/main/architecture/delivery-shapes.md)
 uses scripts/test_vm_nightly/static-parity.mjs with two enrolled fixture principals,
 a private webhook sender, capture-only social transports and synthetic access.
-The harness supplies status-bearing HTTP failures and a unique room. Keep this
-out of the active suite until the isolated fixtures and service routes exist.
+The Infra TEST PKCE job calls the headless driver for the fixed fixture-parity room.
+The parent provisions only the disposable enrolled member, requests a signed duplicate
+inside Events and clears the membership on exit. Browser tokens stay in the app.
 No provider accounts, payment instruments or live posts belong in this suite.
