@@ -586,3 +586,12 @@ callback and first enrollment, then checks that the fresh owner sees the empty
 Squad board with the matching signer unlocked. It verifies the same served
 revision before and after and logs only the revision, stages and HTTP statuses.
 Infra retires the actor on success or failure. This check creates no Squad.
+
+The separate `--create-and-read` case requires the client to create a Squad
+from that fresh session and expose **Refresh roster**. The browser must make
+a new snapshot request for the same scope. The check compares the returned
+owner rotation and ownership row with the signed creation records, checks
+snapshot time and fence, and requires the named Squad and its Owner entry in
+the Squad roster region. No identity, statement, signature or fence goes into
+the report. Use a disposable TEST grant and retire its scope through the owner
+fixture lifecycle. Enable only after the ACL and Edge creation contracts land.

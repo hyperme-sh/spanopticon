@@ -15,4 +15,5 @@ export async function firstEnrollment(page) {
       Object.keys(sent).length !== 3 ||
       !sent.signature || !sent.principal || sent.principal !== result.principal ||
       result.currentKey !== result.principal) throw Error("First enrollment contract failed");
+  return result.principal;
 }
