@@ -1,5 +1,4 @@
 {
   "repository": "hyperme-sh/plane",
-  "revision": "26a882f00ba2fb1c223e519f70342949d9267bd8",
-  "ref": "refs/heads/main"
+  "version_source": "plane-test"
 }

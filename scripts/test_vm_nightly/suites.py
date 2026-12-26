@@ -14,7 +14,7 @@ from scripts.test_vm_nightly.targets import SUITE_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANE_PIN = ROOT / "plane" / "tooling_source.json"
-_GIT_SHA = re.compile(r"^[a-f0-9]{40}$")
+_RELEASE = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 _PLANE_REPO = re.compile(r"^hyperme-sh/plane$")
 _PLANE_SUITES = frozenset({
     "payment-accounting-http",
@@ -49,37 +49,21 @@ def plane_health(env: dict) -> None:
         raise ValueError("Plane readiness failed on TEST")
 
 
-def _checkout_plane(workspace: Path, token: str | None) -> Path:
+def _checkout_plane(workspace: Path, tag: str) -> Path:
     pin = json.loads(PLANE_PIN.read_text())
-    destination = workspace / "plane"
     repo = pin["repository"]
-    revision = pin["revision"]
-    if not _PLANE_REPO.fullmatch(repo) or not _GIT_SHA.fullmatch(revision):
-        raise ValueError("pinned plane source refused")
-    if (destination / ".git").is_dir():
-        return destination
-    if destination.exists() and any(destination.iterdir()):
-        raise ValueError("plane checkout directory is not empty")
-    destination.mkdir(parents=True, exist_ok=True)
+    if (not _PLANE_REPO.fullmatch(repo) or not _RELEASE.fullmatch(tag)
+            or pin["version_source"] != "plane-test"):
+        raise ValueError("Plane TEST release required")
+    destination = workspace / tag
     env = {"PATH": os.defpath, "GIT_TERMINAL_PROMPT": "0"}
-    if token:
-        env["GIT_TERMINAL_PROMPT"] = "0"
-    clone_url = f"https://github.com/{repo}.git"
-    subprocess.run(
-        ["git", "clone", "--depth", "1", clone_url, str(destination)],
-        check=True,
-        env=env,
-    )
-    subprocess.run(
-        ["git", "-C", str(destination), "fetch", "origin", revision, "--depth", "1"],
-        check=True,
-        env=env,
-    )
-    subprocess.run(
-        ["git", "-C", str(destination), "checkout", "FETCH_HEAD"],
-        check=True,
-        env=env,
-    )
+    if not destination.exists():
+        subprocess.run(["git", "init", "--quiet", str(destination)], check=True, env=env)
+        subprocess.run(["git", "-C", str(destination), "fetch", "--depth=1",
+                        f"https://github.com/{repo}.git", f"refs/tags/{tag}:refs/tags/{tag}"],
+                       check=True, env=env, timeout=120)
+        subprocess.run(["git", "-C", str(destination), "checkout", "--detach", f"refs/tags/{tag}"],
+                       check=True, env=env)
     return destination
 
 
@@ -88,15 +72,17 @@ def run_plane_owned_suite(name: str, env: dict, workspace: Path) -> None:
     suite = _validate_suite(name)
     if suite not in _PLANE_SUITES:
         raise ValueError("suite is not plane-owned")
-    token = env.get("GITHUB_TOKEN") or env.get("GH_TOKEN")
-    plane = _checkout_plane(workspace, token)
+    tag = remote_probe(env, "plane-version").strip()
+    plane = _checkout_plane(workspace, tag)
     script = plane / "scripts" / "test_vm_integration.py"
     if not script.is_file():
         raise ValueError(
             "hyperme-sh/plane scripts/test_vm_integration.py is unavailable at the pinned revision; "
             "qualify the owner harness in hyperme-sh/plane instead of substituting reachability checks"
         )
-    evidence = remote_probe(env, suite)
+    version, separator, evidence = remote_probe(env, suite).partition("\n")
+    if not separator or version != tag:
+        raise ValueError("Plane release changed during TEST suite")
     subprocess.run([sys.executable, "-I", str(script)], input=evidence, text=True,
                    cwd=plane, env={"TEST_VM_SUITE": suite}, check=True, timeout=30)
 

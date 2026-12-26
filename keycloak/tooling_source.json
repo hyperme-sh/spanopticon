@@ -3,5 +3,6 @@
   "revision": "76d4b9513728180c46efce296285ac9a5fa603d8",
   "realm_import": "keycloak/import/controlplane-realm.json",
   "configure_brokers": "keycloak/configure_idp_brokers.py",
-  "production_realm": "keycloak/production_realm.py"
+  "production_realm": "keycloak/production_realm.py",
+  "tag": "v26.8.12"
 }
