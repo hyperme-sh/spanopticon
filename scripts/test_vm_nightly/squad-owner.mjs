@@ -121,7 +121,7 @@ async function check(browser) {
   const [token, owner] = await Promise.all([
     page.waitForResponse(r => r.url() === tokenUrl &&
       r.request().method() === "POST"),
-    firstEnrollment(page),
+    firstEnrollment(page, process.argv[2] === "--create-and-read"),
     form.locator("#kc-login").click(),
   ]);
   if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== site) throw Error();
