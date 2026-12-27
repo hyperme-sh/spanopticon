@@ -1,0 +1,8 @@
+service: coturn
+image: coturn/coturn
+source_repo: coturn/coturn
+requirements:
+  - name: OWNER_COMPOSE_SECRETS
+    delivery: environment
+    required: true
+    purpose: Directory containing the restricted turnserver_config readable by UID 65002.

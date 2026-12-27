@@ -1,3 +1,5 @@
+import { deepStrictEqual } from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { firstEnrollment } from "./sea-first-login.mjs";
@@ -20,14 +22,17 @@ export function enrollmentProgress(page) {
   const sea = "https://api.test.hyperme.sh/auth/sea/";
   const names = new Map([[tokenUrl, "token"], [sea + "challenge", "challenge"], [sea + "complete", "complete"]]);
   const statuses = new Map();
+  let exchanges = 0;
   function record(request, status) {
     const name = names.get(request.url());
+    if (name === "token" && request.method() === "POST" && status === "pending") exchanges++;
     if (name && request.method() === "POST") statuses.set(name, status);
   }
   page.on("request", request => record(request, "pending"));
   page.on("requestfailed", request => record(request, "failed"));
   page.on("response", response => record(response.request(), response.status()));
-  return () => Array.from(names.values(), name => name + "=" + (statuses.get(name) ?? "unseen")).join(" ");
+  return () => Array.from(names.values(), name => name + "=" + (statuses.get(name) ?? "unseen")).join(" ") +
+    (exchanges > 1 ? " repeat-token-exchange" : "");
 }
 
 async function revision(context) {
@@ -39,6 +44,80 @@ async function revision(context) {
     throw Error();
   }
   return revision;
+}
+
+const collection = "https://api.test.hyperme.sh/api/v1/acl/sociacl/statements/";
+
+export function assertOwnerReadback(owner, creation, read, result) {
+  const { forum, rows } = creation;
+  const { fence, snapshot } = result;
+  if (!owner || !forum || rows.length !== 2 || rows[0].kind !== "owner-rotate" ||
+      rows[0].record.seq !== 1 || rows[0].record.principal !== owner ||
+      rows[1].kind !== "object" || rows[1].soul !== forum ||
+      rows[1].record.owner !== owner || rows[1].record.object !== forum ||
+      !Number.isSafeInteger(read.evaluatedAt) || snapshot.completeThrough !== read.evaluatedAt ||
+      !/^[a-f0-9]{64}$/.test(fence)) throw Error();
+  const accounts = snapshot.history.accounts.filter(a => a.principal === owner);
+  const objects = snapshot.rows.filter(r => r.kind === "object" && r.soul === forum);
+  if (accounts.length !== 1 || objects.length !== 1 ||
+      accounts[0].rotations.length !== 1) throw Error();
+  deepStrictEqual(accounts[0].rotations[0], rows[0].record);
+  deepStrictEqual(objects[0], rows[1]);
+}
+
+// Never log arbitrary error text, headers, credentials or request bodies.
+export function refusalStage(detail) {
+  switch (detail) {
+    case "Invalid or conflicting token tenant": return "edge-binding";
+    case "Browser authority refused": return "acl-browser";
+    case "Statement scope required": return "acl-scope";
+    case "Invalid TEST squad grant": return "acl-test-grant";
+    case "No browser forum binding": return "acl-forum";
+    case "Statement source refused": return "acl-binding";
+    case "No statement source binding": return "acl-source";
+    case "Statement source rejected": return "acl-admission";
+    default: return "unclassified";
+  }
+}
+
+async function requireSuccess(response) {
+  if (response?.status() === 200) return;
+  if (response?.status() === 403) {
+    const error = await response.json().catch(() => null);
+    stage += " " + refusalStage(error?.detail);
+  }
+  throw Error();
+}
+
+async function createAndRead(page, owner) {
+  stage = "Squad creation form";
+  const label = "TEST Squad " + randomUUID();
+  await page.locator("#squad-label").fill(label);
+  stage = "Squad creation";
+  const [created] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" && r.url().startsWith(collection) &&
+      /^[a-zA-Z0-9_-]{1,128}\/create$/.test(r.url().slice(collection.length))),
+    page.getByRole("button", { name: "Create squad", exact: true }).click(),
+  ]);
+  stage = "Squad creation HTTP " + created.status();
+  await requireSuccess(created);
+  if ((await created.json()).ok !== true) throw Error();
+  const creation = created.request().postDataJSON();
+  stage = "Squad roster request";
+  const target = created.url().replace(/create$/, "snapshot");
+  const [request] = await Promise.all([
+    page.waitForRequest(r => r.method() === "POST" && r.url() === target),
+    page.getByRole("button", { name: "Refresh roster", exact: true }).click(),
+  ]);
+  const response = await request.response();
+  stage = "Squad roster HTTP " + response?.status();
+  await requireSuccess(response);
+  stage = "Squad roster owner";
+  assertOwnerReadback(owner, creation, request.postDataJSON(), await response.json());
+  const roster = page.getByRole("region", { name: "Squad roster", exact: true });
+  await roster.getByText("Owner", { exact: true }).waitFor();
+  await page.getByRole("heading", { name: label, exact: true }).waitFor();
+  console.log("Squad TEST creation and owner roster passed create=200 snapshot=200");
 }
 
 let stage = "browser setup";
@@ -67,10 +146,10 @@ async function check(browser) {
   await form.locator("#password").fill(actors[0].password);
   stage = "first SEA enrollment";
   progress = enrollmentProgress(page);
-  const [token] = await Promise.all([
+  const [token, owner] = await Promise.all([
     page.waitForResponse(r => r.url() === tokenUrl &&
       r.request().method() === "POST"),
-    firstEnrollment(page),
+    firstEnrollment(page, "test", process.argv[2] === "--create-and-read"),
     form.locator("#kc-login").click(),
   ]);
   if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== site) throw Error();
@@ -84,13 +163,22 @@ async function check(browser) {
       !Array.from(section.querySelectorAll("h2")).some(h =>
         ["Your session", "Sign in to s3r.ch"].includes(h.textContent.trim()));
   });
+  if (process.argv[2] === "--create-and-read") {
+    await createAndRead(page, owner);
+  }
   stage = "revision continuity";
-  if (page.url() !== site + path || before !== await revision(context)) throw Error();
+  const destination = new URL(page.url());
+  if (destination.origin + destination.pathname !== site + path ||
+      (process.argv[2] !== "--create-and-read" && page.url() !== site + path) ||
+      before !== await revision(context)) throw Error();
   console.log("Squad TEST fresh owner SEA registration passed", path, progress());
 }
 
 // Browser exceptions may include form data, codes and identity information.
 async function main() {
+  if (process.argv.length > 2 && (process.argv.length !== 3 || process.argv[2] !== "--create-and-read")) {
+    throw Error();
+  }
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ headless: true });
   try {
