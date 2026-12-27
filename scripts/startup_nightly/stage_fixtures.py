@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -12,6 +13,7 @@ from scripts.ci_scheduler.startup_gate import require_startup_nightly
 from scripts.startup_nightly.login import login
 from startup.command import NoRedirect
 from startup.contract import validate
+from startup.consumer_nightly import validate_targets
 
 VAULT = "kv-fyber-eus2-cg47"
 ISSUER = "https://auth.test.hyperme.sh"
@@ -29,6 +31,31 @@ def read_secret(name):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Missing TEST owner credential")
     return value
+
+
+def consumer_record(fixture, mapping):
+    # A single version supplies both the credential and its public owner IDs.
+    name = fixture["runtime"]["consumer_key"]
+    if name != "test-fixture-startup-consumer-key":
+        raise ValueError("Unexpected consumer credential")
+    result = subprocess.run(
+        ["az", "keyvault", "secret", "show", "--vault-name", VAULT, "--name", name,
+         "--query", "{key:value,metadata:tags}", "--output", "json", "--only-show-errors"],
+        capture_output=True, timeout=30, check=True,
+    )
+    record = json.loads(result.stdout)
+    raw = record["key"]
+    metadata = record["metadata"] or {}
+    if not isinstance(metadata, dict) or any(not k.startswith("startup_") for k in metadata):
+        raise ValueError("Invalid TEST target metadata")
+    fields = {k.removeprefix("startup_"): v for k, v in metadata.items()}
+    targets = validate_targets(fixture.get("targets", fields), mapping)
+    if fields and fields != targets:
+        raise ValueError("TEST consumer target drift")
+    if (not isinstance(raw, str) or not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw)
+            or raw.split(".")[0] != targets["key_prefix"]):
+        raise ValueError("Consumer credential mismatch")
+    return targets, raw
 
 
 def observe_token(secret):
@@ -58,9 +85,6 @@ def stage(env):
             or origins != {k: "https://api.test.hyperme.sh" if k != "user" else "https://user.test.hyperme.sh"
                            for k in ("user", "auth", "acl", *fixture["consumers"])}):
         raise ValueError("Invalid TEST origins")
-    if consumers and not (isinstance(fixture.get("targets"), dict) and fixture["targets"]):
-        print("startup-consumers: declared targets unavailable", flush=True)
-        raise ValueError("Consumer targets required")
     tmp = Path(env["TMPDIR"]).resolve(strict=True)
     if (tmp.parent != Path("/dev/shm") or not tmp.name.startswith("span-startup.")
             or tmp.stat().st_uid != os.geteuid() or stat.S_IMODE(tmp.stat().st_mode) != 0o700):
@@ -101,10 +125,11 @@ def stage(env):
                     "foreign_organization_id": fixture["foreign_organization_id"],
                     "state_dir": str(root / "state"), "broker_token_file": write("broker", broker(0, "owner"))}
         if consumers:
+            targets, raw = consumer_record(fixture, mapping)
             document.update(consumer_urls={key: origins[key] for key in fixture["consumers"]},
-                            targets=fixture["targets"],
+                            targets=targets,
                             same_email_token_file=write("same_email", broker(1, "same_email")),
-                            consumer_key_file=write("consumer_key", read_secret(names["consumer_key"])))
+                            consumer_key_file=write("consumer_key", raw))
         write("consumers.json" if consumers else "fixture.json", json.dumps(document))
         return root
     except BaseException:
