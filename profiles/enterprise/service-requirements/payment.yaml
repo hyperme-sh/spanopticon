@@ -8,6 +8,11 @@ compose:
 helm:
   secret: payment-secrets
 requirements:
+  - name: PLANE_PAYMENT_HISTORY_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authorize customer billing history reads in staged TEST.
+    notes: Match Payment and Plane in TEST. Use a distinct token. Never supply it to the scheduler.
   - name: PLANE_PAYMENT_PAYER_TOKEN
     delivery: environment
     required: true
