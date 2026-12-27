@@ -14,6 +14,13 @@ All three scheduler workflows require the repository Actions variable
 Both startup jobs set `TMPDIR` to a job-private tmpfs directory in the fixture staging and
 execution steps. GitHub cannot resolve that context in job-level `env`.
 
+Both owner jobs prepare the Keycloak command before Azure login. The
+[Keycloak release](../keycloak/tooling_source.json) imports the startup
+contract from controlplane-identity v0.16.1. Stage the package initializer and
+startup module beside the job-local command and check its CLI imports with
+site packages disabled. When updating Keycloak, check the dependency against
+its pyproject.toml. An import failure stops the fetch step before owner writes.
+
 Before `python3 -m startup.consumer_nightly`, the workflow runs
 `python3 -m scripts.startup_nightly.stage_fixtures`, which reads Infra's TEST declaration
 from the environment variable STARTUP_TEST_FIXTURES. Azure OIDC grants

@@ -70,7 +70,8 @@ jobs:
             python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
-          echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+          tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")
+          echo "tool=$tool" >> "$GITHUB_OUTPUT"
       - name: Allocate private memory for startup credentials
         id: memory
         run: |
@@ -147,7 +148,8 @@ jobs:
             python3 -m scripts.keycloak.fetch_tooling --output "$RUNNER_TEMP/keycloak-fetch" |
             python3 -c 'import sys,json; print(json.load(sys.stdin)["keycloak_tooling"])'
           )
-          echo "tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")" >> "$GITHUB_OUTPUT"
+          tool=$(python3 -m scripts.startup_nightly.keycloak_owner_tool --tooling "$TOOLING")
+          echo "tool=$tool" >> "$GITHUB_OUTPUT"
       - name: Allocate private memory for startup credentials
         id: memory
         run: |
