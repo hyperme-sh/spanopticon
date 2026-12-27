@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { installTestWallet } from "./siwe-test-wallet.mjs";
 import { firstEnrollment } from "./sea-first-login.mjs";
 
 const site = "https://test.s3r.ch/forum";
@@ -48,10 +49,11 @@ export function progress(response) {
   console.error("TEST", url.slice(api.length), response.status());
 }
 
-async function signIn(browser, actor) {
+async function issuerPage(browser, wallet = false) {
   console.error("TEST opening forum");
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
+  const signed = wallet ? await installTestWallet(page) : undefined;
   page.on("response", progress);
   page.setDefaultTimeout(25000);
   requireOk((await page.goto(site, { waitUntil: "domcontentloaded" })).ok() && page.url() === site);
@@ -62,6 +64,11 @@ async function signIn(browser, actor) {
   const action = new URL(await form.getAttribute("action"), page.url());
   requireOk(action.href.startsWith(issuer + "/login-actions/authenticate?") &&
     authorization(new URL(page.url())));
+  return { page, form, signed };
+}
+
+async function signIn(browser, actor) {
+  const { page, form } = await issuerPage(browser);
   await form.locator("#username").fill(actor.username);
   await form.locator("#password").fill(actor.password);
   const [principal] = await Promise.all([
@@ -90,6 +97,27 @@ async function operation(page, label, path, status = 200) {
   ]);
   requireOk(response.status() === status);
   if (status === 200) return response.json();
+}
+
+async function observeSample(page) {
+  verifyObservation(await operation(page, "Check sample attestation", oracle));
+  await page.getByText("Sample attestation observed.", { exact: true }).waitFor();
+}
+
+async function walletParity(browser) {
+  const { page, signed } = await issuerPage(browser, true);
+  console.error("TEST issuer SIWE");
+  const [principal] = await Promise.all([
+    firstEnrollment(page), click(page, "Sign in with Ethereum"),
+  ]);
+  await page.getByRole("heading", { name: "Your session", exact: true }).waitFor();
+  requireOk(signed() && principal && page.url() === site);
+  // The initial token has no SEA mapping. The app only adopts a refreshed
+  // access token after verifying both principal and currentKey match enrollment.
+  // Oracles requires the mapped session and rejects the original token.
+  await page.getByText("Room updates and TEST fixtures", { exact: true }).click();
+  await observeSample(page);
+  console.error("TEST SIWE enrolled and mapped");
 }
 
 export async function staticParity(browser, actors, fixture) {
@@ -125,10 +153,10 @@ export async function staticParity(browser, actors, fixture) {
     }
     await page.getByRole("button", { name: "Capture sample" }).waitFor({ state: "hidden" });
   }
-  verifyObservation(await operation(page, "Check sample attestation", oracle));
-  await page.getByText("Sample attestation observed.", { exact: true }).waitFor();
+  await observeSample(page);
   const access = await operation(page, "Simulate access without payment", "payments/v0/receipt");
   requireOk(access.sandbox === true && access.resource.startsWith("fixture:") && access.expires * 1000 > Date.now());
+  await walletParity(browser);
 }
 
 async function main() {
