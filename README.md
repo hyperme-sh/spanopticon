@@ -82,3 +82,11 @@ identity and consumer fixtures are separate from the VM probe transport.
 
 The TEST publisher keeps existing version tags. It fills a missing ACR version
 and updates both `latest` aliases from the checked build archived by this run.
+
+### Current tenant selection spec
+
+The draft TEST case `scripts/test_vm_nightly/tenant_switch.py` runs inside
+Auth after Compose preparation. It uses the existing Auth to User binding,
+checks the catalog payer, an unknown subject and the payer again through
+staged User and Plane. It performs no enrollment. Keep this case out of
+normal PR integration runs. Payment owns browser login and budget writes.
