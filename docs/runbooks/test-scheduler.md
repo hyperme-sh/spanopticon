@@ -1,0 +1,70 @@
+# Check Spanopticon TEST scheduler evidence
+
+Use Bash and GitHub CLI with read access to Spanopticon Actions. Inspect
+existing runs only. The VPN scheduler owns dispatch and occurrence identity.
+Do not replay a scheduler payload, SSH to TEST or invoke the suites by hand.
+
+## Select the three independent runs
+
+```bash
+repo=hyperme-sh/spanopticon
+for lane in spanopticon-integration test-vm-nightly startup-nightly; do
+  gh run list -R "$repo" -w "$lane.yml" -b main -e workflow_dispatch -L 3 \
+    --json databaseId,displayTitle,createdAt,conclusion,url
+done
+read -rp 'Integration, TEST VM nightly and startup nightly IDs: ' hourly vm startup
+for run in "$hourly" "$vm" "$startup"; do
+  gh run view "$run" -R "$repo" --json url,headSha,conclusion,jobs --jq \
+    '.url,.headSha,.conclusion,(.jobs[] | [.name,.conclusion,.url,(.steps[] | select(.conclusion=="failure") | .name)])'
+done
+gh run view "$hourly" -R "$repo" --log | grep -F '"suites":'
+```
+
+Check the external occurrence time, successful scheduler authorization and
+actual TEST workload steps. For post-rollout evidence choose an occurrence
+after [broker recovery](test-keycloak.md). A queued, cancelled or skipped
+workload gives no passing evidence. Record each UTC occurrence, head and
+job URL separately.
+
+| Lane | Evidence to retain |
+| --- | --- |
+| Hourly | A passed summary with `ok` for payment-accounting-http, pricing-http, hypermesh-web, conductor-accounting and keycloak-health. |
+| TEST VM nightly | Successful TEST VM workload including Compose and all selected nightly suites. An hourly pass cannot clear a nightly failure. |
+| Startup nightly | Successful identity, consumer fixture staging and checks, and Portal broker login, session and logout. Record the failing stage if any. |
+
+## Investigate without replaying API calls
+
+```bash
+for run in "$vm" "$startup"; do
+  gh run view "$run" -R "$repo" --log-failed |
+    grep -oE 'TEST probe refused or failed|"suite": "[a-z-]+"|Unable to resolve the declared TEST startup fixture|portal-keycloak-browser failed at [a-z-]+|"status": "failed"'
+done
+```
+
+- For a refused probe, correlate the Plane tag with the deployment's
+  guest binding installation. The harness in `scripts/test_vm_integration.py`
+  comes from the running Plane tag. A missing file or changed tag fails
+  qualification. Inspect the first failing suite before assuming later
+  suites ran. A generic refusal alone cannot identify a service defect.
+- For fixture staging failures, check Azure login and the staging step
+  separately. With environment metadata access, compare names only against
+  Infra's TEST declaration. These listings cannot prove vault access.
+
+```bash
+gh api "repos/$repo/environments/test/variables" --paginate --jq '.variables[].name'
+gh api "repos/$repo/environments/test/secrets" --paginate --jq '.secrets[].name'
+```
+
+Expect KC_TEST_KEYCLOAK_URL, STARTUP_TEST_FIXTURES, STARTUP_KEY_VAULT,
+STACKS_TEST_JUMP_HOST, STACKS_TEST_KNOWN_HOSTS and STACKS_TEST_SSH_TARGET.
+The credential names are AZURE_CLIENT_ID, AZURE_TENANT_ID,
+AZURE_SUBSCRIPTION_ID and TEST_SSH_KEY. Keep values out of reports.
+If access is denied, report the metadata gap. Never fetch vault values
+or assemble fixture bundles for diagnosis.
+
+- For provider-link or identity failures, record the last completed stage.
+  Keycloak health alone cannot establish Portal login or realm bootstrap.
+  Do not dispatch a live realm reconciliation for evidence.
+- Report only sanitized failure categories and links. Verify the next
+  scheduler occurrence after a fix. Keep [#264](https://github.com/hyperme-sh/spanopticon/issues/264)
+  evidence separate from a successful [hourly example](https://github.com/hyperme-sh/spanopticon/actions/runs/52099256871).
