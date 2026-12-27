@@ -97,9 +97,11 @@ class EnterpriseBundles(TestCase):
         for name in ("ai", "turn"):
             model = yaml.safe_load((PRESETS / f"compose.{name}.yaml").read_text())
             service = model["services"][name]
+            self.assertEqual(service["profiles"], [name])
             self.assertTrue(service["image"].startswith("${" + name.upper() + "_IMAGE:"))
             self.assertNotIn("ports", service)
             self.assertIn("/api/v1/health/", service["healthcheck"]["test"][-1])
+        service = yaml.safe_load((PRESETS / "compose.turn.yaml").read_text())["services"]["turn"]
         self.assertEqual(service["secrets"], ["turn_auth_secret"])
         self.assertIn("/run/secrets/turn_auth_secret", service["command"][0])
 

@@ -366,3 +366,9 @@ respective builds. Neither file changes the default service set.
 The TURN API issues credentials. The separate coturn relay owns the UDP ports.
 Mount the same relay credential as `turn_auth_secret` under OWNER_COMPOSE_SECRETS
 for UID 65532. Never include its contents in the Compose model.
+
+Each file declares its own Compose profile, `ai` or `turn`. Compose still
+interpolates required variables for included files before profile selection.
+Omit unused files entirely. The AI v0.2.0 and TURN v0.1.1 images open
+PostgreSQL on startup. A site using Plane for database access needs compatible
+service builds before enabling either profile.

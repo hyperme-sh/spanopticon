@@ -1,5 +1,6 @@
 services:
   ai:
+    profiles: [ai]
     image: "${AI_IMAGE:?Set AI_IMAGE}"
     restart: unless-stopped
     pull_policy: always

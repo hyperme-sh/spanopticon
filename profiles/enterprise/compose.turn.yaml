@@ -1,5 +1,6 @@
 services:
   turn:
+    profiles: [turn]
     image: "${TURN_IMAGE:?Set TURN_IMAGE}"
     restart: unless-stopped
     pull_policy: always
