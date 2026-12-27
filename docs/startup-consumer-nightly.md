@@ -52,6 +52,9 @@ Strix Halo mapping remains deferred.
 
 ## Portal TEST browser
 
+The identity job reports the last fixed owner or phase on failure. Consumer
+staging refuses unpublished targets before reading credentials or starting login.
+
 The independent `portal-keycloak-browser` job in `startup-nightly.yml` uses
 the same VPN scheduler authorization and restricted TEST runner as the startup
 lane. It needs Chromium system libraries on the runner. It installs Playwright

@@ -58,6 +58,9 @@ def stage(env):
             or origins != {k: "https://api.test.hyperme.sh" if k != "user" else "https://user.test.hyperme.sh"
                            for k in ("user", "auth", "acl", *fixture["consumers"])}):
         raise ValueError("Invalid TEST origins")
+    if consumers and not (isinstance(fixture.get("targets"), dict) and fixture["targets"]):
+        print("startup-consumers: declared targets unavailable", flush=True)
+        raise ValueError("Consumer targets required")
     tmp = Path(env["TMPDIR"]).resolve(strict=True)
     if (tmp.parent != Path("/dev/shm") or not tmp.name.startswith("span-startup.")
             or tmp.stat().st_uid != os.geteuid() or stat.S_IMODE(tmp.stat().st_mode) != 0o700):
