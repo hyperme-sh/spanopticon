@@ -50,7 +50,13 @@ class Owners:
         if self.secret_file:
             self.secret_file=str(Path(self.secret_file).resolve())
             if not private_file(self.secret_file).strip():raise ValueError('Configured Entra application secret required')
+        self.scheduled = None
         route = environment.get('STARTUP_OWNER_TRANSPORT')
+        if environment.get('CI_SCHEDULER_LANE') == 'spanopticon-startup-nightly':
+            from scripts.startup_nightly.owner_transport import connect
+            if route:
+                raise ValueError('Ambiguous startup owner transport')
+            self.scheduled = connect(environment)
         self.transport = Path(route).resolve(strict=True) if route else None
         self.transport_environment = None
         if self.transport is not None:
@@ -67,6 +73,9 @@ class Owners:
     def __call__(self,step,config,prior):
         if step != 'keycloak':
             stamp = fingerprint(config)
+            if self.scheduled is not None:
+                from scripts.startup_nightly.owner_transport import reconcile
+                return reconcile(self.scheduled, step, config, stamp, self.tokens[step])
             if self.transport is not None:
                 if config['binding']['version'] != 2:
                     raise ValueError('Synthetic TEST owner transport requires its declared mapping')
