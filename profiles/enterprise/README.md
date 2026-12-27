@@ -355,3 +355,14 @@ The generic bundle ships two independent additions. Neither starts by default.
   `OWNER_COMPOSE_SECRETS`. Configure authenticated allocations, peer restrictions,
   public address and relay bounds. Publish only the listener and relay ports
   required by the site and mount any configured TLS files read-only.
+
+## Optional AI and TURN APIs
+
+Include `compose.ai.yaml` or `compose.turn.yaml` only with a site overlay
+that supplies issuer, tenant, service addresses and Plane integration. Both
+APIs listen internally on port 8000. Use AI_IMAGE and TURN_IMAGE for the
+respective builds. Neither file changes the default service set.
+
+The TURN API issues credentials. The separate coturn relay owns the UDP ports.
+Mount the same relay credential as `turn_auth_secret` under OWNER_COMPOSE_SECRETS
+for UID 65532. Never include its contents in the Compose model.

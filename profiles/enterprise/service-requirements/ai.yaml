@@ -1,0 +1,8 @@
+service: ai
+image: ai-service
+source_repo: hyperme-sh/ai-service
+requirements:
+  - name: AI_IMAGE
+    delivery: environment
+    required: true
+    purpose: Select the published ai-service service image.
