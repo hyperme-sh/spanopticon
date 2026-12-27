@@ -24,37 +24,55 @@ function requireOk(condition) {
 
 const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
 
+const operations = new Set([
+  "events/room-webhooks/subscribe", "events/room-webhooks/list", "events/room-webhooks/inbox",
+  "events/room-webhooks/remove", "events/social/account", "events/social/consent",
+  "events/social/post", "events/social/revoke", "payments/v0/intent", "payments/v0/receipt",
+]);
+
+export function progress(response) {
+  const url = response.url();
+  if (!url.startsWith(api) || !operations.has(url.slice(api.length)) ||
+      response.request().method() !== "POST") return;
+  console.error("TEST", url.slice(api.length), response.status());
+}
+
 async function signIn(browser, actor) {
+  console.error("TEST opening forum");
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
+  page.on("response", progress);
   page.setDefaultTimeout(25000);
-  requireOk((await page.goto(site)).ok() && page.url() === site);
+  requireOk((await page.goto(site, { waitUntil: "domcontentloaded" })).ok() && page.url() === site);
   await click(page, "Sign in with your account");
   await page.waitForURL(authorization);
+  console.error("TEST issuer login");
   const form = page.locator("#kc-form-login");
   const action = new URL(await form.getAttribute("action"), page.url());
   requireOk(action.href.startsWith(issuer + "/login-actions/authenticate?") &&
     authorization(new URL(page.url())));
   await form.locator("#username").fill(actor.username);
   await form.locator("#password").fill(actor.password);
-  const [response] = await Promise.all([
-    page.waitForResponse(r => r.url() === "https://api.test.hyperme.sh/auth/sea/complete" &&
-      r.request().method() === "POST"), firstEnrollment(page), form.locator("#kc-login").click(),
+  const [principal] = await Promise.all([
+    firstEnrollment(page), form.locator("#kc-login").click(),
   ]);
-  const { principal } = await response.json();
+  console.error("TEST enrolled");
   const signedIn = page.getByRole("heading", { name: "Your session", exact: true });
   await signedIn.waitFor();
   // The first token predates enrollment. Use the same browser's issuer SSO
   // for a fresh PKCE exchange after the mapping exists.
-  await page.reload();
+  console.error("TEST renewing session");
+  await page.reload({ waitUntil: "domcontentloaded" });
   await click(page, "Sign in with your account");
   await signedIn.waitFor();
   requireOk(page.url() === site);
+  console.error("TEST opening room controls");
   await page.getByText("Room updates and TEST fixtures", { exact: true }).click();
   return { page, principal };
 }
 
 async function operation(page, label, path, status = 200) {
+  console.error("TEST requesting", path);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.url() === api + path && r.request().method() === "POST"),
     click(page, label),
