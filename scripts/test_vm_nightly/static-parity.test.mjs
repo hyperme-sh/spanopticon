@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authorization, progress, staticParity } from "./static-parity.mjs";
+import { authorization, progress, staticParity, verifyObservation } from "./static-parity.mjs";
 
 test("the disposable actor driver requires the exact TEST browser authorization", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -23,4 +24,17 @@ test("progress only reports fixed TEST operations and status", t => {
     progress({ url: () => url, request: () => ({ method: () => "POST" }), status: () => 403 });
   }
   assert.deepEqual(log.mock.calls.map(call => call.arguments), [["TEST", "events/social/post", 403]]);
+});
+
+test("only the TEST mock observation for the requested subject passes", () => {
+  const sample = {
+    ok: true, kind: "public_attestation", subject: "s3rch-test-sample",
+    status: "observed", upstream: "mock", observedAt: new Date().toISOString(),
+    digest: "sha256:" + createHash("sha256").update("s3rch-test-sample").digest("hex"),
+  };
+  verifyObservation(sample);
+  for (const change of [{ ok: false }, { kind: "public_relay" }, { subject: "other" },
+    { upstream: "http" }, { digest: null }, { status: "not_found" }, { observedAt: "invalid" }]) {
+    assert.throws(() => verifyObservation({ ...sample, ...change }), /TEST contract refused/);
+  }
 });
