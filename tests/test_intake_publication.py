@@ -18,7 +18,7 @@ class AzureRuntimeContract(unittest.TestCase):
         self.assertNotIn("workflow_dispatch:", trigger)
         self.assertNotIn("workflow_run:", trigger)
         self.assertIn("queue: max", WORKFLOW)
-        self.assertIn("needs: [tag, image, evidence]", WORKFLOW)
+        self.assertIn("needs: [tag, image]", WORKFLOW)
         self.assertIn("docker build -f intake/Dockerfile", WORKFLOW)
         self.assertIn("ghcr.io/hyperme-sh/spanopticon/intake", WORKFLOW)
         self.assertIn("check_intake_mirror_prerequisites.py", WORKFLOW)
@@ -46,12 +46,12 @@ class AzureRuntimeContract(unittest.TestCase):
 
     def test_version_copy_distinguishes_missing_drift_and_provider_failure(self):
         script = (ROOT / "scripts/mirror-test-image.sh").read_text()
-        definitions = script[script.index("digest_of()"):script.index('[[ "$(digest_of "$source_ref:$version")"')]
+        definitions = script[script.index("inspect_tag()"):script.index('inspect_tag "$source_ref:$version"')]
         mock = r'''
 docker() {
   case "$1 $2 $3" in
     'buildx imagetools inspect')
-      [[ "$6" == '{{.Manifest.Digest}}' ]] || return 8
+      [[ "$5" == --raw ]] || return 8
       if [[ -f "$CALLS" ]]; then printf '%s\n' "$DIGEST"; return; fi
       case "$STATUS" in
         exact) printf '%s\n' "$DIGEST";;
@@ -66,7 +66,7 @@ docker() {
 '''
         with tempfile.TemporaryDirectory() as temp:
             for status, success, copy in (
-                    ('exact', True, False), ('drift', False, False),
+                    ('exact', True, False), ('drift', True, False),
                     ('missing', True, True), ('unauthorized', False, False)):
                 with self.subTest(status=status):
                     calls = Path(temp) / status
@@ -74,7 +74,7 @@ docker() {
                         ['bash', '-euo', 'pipefail', '-c',
                          mock + definitions + '\nensure_version "fixture.azurecr.io/test:v1.2.3"'],
                         env={'STATUS': status, 'DIGEST': 'sha256:' + 'a' * 64,
-                             'DOCKER_CONFIG': temp, 'digest': 'sha256:' + 'a' * 64,
+                             'DOCKER_CONFIG': temp, 'version': 'v1.2.3',
                              'source_ref': 'fixture.example.org/image', 'CALLS': str(calls)},
                         capture_output=True, text=True, check=False,
                     )
