@@ -58,8 +58,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KEYCLOAK_RECONCILE_TARGET: ${{ inputs.target }}
-          KC_TEST_KEYCLOAK_URL: ${{ secrets.KC_TEST_KEYCLOAK_URL }}
-          KC_PROD_KEYCLOAK_URL: ${{ secrets.KC_PROD_KEYCLOAK_URL }}
+          KC_TEST_KEYCLOAK_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
+          KC_PROD_KEYCLOAK_URL: ${{ vars.KC_PROD_KEYCLOAK_URL }}
           KC_TEST_BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.KC_TEST_BOOTSTRAP_ADMIN_USERNAME }}
           KC_TEST_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.KC_TEST_BOOTSTRAP_ADMIN_PASSWORD }}
           KC_PROD_BOOTSTRAP_ADMIN_USERNAME: ${{ secrets.KC_PROD_BOOTSTRAP_ADMIN_USERNAME }}

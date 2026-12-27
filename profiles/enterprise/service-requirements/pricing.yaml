@@ -1,0 +1,14 @@
+service: pricing
+image: hypermesh-pricing
+source_repo: hyperme-sh/pricing
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/pricing.env
+requirements:
+  - name: PRICING_IMAGE
+    delivery: environment
+    required: true
+    purpose: Select the published Pricing image.
+  - name: PRICING_SERVICE_TOKEN
+    delivery: environment
+    required: true
+    purpose: Supply the server startup credential in pricing.env.

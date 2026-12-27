@@ -3,13 +3,41 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from startup.contract import fingerprint,binding_fingerprint
+from startup.contract import InvalidBinding, fingerprint, binding_fingerprint, validate
 from startup.nightly import CASES, load_fixture, qualify, require_schedule
 
 ROOT=Path(__file__).resolve().parents[1]
 
 
 class NightlyProtocolTests(unittest.TestCase):
+    def test_test_owner_requires_p384_without_changing_entra(self):
+        config = json.loads((ROOT / "startup/fixtures/mapping.json").read_text())
+        binding = config["binding"]
+        legacy = binding["sea_public_key"]
+        # Public fixture from controlplane-identity #72.
+        public = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f"
+        validate(config)
+        binding["sea_public_key"] = public
+        with self.assertRaises(InvalidBinding):
+            binding_fingerprint(binding)
+
+        del binding["entra"]
+        binding.update(version=2, oidc=dict(
+            issuer="https://auth.test.hyperme.sh/realms/startup-nightly",
+            broker="startup-nightly", subject="96259cb6-a67f-5d78-83ec-8f1cabc0eb44",
+            broker_subject="994162c8-c946-59c5-8850-004b0dbe6e18"))
+        binding["keycloak_admin"]["realm"] = "controlplane"
+        config["owner"].update(network_id="hyperme.sh",
+                               profile=dict(email="owner@startup-nightly.invalid"),
+                               broker=dict(issuer="https://auth.test.hyperme.sh/realms/controlplane",
+                                           audience="controlplane-frontend"))
+        config["binding_sha256"] = binding_fingerprint(binding)
+        self.assertEqual(validate(config), config)
+        for invalid in (legacy, "A" * 64 + "." + "A" * 64, public + "="):
+            binding["sea_public_key"] = invalid
+            with self.assertRaises(InvalidBinding):
+                binding_fingerprint(binding)
+
     def test_fixture_matches_the_exact_file_staged_for_the_suite(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()

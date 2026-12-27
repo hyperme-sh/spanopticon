@@ -110,18 +110,36 @@ def main():
     parser.add_argument('--fixture',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     args=parser.parse_args();completed=[];status='failed'
+    phase = "scheduler"
     try:
         require_schedule(os.environ)
+        phase = "fixture"
         fixture=load_fixture('identity', args.fixture, os.environ)
         if fixture.get('owner')!='hyperme-sh/spanopticon' or fixture.get('isolated') is not True:
             raise ValueError('Declared isolated fixture required')
         env={**os.environ,**fixture['environment']}
+        phase = "identity-mapping"
         config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
+        phase = "broker-input"
         token=private_file(fixture['broker_token_file']).decode().strip()
-        for case in qualify(config,env,fixture['state_dir'],token,fixture['foreign_organization_id']):completed.append(case)
+        phase = "owner-configuration"
+        owners = Owners(env, env["STARTUP_IDENTITY_CONFIG_FILE"])
+
+        def checked_owner(step, mapping, prior):
+            nonlocal phase
+            phase = {"user": "user", "auth": "auth", "acl": "acl", "keycloak": "keycloak"}[step]
+            return owners(step, mapping, prior)
+
+        phase = "checkpoint"
+        for case in qualify(config, env, fixture["state_dir"], token,
+                            fixture["foreign_organization_id"], owners=checked_owner):
+            completed.append(case)
+            if len(completed) < len(CASES):
+                phase = CASES[len(completed)]
         status='passed'
     except Exception:
-        pass
+        # Owner messages and request details can include credentials.
+        print("startup-identity: failed during " + phase, file=sys.stderr)
     args.output.mkdir(parents=True,exist_ok=True)
     suite=ET.Element('testsuite',name='startup-identity',tests=str(len(CASES)),failures=str(len(CASES)-len(completed)))
     for name in CASES:
