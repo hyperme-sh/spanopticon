@@ -32,6 +32,11 @@ job URL separately.
 | TEST VM nightly | Successful TEST VM workload including Compose and all selected nightly suites. An hourly pass cannot clear a nightly failure. |
 | Startup nightly | Successful identity, consumer fixture staging and checks, and Portal broker login, session and logout. Record the failing stage if any. |
 
+Current hourly runs also report `payment-history`. Record `empty-list`
+as empty history coverage only. Only `detail-and-isolation` demonstrates
+the populated case. Never create a payment to change coverage. Older
+runs may predate this check. See the [six-suite example](https://github.com/hyperme-sh/spanopticon/actions/runs/52185718026).
+
 ## Investigate without replaying API calls
 
 ```bash
