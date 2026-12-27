@@ -372,3 +372,15 @@ interpolates required variables for included files before profile selection.
 Omit unused files entirely. The AI v0.2.0 and TURN v0.1.1 images open
 PostgreSQL on startup. A site using Plane for database access needs compatible
 service builds before enabling either profile.
+
+For Plane-compatible builds, the site supplies a private service env file.
+AI uses PLANE_AI_TOKEN for accounting, PLANE_AI_PURCHASE_TOKEN for recording
+verified purchases and AI_MARKETPLACE_EVENTS_TOKEN for incoming Marketplace
+deliveries. Plane sends usage with AI_EVENTS_PRODUCER_TOKEN. TURN machine grants
+use API_KEYS_INTERNAL_TOKEN for product keys and EVENTS_URL and TURN_EVENTS_TOKEN
+for allocation delivery. Do not put these values in the bundle.
+
+The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
+a funded test model and a tenant-bound product key. They check same-request
+replay, history, tenant isolation and relay expiry. Scheduling follows service
+activation. No TEST operation runs from a profile render.
