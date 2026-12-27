@@ -83,6 +83,18 @@ def form(page, selector, target):
     return field
 
 
+def broker_handoff(url):
+    """Preserve Portal's authorization request and select the hidden TEST provider."""
+    parts = urlsplit(url)
+    require(endpoint(url) == OIDC + "auth" and not parts.fragment)
+    query = parse_qs(parts.query, keep_blank_values=True)
+    require(query.get("client_id") == [CLIENT] and query.get("redirect_uri") == [CALLBACK])
+    require(query.get("code_challenge_method") == ["S256"])
+    require(len(query.get("code_challenge", [])) == 1 and query["code_challenge"][0])
+    require("kc_idp_hint" not in query)
+    return OIDC + "auth?" + parts.query + "&kc_idp_hint=startup-nightly"
+
+
 def login(page, account):
     import pyotp
 
@@ -98,15 +110,9 @@ def login(page, account):
     page.on("request", record)
     with stage("portal-handoff"):
         page.goto(PORTAL + "/login?callbackUrl=%2Fdashboard", wait_until="domcontentloaded")
-        require(endpoint(page.url) == OIDC + "auth")
-        query = parse_qs(urlsplit(page.url).query)
-        require(query.get("client_id") == [CLIENT] and query.get("redirect_uri") == [CALLBACK])
-        require(query.get("code_challenge_method") == ["S256"] and query.get("code_challenge"))
-    with stage("provider-link"):
-        link = page.locator("#social-startup-nightly")
-        require(endpoint(link.evaluate("el => el.href")) == BROKER + "/login")
+        handoff = broker_handoff(page.url)
     with stage("upstream-redirect"):
-        link.click()
+        page.goto(handoff, wait_until="domcontentloaded")
         page.wait_for_url(lambda url: endpoint(url) in (TEST_UPSTREAM + "/protocol/openid-connect/auth", PASSWORD))
     with stage("upstream-form"):
         username = form(page, "#username", PASSWORD)

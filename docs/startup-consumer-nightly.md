@@ -63,9 +63,10 @@ It keeps the startup-nightly-oidc-v1 checks in memory. No separate GitHub
 login fixture is needed.
 
 A fresh context visits Portal /login, checks the Keycloak S256 handoff and
-startup-nightly provider link, follows the upstream redirect, submits the
+selects the hidden TEST provider with `kc_idp_hint=startup-nightly` while
+preserving Portal’s query. It follows the upstream redirect, submits the
 operator form and completes broker OTP. Both authorization returns must carry
 a code. The dashboard session must match the declared subject. Sign-out must
 clear the Portal session and a silent Keycloak request must return login_required.
 The log identifies the first failing stage without URLs, page contents or traces.
-A readiness or provider-link failure does not establish a callback failure.
+A readiness or handoff failure does not establish a callback failure.
