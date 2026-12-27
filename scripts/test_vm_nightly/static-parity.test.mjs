@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authorization, staticParity } from "./static-parity.mjs";
+import { authorization, progress, staticParity } from "./static-parity.mjs";
 
 test("the disposable actor driver requires the exact TEST browser authorization", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -14,4 +14,13 @@ test("the disposable actor driver requires the exact TEST browser authorization"
 test("identical actors are refused before browser startup", async () => {
   const actor = { username: "fixture" };
   await assert.rejects(staticParity(null, [actor, actor]), /TEST contract refused/);
+});
+
+test("progress only reports fixed TEST operations and status", t => {
+  const log = t.mock.method(console, "error", () => {});
+  const api = "https://api.test.hyperme.sh/api/v1/events/social/post";
+  for (const url of [api + "?private", api + "/private", "https://other.invalid/", api]) {
+    progress({ url: () => url, request: () => ({ method: () => "POST" }), status: () => 403 });
+  }
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [["TEST", "events/social/post", 403]]);
 });
