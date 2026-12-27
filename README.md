@@ -79,3 +79,6 @@ probe reports the same version. Keycloak tooling comes from the source revision
 verified against the published GHCR version in `keycloak/tooling_source.json`.
 Startup
 identity and consumer fixtures are separate from the VM probe transport.
+
+The TEST publisher keeps existing version tags. It fills a missing ACR version
+and updates both `latest` aliases from the checked build archived by this run.
