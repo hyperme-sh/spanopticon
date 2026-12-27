@@ -1,7 +1,7 @@
 // Invoked only by the Infra TEST browser job with disposable SEA actors.
 // Only the public fixture principal and subscription identifier cross the
 // restricted parent pipe. Browser authorization never leaves its context.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { firstEnrollment } from "./sea-first-login.mjs";
@@ -24,7 +24,18 @@ function requireOk(condition) {
 
 const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
 
+const oracle = "oracles/v0/attest";
+const sampleDigest = "sha256:" + createHash("sha256").update("s3rch-test-sample").digest("hex");
+
+export function verifyObservation(value) {
+  requireOk(value?.ok === true && value.kind === "public_attestation" &&
+    value.subject === "s3rch-test-sample" && value.upstream === "mock" &&
+    value.status === "observed" && value.digest === sampleDigest &&
+    typeof value.observedAt === "string" && Number.isFinite(Date.parse(value.observedAt)));
+}
+
 const operations = new Set([
+  oracle,
   "events/room-webhooks/subscribe", "events/room-webhooks/list", "events/room-webhooks/inbox",
   "events/room-webhooks/remove", "events/social/account", "events/social/consent",
   "events/social/post", "events/social/revoke", "payments/v0/intent", "payments/v0/receipt",
@@ -114,6 +125,8 @@ export async function staticParity(browser, actors, fixture) {
     }
     await page.getByRole("button", { name: "Capture sample" }).waitFor({ state: "hidden" });
   }
+  verifyObservation(await operation(page, "Check sample attestation", oracle));
+  await page.getByText("Sample attestation observed.", { exact: true }).waitFor();
   const access = await operation(page, "Simulate access without payment", "payments/v0/receipt");
   requireOk(access.sandbox === true && access.resource.startsWith("fixture:") && access.expires * 1000 > Date.now());
 }

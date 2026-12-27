@@ -668,3 +668,10 @@ The Infra TEST PKCE job calls the headless driver for the fixed fixture-parity r
 The parent provisions only the disposable enrolled member, requests a signed duplicate
 inside Events and clears the membership on exit. Browser tokens stay in the app. The driver logs fixed steps and known TEST operation names with HTTP status codes, excluding response bodies and query strings.
 No provider accounts, payment instruments or live posts belong in this suite.
+
+The signed-in TEST owner selects **Check sample attestation**. Edge binds the
+tenant for `POST /api/v1/oracles/v0/attest` with `oracles:attest`. The driver
+requires the mock public observation for `s3rch-test-sample`, compares its
+digest to the SHA-256 of that UTF-8 literal and waits for visible confirmation.
+The [Oracles contract](https://github.com/hyperme-sh/oracles/blob/main/docs/features/browser-attestation.md)
+keeps the observation stateless.
