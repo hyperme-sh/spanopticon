@@ -62,6 +62,23 @@ def sea_key(value):
         raise InvalidBinding()
 
 
+# Version 2 TEST mappings follow controlplane-identity #72. See contract_source.json.
+def oidc_sea_key(value):
+    if type(value) is not str or not re.fullmatch(r'[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}', value):
+        raise InvalidBinding()
+    coordinates = []
+    for part in value.split('.'):
+        raw = base64.urlsafe_b64decode(part)
+        if base64.urlsafe_b64encode(raw).decode().rstrip('=') != part:
+            raise InvalidBinding()
+        coordinates.append(int.from_bytes(raw, 'big'))
+    x, y = coordinates
+    prime = (1 << 384) - (1 << 128) - (1 << 96) + (1 << 32) - 1
+    b = 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef
+    if x >= prime or y >= prime or (y*y - (x*x*x - 3*x + b)) % prime:
+        raise InvalidBinding()
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -82,7 +99,10 @@ def canonical_binding(raw):
             raise InvalidBinding()
         provider = 'entra' if version == 1 else 'oidc'
         fields(doc, ('version', provider, 'sea_public_key', 'organizations', 'platform_admin', 'keycloak_admin'))
-        sea_key(doc['sea_public_key'])
+        if version == 2:
+            oidc_sea_key(doc['sea_public_key'])
+        else:
+            sea_key(doc['sea_public_key'])
         if provider == 'entra':
             entra = doc['entra']
             fields(entra, ('tenant_id', 'object_id', 'issuer', 'audience', 'subject', 'broker'))

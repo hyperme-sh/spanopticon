@@ -16,3 +16,10 @@ private calls through concurrent commands with a shared checkpoint, then
 checks the independent ACL grant boundaries and scoped resource reads.
 The Keycloak command retains its dedicated observer. Public consumer reads
 remain unchanged. See [startup consumers](https://github.com/hyperme-sh/docs/blob/main/architecture/startup-consumers.md).
+
+The version 2 TEST mapping uses the P-384 public point validator from
+[controlplane-identity #72](https://github.com/hyperme-sh/controlplane-identity/pull/72).
+Both nightly suites and their owner commands reject legacy P-256 TEST
+mappings before making owner requests. Infra must provision a compatible
+mapping before activation. The nightly never replaces a stored mapping.
+The version 1 Entra contract stays on its existing revision.
