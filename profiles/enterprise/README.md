@@ -342,3 +342,16 @@ workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
 using the current forum ID format (192 lowercase hex characters for the P-384
 principal and 32 for entropy). After container replacement a fresh Gun client
 reads the same record.
+
+## Optional pricing and TURN Compose files
+
+The generic bundle ships two independent additions. Neither starts by default.
+
+- Include `compose.pricing.yaml`, set `PRICING_IMAGE` and provide
+  `PRICING_SERVICE_TOKEN` in the private `pricing.env` file. Connect Plane to
+  `pricing-plane` alongside its existing networks and set
+  `HYPERMESH_PRICING_URL=http://pricing:8080` for public pricing transparency.
+- Include `compose.coturn.yaml` with a protected `turnserver_config` in
+  `OWNER_COMPOSE_SECRETS`. Configure authenticated allocations, peer restrictions,
+  public address and relay bounds. Publish only the listener and relay ports
+  required by the site and mount any configured TLS files read-only.
