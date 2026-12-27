@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from scripts.test_vm_nightly.ai_turn import check_ai, check_turn
@@ -27,7 +27,8 @@ class ApiContracts(IsolatedAsyncioTestCase):
                 with self.assertRaises(AssertionError):
                     await check
 
-    async def test_turn_scope_and_expiry(self):
+    @patch("scripts.test_vm_nightly.ai_turn.time", return_value=1893455700)
+    async def test_turn_scope_and_expiry(self, clock):
         server = dict(credential="fixture", urls=["turn:relay.invalid"], username="1893456000:fixture")
         result = reply(200, dict(iceServers=[server], expiresAt="2030-01-01T00:00:00+00:00"))
         client = SimpleNamespace(post=AsyncMock(side_effect=[reply(401), result]))
@@ -35,3 +36,9 @@ class ApiContracts(IsolatedAsyncioTestCase):
         client.post = AsyncMock(return_value=result)
         with self.assertRaises(AssertionError):
             await check_turn(client, tenant="a", other_tenant="b")
+
+        for now, token_expiry in ((1893456000, None), (1893455600, None), (1893455700, 1893455999)):
+            clock.return_value = now
+            client.post = AsyncMock(side_effect=[reply(401), result])
+            with self.assertRaisesRegex(AssertionError, "lifetime"):
+                await check_turn(client, tenant="a", other_tenant="b", token_expires_at=token_expiry)

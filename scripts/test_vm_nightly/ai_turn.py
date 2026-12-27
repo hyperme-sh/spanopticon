@@ -1,5 +1,6 @@
 """Checks for isolated, authenticated TEST clients. Never report payloads."""
 from datetime import datetime
+from time import time
 from uuid import UUID, uuid4
 
 
@@ -31,10 +32,11 @@ async def check_ai(client, *, tenant, other_tenant, model):
         raise AssertionError("Expected one matching usage record")
 
 
-async def check_turn(client, *, tenant, other_tenant):
+async def check_turn(client, *, tenant, other_tenant, token_expires_at=None):
     if tenant == other_tenant:
         raise ValueError("Distinct fixture tenants required")
     for scope in (other_tenant, tenant):
+        started = time()
         reply = await client.post("/api/v1/turn/allocate", json={"ttlSec": 300},
                                   headers={"X-Tenant-ID": scope}, follow_redirects=False)
         if scope != tenant:
@@ -46,6 +48,11 @@ async def check_turn(client, *, tenant, other_tenant):
         body = reply.json()
         server = body["iceServers"][0]
         expiry = datetime.fromisoformat(body["expiresAt"])
+        received = time()
+        if (expiry.tzinfo is None or expiry.timestamp() <= received
+                or expiry.timestamp() > started + 300 + 5
+                or (token_expires_at is not None and expiry.timestamp() > token_expires_at)):
+            raise AssertionError("Relay credentials expired or exceed the allocation lifetime")
         if (not server["credential"] or not any(url.startswith("turn:") for url in server["urls"])
-                or expiry.tzinfo is None or server["username"].partition(":")[0] != str(int(expiry.timestamp()))):
+                or server["username"].partition(":")[0] != str(int(expiry.timestamp()))):
             raise AssertionError("Invalid relay allocation")
