@@ -11,6 +11,7 @@ async def check(client):
     paths = [base + channel + "/" + lane + "/messages" for channel in ("first-contact", "contact-lanes")]
     headers = {"Content-Type": "application/octet-stream"}
     shared = token_bytes(128)
+    slots = asyncio.Semaphore(4)
 
     async def read(path):
         response = await client.get(path)
@@ -18,8 +19,11 @@ async def check(client):
         return response.json()["messages"]
 
     async def append(path, data):
-        response = await client.post(path, content=data, headers=headers)
+        async with slots:
+            response = await client.post(path, content=data, headers=headers)
         if response.status_code == 429:
+            if response.json() != {"detail": "Lane storage limit reached"}:
+                raise RuntimeError("Unexpected edge throttling during lane qualification")
             return None
         response.raise_for_status()
         digest = sha256(data).hexdigest()
