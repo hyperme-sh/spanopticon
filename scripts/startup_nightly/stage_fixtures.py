@@ -112,6 +112,12 @@ def stage(env):
                 or mapping["binding"]["oidc"]["subject"] != owner["subject"]
                 or mapping["binding"]["oidc"]["broker_subject"] != owner["broker_subject"]):
             raise ValueError("Unexpected TEST identity")
+        if consumers:
+            try:
+                targets, raw = consumer_record(fixture, mapping)
+            except (ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                print("startup-consumers: deployed targets unavailable or inconsistent", flush=True)
+                raise
         config = {"STARTUP_IDENTITY_CONFIG_FILE": write("mapping.json", json.dumps(mapping))}
         for key in ("user", "auth", "acl"):
             config[f"STARTUP_{key.upper()}_URL"] = origins[key]
@@ -125,7 +131,6 @@ def stage(env):
                     "foreign_organization_id": fixture["foreign_organization_id"],
                     "state_dir": str(root / "state"), "broker_token_file": write("broker", broker(0, "owner"))}
         if consumers:
-            targets, raw = consumer_record(fixture, mapping)
             document.update(consumer_urls={key: origins[key] for key in fixture["consumers"]},
                             targets=targets,
                             same_email_token_file=write("same_email", broker(1, "same_email")),
