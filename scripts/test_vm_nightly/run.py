@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -32,15 +31,7 @@ def main() -> int:
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
             results["plane-test-compose"] = "ok"
-        for name in selected:
-            try:
-                results[name] = suites.run_suite(name, env, workspace) or "ok"
-            except Exception as exc:
-                results[name] = type(exc).__name__
-                print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
-                return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+        return suites.run_selected(selected, env, workspace, results)
 
 
 if __name__ == "__main__":

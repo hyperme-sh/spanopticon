@@ -40,3 +40,14 @@ class PaymentHistoryTests(unittest.TestCase):
                     self.assertIn("distinct", item["notes"])
                     self.assertFalse(item["required"])
         self.assertEqual(consumers, {"payment", "plane"})
+
+    def test_lane_summary_keeps_empty_coverage_and_compose_status(self):
+        with patch.object(suites, "remote_probe", return_value="history-empty\n"), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(suites.run_selected(["payment-history"], {}, Path("."), {"plane-test-compose": "ok"}), 0)
+        self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["suites"],
+                         {"plane-test-compose": "ok", "payment-history": "empty-list"})
+
+    def test_unavailable_guest_fails_the_lane(self):
+        with patch.object(suites, "remote_probe", side_effect=TimeoutError()), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(suites.run_selected(["payment-history"], {}, Path("."), {}), 1)
+        self.assertEqual(json.loads(output.getvalue())["suite"], "payment-history")

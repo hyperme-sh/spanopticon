@@ -101,7 +101,7 @@ def payment_history(env: dict) -> str:
     return status
 
 
-def run_suite(name: str, env: dict, workspace: Path) -> str | None:
+def run_suite(name: str, env: dict, workspace: Path) -> str:
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
@@ -111,3 +111,16 @@ def run_suite(name: str, env: dict, workspace: Path) -> str | None:
         plane_health(env)
     else:
         run_plane_owned_suite(suite, env, workspace)
+    return "ok"
+
+
+def run_selected(selected, env: dict, workspace: Path, results: dict) -> int:
+    """Report the same coverage and failures in both scheduled lanes."""
+    for name in selected:
+        try:
+            results[name] = run_suite(name, env, workspace)
+        except Exception as exc:
+            print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
+            return 1
+    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
+    return 0
