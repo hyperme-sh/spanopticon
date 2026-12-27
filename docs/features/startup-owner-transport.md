@@ -24,3 +24,14 @@ mappings before making owner requests. Infra must provision a compatible
 mapping before activation. The nightly never replaces a stored mapping.
 The version 1 Entra contract stays on its existing revision.
 The TEST runtime declaration must name `mapping_p384` and its dedicated `test-fixture-startup-mapping-p384` slot. There is no fallback to the older slot.
+
+## TEST Host registration
+
+The full TEST VM nightly calls the fixed guest operation
+`host-registration-authority` with no input. Only the exact
+`host-registration-authority-confirmed` line confirms that
+[Plane](https://github.com/hyperme-sh/plane/blob/main/docs/features/host-setup.md)
+checked the designated existing member and obtained a current ban decision
+from User. Missing operator prerequisites fail the check. This verifies
+authority without attempting device enrollment, approval or activation.
+See the [startup architecture](https://github.com/hyperme-sh/docs/blob/main/architecture/startup-consumers.md).

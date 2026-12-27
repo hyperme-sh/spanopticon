@@ -30,6 +30,9 @@ def main() -> int:
         workspace = Path(temporary)
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
+            if not args.suite:
+                ssh_compose.check_registration_authority(env)
+                results["host-registration-authority"] = "ok"
             results["plane-test-compose"] = "ok"
         return suites.run_selected(selected, env, workspace, results)
 
