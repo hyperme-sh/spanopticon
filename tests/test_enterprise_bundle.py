@@ -70,7 +70,7 @@ class EnterpriseBundles(TestCase):
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
                     for service in index["services"]:

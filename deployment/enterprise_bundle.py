@@ -55,7 +55,7 @@ def package(root, profile, candidate, revision, output):
     if profile == "s3rch":
         files.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
     if profile == "spanopticon":
-        files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+        files.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml"))
     entries = {name: (root / name).read_bytes() for name in files}
     values = yaml.safe_load(entries[f"helm/values.{profile}.yaml"])
     images = {name: reference(row["image"], row["image"].rsplit(":", 1)[0])

@@ -14,6 +14,7 @@ guide.
 - `compose.hyperme.yaml`
 - `compose.s3rch.yaml` (no services; static s3r.ch pairs with `compose.spanopticon.yaml`)
 - `compose.s3rch-peer.yaml` (tenant Gun peer and public snapshot)
+- `compose.pricing.yaml` and `compose.coturn.yaml` (optional site services)
 
 Each service entry points at a detail file (`<service>.yaml`) in this directory.
 Detail files document individual settings with:
