@@ -23,3 +23,4 @@ Both nightly suites and their owner commands reject legacy P-256 TEST
 mappings before making owner requests. Infra must provision a compatible
 mapping before activation. The nightly never replaces a stored mapping.
 The version 1 Entra contract stays on its existing revision.
+The TEST runtime declaration must name `mapping_p384` and its dedicated `test-fixture-startup-mapping-p384` slot. There is no fallback to the older slot.
