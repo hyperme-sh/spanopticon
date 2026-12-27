@@ -15,6 +15,7 @@ LANE = "spanopticon-integration"
 WORKFLOW_KEY = "spanopticon-integration"
 
 INTEGRATION_SUITES = (
+    "payment-history",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
@@ -37,8 +38,7 @@ def main() -> int:
         workspace = Path(temporary)
         for name in selected:
             try:
-                suites.run_suite(name, env, workspace)
-                results[name] = "ok"
+                results[name] = suites.run_suite(name, env, workspace) or "ok"
             except Exception as exc:
                 results[name] = type(exc).__name__
                 print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))

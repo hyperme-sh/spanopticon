@@ -82,6 +82,10 @@ Share `PLANE_PAYMENT_PAYER_TOKEN` between Payment and Plane. Deliver
 Plane operation token. Fyber Labs declares these settings in Infra `config/`
 and applies them through `scripts/sync-environment.py`.
 
+For [staged TEST billing history](../../../docs/features/payment-history.md),
+Infra generates `PLANE_PAYMENT_HISTORY_TOKEN` on the TEST VM and supplies the
+same distinct credential only to Plane and Payment. No production slot changes.
+
 If Plane runs elsewhere, set
 both values to its reachable API origin. For Helm, use the corresponding
 service settings and keep the database credential in `plane-secrets`.

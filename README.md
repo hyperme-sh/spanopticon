@@ -69,7 +69,7 @@ scheduler actor and original 15-minute UTC window.
 Infra syncs a probe-only SSH identity, both host pins and both addresses to
 the main-only TEST environment. The router relays only to the TEST guest.
 The guest accepts fixed probes for Compose status, coturn inventory, Plane version,
-readiness and four suites. Before checking Compose health, the TEST VM nightly
+readiness, [billing history](docs/features/payment-history.md) and four Plane suites. Before checking Compose health, the TEST VM nightly
 logs the [Infra coturn inventory](https://github.com/FyberLabs/infra/pull/5359).
 `running_coturn_images` lists matching running Docker images, including relays
 outside Compose. `coturn_host_service_package` records the active host service's

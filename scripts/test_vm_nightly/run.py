@@ -34,8 +34,7 @@ def main() -> int:
             results["plane-test-compose"] = "ok"
         for name in selected:
             try:
-                suites.run_suite(name, env, workspace)
-                results[name] = "ok"
+                results[name] = suites.run_suite(name, env, workspace) or "ok"
             except Exception as exc:
                 results[name] = type(exc).__name__
                 print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))

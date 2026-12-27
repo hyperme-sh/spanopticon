@@ -87,8 +87,24 @@ def run_plane_owned_suite(name: str, env: dict, workspace: Path) -> None:
                    cwd=plane, env={"TEST_VM_SUITE": suite}, check=True, timeout=30)
 
 
-def run_suite(name: str, env: dict, workspace: Path) -> None:
+def payment_history(env: dict) -> str:
+    """The TEST guest runs the Payment client. Keep secrets and records there."""
+    outcome = remote_probe(env, "payment-history")
+    if outcome == "history-empty\n":
+        status = "empty-list"
+    elif outcome == "history-detail\n":
+        status = "detail-and-isolation"
+    else:
+        raise ValueError("Unexpected TEST billing history result")
+    # Preserve coverage even if an unrelated later suite fails.
+    print(json.dumps({"suite": "payment-history", "coverage": status}))
+    return status
+
+
+def run_suite(name: str, env: dict, workspace: Path) -> str | None:
     suite = _validate_suite(name)
+    if suite == "payment-history":
+        return payment_history(env)
     if suite == "keycloak-health":
         keycloak_health(env)
     elif suite == "plane-health":

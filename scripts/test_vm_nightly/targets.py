@@ -16,6 +16,7 @@ REQUIRED_ENV = (
 SUITE_NAMES = (
     "plane-health",
     "keycloak-health",
+    "payment-history",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
