@@ -22,8 +22,13 @@ def address(value):
     return str(ipaddress.IPv4Address(host))
 
 
-def remote_probe(env, name):
+def remote_probe(env, name, *, startup_input=None):
     """Both hops use pinned keys. The router relays only to the TEST guest."""
+    options = {"stdin": subprocess.DEVNULL}
+    if startup_input is not None:
+        if name not in ("startup-user", "startup-auth", "startup-acl") or len(startup_input.encode()) > 256:
+            raise ValueError("Invalid startup transport")
+        options = {"input": startup_input, "stderr": subprocess.PIPE}
     target = address(env["STACKS_TEST_SSH_TARGET"])
     jump = address(env["STACKS_TEST_JUMP_HOST"])
     with tempfile.TemporaryDirectory(dir=env.get("RUNNER_TEMP")) as tmp:
@@ -53,7 +58,7 @@ Host span-test
 """)
         return subprocess.check_output(
             ["/usr/bin/ssh", "-F", "./config", "span-test", name], cwd=root,
-            env={"PATH": os.defpath}, stdin=subprocess.DEVNULL, text=True, timeout=85,
+            env={"PATH": os.defpath}, text=True, timeout=85, **options,
         )
 
 

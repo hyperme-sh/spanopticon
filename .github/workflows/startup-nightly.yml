@@ -94,6 +94,10 @@ jobs:
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup identity nightly
         env:
+          STACKS_TEST_SSH_TARGET: ${{ vars.STACKS_TEST_SSH_TARGET }}
+          STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
+          STACKS_TEST_KNOWN_HOSTS: ${{ vars.STACKS_TEST_KNOWN_HOSTS }}
+          TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
           TMPDIR: ${{ steps.memory.outputs.dir }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
           KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
@@ -167,6 +171,10 @@ jobs:
         run: python3 -m scripts.startup_nightly.stage_fixtures
       - name: Run startup consumers nightly
         env:
+          STACKS_TEST_SSH_TARGET: ${{ vars.STACKS_TEST_SSH_TARGET }}
+          STACKS_TEST_JUMP_HOST: ${{ vars.STACKS_TEST_JUMP_HOST }}
+          STACKS_TEST_KNOWN_HOSTS: ${{ vars.STACKS_TEST_KNOWN_HOSTS }}
+          TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
           TMPDIR: ${{ steps.memory.outputs.dir }}
           STARTUP_KEYCLOAK_TOOL: ${{ steps.keycloak_owner_tool.outputs.tool }}
           KEYCLOAK_INTERNAL_URL: ${{ vars.KC_TEST_KEYCLOAK_URL }}
