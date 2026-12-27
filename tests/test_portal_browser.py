@@ -43,6 +43,17 @@ class PortalBrowserTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 portal.fixture(json.dumps({**doc, "login": {**doc["login"], "credentials": {**credentials, key: ""}}}))
 
+    def test_hidden_broker_preserves_portal_pkce_and_state(self):
+        url = (portal.OIDC + "auth?client_id=" + portal.CLIENT + "&redirect_uri=" + portal.CALLBACK
+               + "&code_challenge_method=S256&code_challenge=example&state=a%2Bb&nonce=z")
+        self.assertEqual(portal.broker_handoff(url), url + "&kc_idp_hint=startup-nightly")
+        for invalid in (url + "&kc_idp_hint=other", url + "&code_challenge=second",
+                        url.replace("S256", "plain"), url.replace("example", ""),
+                        url.replace(portal.CALLBACK, "https://other.invalid/callback"),
+                        url.replace(portal.OIDC, "https://other.invalid/"), url + "#fragment"):
+            with self.subTest(url=invalid), self.assertRaises(ValueError):
+                portal.broker_handoff(invalid)
+
     def test_only_expected_callback_with_code_counts(self):
         target = portal.CALLBACK
         self.assertTrue(portal.returned(target + "?code=example", target))
