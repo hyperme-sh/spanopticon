@@ -106,7 +106,7 @@ http_probe() {
       compose_exec "$service" /app/.venv/bin/python -c \
         "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000${path}', timeout=15)"
       ;;
-    hyperme-web|portal|s3rch-web)
+    hyperme-web|portal)
       compose_exec "$service" node -e \
         "fetch('http://127.0.0.1:8080${path}').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
       ;;
@@ -156,9 +156,6 @@ echo "Rendering all enterprise compose presets"
 for preset in spanopticon hyperme s3rch opensource; do
   compose_cmd --project-name "render-${preset}" -f "$enterprise/compose.${preset}.yaml" config --quiet
 done
-run_preset s3rch
-compose_cmd --project-name "$active_project" "${active_compose_files[@]}" ps --status running | grep -q 's3rch-web'
-down_active
 HYPERME_WEB_IMAGE="$hyperme_image" run_preset hyperme -f "$enterprise/ci/hyperme.local.yaml"
 http_probe hyperme-web /api/health
 down_active

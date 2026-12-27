@@ -16,6 +16,16 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_PAYER_TOKEN
+    delivery: environment
+    required: true
+    purpose: Resolve historical payers and attribute budgets created by UUID subjects.
+    notes: Match the value on Payment and Plane. Use a distinct value from every other Plane operation token.
+  - name: PLANE_PAYMENT_BUDGET_TOKEN
+    delivery: environment
+    required: true
+    purpose: Authorize budget operations and settlement burns.
+    notes: Use a distinct value from every other Plane operation token. Only Plane receives this token today.
   - name: SPANOPTICON_CONFIG_DIR/plane.env
     delivery: env_file
     required: true

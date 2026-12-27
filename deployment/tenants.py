@@ -11,6 +11,7 @@ from uuid import UUID
 
 from deployment.artifact_files import new_output, open_directory, open_regular, write_new
 from deployment.product_overlay import validate_tenant_version
+from deployment.shared_issuer import bind_shared_issuer
 
 
 def identifier(value):
@@ -38,18 +39,26 @@ def compatibility_line(plane):
     repo = plane["repository"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*/[a-z0-9][a-z0-9.-]*", repo):
         raise ValueError("Invalid plane repository")
-    version = plane["version"]
-    if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
-        raise ValueError("Expected a stable plane version")
-    major, minor, _ = map(int, version.split("."))
+    if "compatibility_line" in plane:
+        line = plane["compatibility_line"]
+        if "version" in plane or not isinstance(line, str) or not re.fullmatch(
+                r"0\.(0|[1-9][0-9]*)|[1-9][0-9]*", line):
+            raise ValueError("Expected a unique stable plane compatibility line")
+        compatible = tuple(map(int, line.split(".")))
+    else:
+        version = plane["version"]
+        if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+            raise ValueError("Expected a stable plane version")
+        major, minor, _ = map(int, version.split("."))
+        compatible = (major, minor) if major == 0 else (major,)
     protocol = plane["protocol_version"]
     if type(protocol) is not int or protocol < 1:
         raise ValueError("Invalid peer protocol version")
     environment = identifier(plane["environment"])
-    return environment, repo, (major, minor) if major == 0 else (major,), protocol
+    return environment, repo, compatible, protocol
 
 
-def render(catalog):
+def render(catalog, *, shared_realm=None):
     outputs, routes, versions = {}, {}, {}
     origins, realms = set(), set()
     for tenant in catalog["tenants"]:
@@ -159,6 +168,7 @@ def render(catalog):
             files["portal.json"]["PORTAL_TENANT_ROUTES"] = json.dumps(routes)
             if versions:
                 files["portal.json"]["PORTAL_TENANT_VERSIONS"] = json.dumps(versions)
+    bind_shared_issuer(catalog, outputs, shared_realm)
     return outputs
 
 
@@ -174,7 +184,12 @@ def main(argv=None):
     if args.output is not None and args.output.absolute() != output:
         parser.error('Output must match TENANT_RENDER_OUTPUT')
     with open_regular(catalog) as source:
-        artifacts = render(json.loads(source.read().decode('utf-8')))
+        declarations = json.load(source)
+    realm = None
+    if realm_file := os.environ.get("TENANT_SHARED_REALM_FILE"):
+        with open_regular(realm_file) as source:
+            realm = json.load(source)
+    artifacts = render(declarations, shared_realm=realm)
     with new_output(output) as root:
         for uid, files in artifacts.items():
             os.mkdir(uid, mode=0o700, dir_fd=root)

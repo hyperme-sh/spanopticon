@@ -4,7 +4,7 @@ Choose a site preset to replicate its web app, or start with the generic Spanopt
 
 | Configuration | Starts by default | Suggested additions |
 | --- | --- | --- |
-| s3r.ch | s3r.ch web app with persistent Gun and forum data | See [s3r.ch sign-in](#s3rch-sign-in) for Auth and User. Add Edge with ACL and Storage for the Spanopticon integrations your site uses. Add Verification when a product flow uses it. |
+| s3r.ch | No containers in the site preset (static hosting is separate) | See [s3r.ch static tenant](#s3rch-static-tenant). Merge `compose.spanopticon.yaml` (or Helm `values.spanopticon.yaml`) and enable Edge, Auth, User, ACL, Storage, Gateway, Plane and any other Spanopticon services your static site calls. |
 | Hyperme.sh | Hyperme.sh web app | Add Portal, Edge, Auth and User for an account console. Add Gateway and Plane for a compute marketplace. Add Verification when a product flow uses it. |
 | Spanopticon | Select the services you need | Enable Portal, Edge, Auth, User, ACL, Storage, Gateway, Plane or Verification individually. |
 
@@ -100,26 +100,46 @@ Set `PLANE_ACCOUNTING_BACKEND` in the Compose interpolation environment or
 writes the selected backend to a release-specific ConfigMap and reads database
 credentials from the existing Secret.
 
-## s3r.ch sign-in
+## s3r.ch static tenant
 
-For shared sign-in, connect the s3r.ch web app to Auth and User. Both services
-use the same Plane HTTP API. In `auth.env` and `user.env`, set
+s3r.ch ships as **pure static hosting** with zero API routes in the site bundle.
+Browsers authenticate directly against Spanopticon **Auth** and Keycloak using
+PKCE and user tokens. Spanopticon is the only API and backend; adapters in the
+static site call Spanopticon over HTTPS.
+
+The **tenant overlay** for hosted and self-hosted Spanopticon installs remains the
+data-only product file in the s3r.ch repository:
+[`deploy/spanopticon/overlay.json`](https://github.com/FyberLabs/s3r.ch/blob/master/deploy/spanopticon/overlay.json)
+(`schema_version: 1`, `product: "s3r.ch"`, `plane_overlay: "s3rch"`,
+`services: ["plane", "keycloak"]`, `login.kind: "shared-issuer"`). Spanopticon
+validates that overlay at deploy time; removing the former stateful `s3rch-web`
+Compose/Helm contract does not remove this tenant binding.
+
+The **GunDB bootstrap peer** for the s3r.ch network is hosted under Spanopticon
+in the s3r.ch tenant. Install the [optional peer overlay](#s3rch-peer)
+separately from static hosting.
+
+`compose.s3rch.yaml` and `helm/values.s3rch.yaml` are intentionally empty
+service lists. Pair them with the generic Spanopticon template and enable the
+profiles or Helm flags your deployment needs.
+
+For shared sign-in, provision Auth and User against the same Plane HTTP API as
+other Hypermesh products. In `auth.env` and `user.env`, set
 `HYPERMESH_PLANE_URL` and `PLANE_SERVICE_URL` to the Plane origin reachable
 from those containers. For a shared Compose network, use `http://plane:8000`.
 See [Plane connection](service-requirements/README.md#plane-connection).
 
 Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
-for the web app's session, signing and identity settings. The preset uses no
-global shared session secret.
+for static-site session, signing and identity settings.
 
 ## Compose
 
 Run these commands from this directory. Set `SPANOPTICON_CONFIG_DIR` to the
-directory containing your service environment files. The s3r.ch preset reads
-`s3rch-web.env`. Gun and forum data stay in the `s3rch-data` volume.
+directory containing your service environment files.
 
 ```sh
-docker compose -p s3rch -f compose.s3rch.yaml up -d
+docker compose -p s3rch -f compose.s3rch.yaml -f compose.spanopticon.yaml \
+  --profile auth --profile user --profile edge --profile acl --profile storage up -d
 docker compose -p hyperme -f compose.hyperme.yaml up -d
 docker compose -p spanopticon -f compose.spanopticon.yaml --profile portal up -d
 ```
@@ -141,12 +161,13 @@ docker compose -p s3rch -f compose.s3rch.yaml -f compose.spanopticon.yaml --prof
 Use the same chart with the values file for the selected preset. Create the ConfigMaps
 and Secrets referenced by the enabled services in the release namespace. Set
 `imagePullSecrets` for private images. Set `services.hyperme-web.image` to your
-registry's tagged image if you run a copy of the Hyperme.sh web app. For s3r.ch, supply a persistent claim named
-`s3rch-data` or set `services.s3rch-web.data.existingClaim` to your claim. It runs one
-writer and replaces that pod before starting its successor.
+registry's tagged image if you run a copy of the Hyperme.sh web app. For s3r.ch,
+merge `values.spanopticon.yaml` and enable only the Spanopticon services the
+static site uses; static assets are not deployed by this chart.
 
 ```sh
-helm upgrade --install s3rch ./helm -f helm/values.s3rch.yaml -n s3rch
+helm upgrade --install s3rch ./helm -f helm/values.spanopticon.yaml -f helm/values.s3rch.yaml -n s3rch \
+  --set services.edge.enabled=true --set services.auth.enabled=true --set services.user.enabled=true
 helm upgrade --install hyperme ./helm -f helm/values.hyperme.yaml -n hyperme
 helm upgrade --install spanopticon ./helm -f helm/values.spanopticon.yaml -n spanopticon \
   --set services.portal.enabled=true
@@ -254,3 +275,83 @@ Extract the downloaded preset archive and run the matching Compose or Helm
 command above. The separate `bundle.json` records the exact configuration tag
 and the service image tags the files use. The bundle and service tags move
 independently. Each TEST service tracks its own `latest` tag.
+
+
+## s3r.ch peer
+
+Use the s3rch enterprise bundle. Keep one writer, volume and Worker
+credential per tenant and environment. Retain the existing s3r.ch Worker
+routes for `/gun` and `/feed-cache/snapshot.json`. Set their origin to the
+tenant HAProxy host for `s3rch-peer` and keep the WebSocket upgrade and
+browser Origin intact. The Worker must overwrite the private origin header
+on every request. Restrict the origin to Worker traffic.
+
+In the private `s3rch-peer.env` file under `SPANOPTICON_CONFIG_DIR`, set
+exactly one of these existing Worker credentials (32–256 printable ASCII
+characters without spaces). Keep them out of browser configuration.
+
+| Deployment | Peer setting | Header on origin requests |
+| --- | --- | --- |
+| Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
+| TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
+
+The private [gun-peer service](https://github.com/hyperme-sh/gun-peer)
+owns the image and Worker. Set `GUN_PEER_IMAGE` to the full tagged image reference
+and provide registry pull access to `ghcr.io/hyperme-sh/gun-peer`. Install
+`worker.mjs` from that same service release as the Worker on the peer
+routes only. Set `PEER_ORIGIN_URL` to the HTTPS tenant HAProxy origin
+without a trailing slash. Bind the same private credential from the table
+as a Worker secret. Enable `nodejs_compat` with a compatibility date
+of 2025-09-01 or later. Add this Wrangler binding with a unique namespace
+ID per tenant and environment, replacing the example ID.
+
+```toml
+[[ratelimits]]
+name = "PEER_UPGRADES"
+namespace_id = "1001"
+simple = { limit = 12, period = 10 }
+```
+
+The Worker derives a pseudonymous visitor key from the Cloudflare managed
+client address and signs a short-lived upgrade header. Forward that header
+unchanged through HAProxy. Upgrades without this proof fail closed. Clients
+behind one public address share a budget. The peer also caps each visitor at
+eight sockets and keeps limits across reconnects. Connections with no
+accepted Gun frames for two minutes expire before new admission and on a
+30-second timer. WebSocket control frames do not refresh this timeout.
+
+For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
+HAProxy renderer input and the final Compose command. Use `up -d`.
+The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
+the original path and upgrades HTTP/1.1 to WebSocket. Preserve the named
+volume `s3rch-peer-data` on replacement. Allocate a quota on the volume
+and restrict network egress to DNS and the public AppView HTTPS endpoint.
+
+For Helm, use an existing ReadWriteOnce PVC
+`s3rch-peer-data` writable by group 1000 and a Secret `s3rch-peer-origin`
+with the same single setting. In the tenant release include
+`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$GUN_PEER_IMAGE"`
+with the qualified version tag. Enable the chart's HAProxy as described
+above. The deployment uses one replica with Recreate and mounts the PVC
+at `/data`. Never mount this claim into the static site or another peer.
+
+The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
+describes cache refresh and the client URLs. Dispatch the private gun-peer verification
+workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
+`GUN_PEER_IMAGE=gun-peer:ci`. The check reads the snapshot and writes a statement
+using the current forum ID format (192 lowercase hex characters for the P-384
+principal and 32 for entropy). After container replacement a fresh Gun client
+reads the same record.
+
+## Optional pricing and TURN Compose files
+
+The generic bundle ships two independent additions. Neither starts by default.
+
+- Include `compose.pricing.yaml`, set `PRICING_IMAGE` and provide
+  `PRICING_SERVICE_TOKEN` in the private `pricing.env` file. Connect Plane to
+  `pricing-plane` alongside its existing networks and set
+  `HYPERMESH_PRICING_URL=http://pricing:8080` for public pricing transparency.
+- Include `compose.coturn.yaml` with a protected `turnserver_config` in
+  `OWNER_COMPOSE_SECRETS`. Configure authenticated allocations, peer restrictions,
+  public address and relay bounds. Publish only the listener and relay ports
+  required by the site and mount any configured TLS files read-only.

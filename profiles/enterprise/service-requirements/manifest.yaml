@@ -64,9 +64,22 @@ compose_files:
         detail: hyperme-web.yaml
   compose.s3rch.yaml:
     path: profiles/enterprise/compose.s3rch.yaml
+    services: {}
+  compose.s3rch-peer.yaml:
+    path: profiles/enterprise/compose.s3rch-peer.yaml
     services:
-      s3rch-web:
-        detail: s3rch-web.yaml
+      s3rch-peer:
+        detail: s3rch-peer.yaml
+  compose.pricing.yaml:
+    path: profiles/enterprise/compose.pricing.yaml
+    services:
+      pricing:
+        detail: pricing.yaml
+  compose.coturn.yaml:
+    path: profiles/enterprise/compose.coturn.yaml
+    services:
+      coturn:
+        detail: coturn.yaml
 services:
   - name: portal
     detail: portal.yaml
@@ -90,5 +103,10 @@ services:
     detail: verification.yaml
   - name: hyperme-web
     detail: hyperme-web.yaml
-  - name: s3rch-web
-    detail: s3rch-web.yaml
+
+  - name: s3rch-peer
+    detail: s3rch-peer.yaml
+  - name: pricing
+    detail: pricing.yaml
+  - name: coturn
+    detail: coturn.yaml

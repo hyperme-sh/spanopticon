@@ -58,3 +58,18 @@ class ServiceRequirementsTests(TestCase):
                     for key in ("HYPERMESH_PLANE_URL", "PLANE_SERVICE_URL"):
                         self.assertIs(settings[key]["required"], True)
                         self.assertEqual(settings[key]["delivery"], "environment")
+
+    def test_payment_plane_credentials_and_origin(self):
+        docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
+        payer = "PLANE_PAYMENT_PAYER_TOKEN"
+        budget = "PLANE_PAYMENT_BUDGET_TOKEN"
+        for service in ("plane", "payment"):
+            rows = yaml.safe_load((docs / f"{service}.yaml").read_text())["requirements"]
+            settings = {item["name"]: item for item in rows}
+            for name in ([payer, budget] if service == "plane" else [payer]):
+                self.assertEqual(settings[name]["delivery"], "environment")
+                self.assertTrue(settings[name]["required"])
+                self.assertIn("distinct", settings[name]["notes"])
+            if service == "payment":
+                self.assertNotIn(budget, settings)
+                self.assertIn("HTTPS", settings["HYPERMESH_PLANE_URL"]["notes"])

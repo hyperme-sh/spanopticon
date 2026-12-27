@@ -19,7 +19,6 @@ SERVICE_ENV_FILES = (
     "plane",
     "payment",
     "verification",
-    "s3rch-web",
     "hyperme-web",
 )
 

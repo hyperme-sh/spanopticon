@@ -67,8 +67,10 @@ class EnterpriseBundles(TestCase):
                         "render_compose_haproxy.py", "helm/files/haproxy-image",
                         "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml",
                     ]
+                    if profile == "s3rch":
+                        expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
                     for service in index["services"]:
@@ -152,7 +154,7 @@ class EnterprisePresetRender(TestCase):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.config = Path(scratch.name)
-        for name in ("s3rch-web", "payment", *self.PLATFORM_SERVICES):
+        for name in ("payment", *self.PLATFORM_SERVICES):
             (self.config / f"{name}.env").touch()
         (self.config / "portal.env").write_text("PORTAL_INTERNAL_PLANE_URL=https://plane.example\n")
         (self.config / "plane.env").write_text(
@@ -227,8 +229,38 @@ class EnterprisePresetRender(TestCase):
                 self.assertTrue(container["image"].startswith("ghcr.io/hyperme-sh/hypermesh-plane/core:"))
         self.assertNotRegex(json.dumps([compose, helm]), self.FORBIDDEN + r"|verification|hyperme-web|imagePullSecrets")
 
+    def test_peer_opt_in_serves_one_tenant_from_one_durable_volume(self):
+        (self.config / "s3rch-peer.env").touch()
+        compose = json.loads(subprocess.check_output([
+            "docker", "compose", "-p", "s3rch", "-f", str(PRESETS / "compose.s3rch-peer.yaml"),
+            "config", "--format", "json"], env={**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config),
+                                                   "GUN_PEER_IMAGE": "ghcr.io/hyperme-sh/gun-peer:v1.0.0"}))
+        peer = compose["services"]["s3rch-peer"]
+        self.assertEqual(peer["image"], "ghcr.io/hyperme-sh/gun-peer:v1.0.0")
+        self.assertNotIn("build", peer)
+        self.assertEqual(peer["volumes"][0]["target"], "/data")
+        self.assertEqual(peer["volumes"][0]["type"], "volume")
+        self.assertFalse(peer.get("ports"))
+        proxy = json.loads(subprocess.check_output([
+            "python3", str(PRESETS / "render_compose_haproxy.py"), "--domain", "example.org",
+            "--cert-dir", str(self.config), "--subnet", "192.0.2.0/24"], input=json.dumps(compose).encode()))
+        self.assertIn("s3rch-peer.example.org s3rch-peer 8080", proxy["configs"]["haproxy_backends"]["content"])
+        manifests = list(yaml.safe_load_all(subprocess.check_output([
+            "helm", "template", "s3rch", str(PRESETS / "helm"), "-f", str(PRESETS / "helm/values.s3rch-peer.yaml"),
+            "--set", "services.s3rch-peer.image=ghcr.io/hyperme-sh/gun-peer:v1.0.0",
+            "--set", "haproxy.enabled=true,haproxy.domain=example.org,haproxy.tlsSecret=peer-tls"])))
+        resources = {item["metadata"]["name"]: item for item in manifests if item and item["kind"] == "Deployment"}
+        deployment = resources["s3rch-s3rch-peer"]["spec"]
+        self.assertEqual(deployment["replicas"], 1)
+        self.assertEqual(deployment["strategy"]["type"], "Recreate")
+        pod = deployment["template"]["spec"]
+        self.assertEqual(pod["containers"][0]["image"], peer["image"])
+        self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], "s3rch-peer-data")
+        self.assertEqual(pod["containers"][0]["volumeMounts"][0]["mountPath"], "/data")
+        self.assertIn("s3rch-peer.example.org s3rch-s3rch-peer.default.svc.cluster.local 8080", json.dumps(manifests))
+
     def test_base_presets_exclude_payment_crypto_and_non_postgres_dependencies(self):
-        for preset, expected in (("s3rch", ("s3rch-web",)), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):
+        for preset, expected in (("s3rch", ()), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):
             with self.subTest(preset=preset):
                 compose, helm = self.render(preset)
                 self.assert_services_match(compose, helm, expected)
@@ -335,7 +367,6 @@ class EnterprisePresetRender(TestCase):
             (self.config / "fixture.crt").read_bytes() + (self.config / "fixture.key").read_bytes()
         )
         cases = (
-            ("s3rch", (), ("s3rch-web",)),
             ("hyperme", (), ("hyperme-web",)),
             ("spanopticon", ("auth", "edge", "gateway", "portal"), ("auth", "edge", "gateway", "portal")),
         )

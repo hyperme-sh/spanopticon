@@ -15,5 +15,5 @@ def refuse_unprovisioned(env: dict) -> None:
             "TEST-VM nightly refused: repository secrets or variables are not provisioned "
             f"for {VM_NAME} in {RESOURCE_GROUP}. Missing: {', '.join(missing)}. "
             "Declare the GitHub Environment bindings in FyberLabs/infra config YAML and "
-            "load values from Key Vault into this repository before dispatching test-vm-nightly."
+            "sync the dedicated probe bindings before dispatching test-vm-nightly."
         )

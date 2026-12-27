@@ -12,7 +12,9 @@ guide.
 - `compose.spanopticon.yaml`
 - `compose.opensource.yaml`
 - `compose.hyperme.yaml`
-- `compose.s3rch.yaml`
+- `compose.s3rch.yaml` (no services; static s3r.ch pairs with `compose.spanopticon.yaml`)
+- `compose.s3rch-peer.yaml` (tenant Gun peer and public snapshot)
+- `compose.pricing.yaml` and `compose.coturn.yaml` (optional site services)
 
 Each service entry points at a detail file (`<service>.yaml`) in this directory.
 Detail files document individual settings with:
@@ -56,16 +58,31 @@ is separate from per-service `*.env` files.
 ## Plane connection
 
 Plane owns the only Hypermesh PostgreSQL database. Supply `DATABASE_URL` only
-in `plane.env`. Auth, User, ACL, Storage and Payment call Plane over HTTP.
+in `plane.env`. Auth, User, ACL and Storage can use Compose service discovery.
 Set both variables below in each enabled client's environment file
-(`auth.env`, `user.env`, `acl.env`, `storage.env` and `payment.env`).
+(`auth.env`, `user.env`, `acl.env` and `storage.env`).
 
 ```dotenv
 HYPERMESH_PLANE_URL=http://plane:8000
 PLANE_SERVICE_URL=http://plane:8000
 ```
 
-The example uses Compose service discovery. If Plane runs elsewhere, set
+In `payment.env`, set both URLs to the same trusted HTTPS origin serving
+`/api/v1/hypermesh/internal/payments/`. Use the origin alone without a path
+prefix, query, credentials or fragment. Plain HTTP causes payer lookup to
+fail with 503. Replace this example host with the deployment's TLS listener.
+
+```dotenv
+HYPERMESH_PLANE_URL=https://plane.example.org
+PLANE_SERVICE_URL=https://plane.example.org
+```
+
+Share `PLANE_PAYMENT_PAYER_TOKEN` between Payment and Plane. Deliver
+`PLANE_PAYMENT_BUDGET_TOKEN` only to Plane. Each must differ from every other
+Plane operation token. Fyber Labs declares these settings in Infra `config/`
+and applies them through `scripts/sync-environment.py`.
+
+If Plane runs elsewhere, set
 both values to its reachable API origin. For Helm, use the corresponding
 service settings and keep the database credential in `plane-secrets`.
 
@@ -99,7 +116,8 @@ to Secret volume mounts and `*_FILE` environment variables pointing at those pat
 
 ## How to use this with a new install
 
-1. Choose a preset (`compose.s3rch.yaml`, `compose.hyperme.yaml`,
+1. Choose a preset (`compose.s3rch.yaml` for the s3r.ch tenant overlay only,
+   `compose.hyperme.yaml`,
    `compose.spanopticon.yaml`, or `compose.opensource.yaml`).
 2. Read `manifest.yaml` for the service list in that preset.
 3. For each enabled service, open its detail YAML and provision required settings

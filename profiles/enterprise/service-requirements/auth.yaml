@@ -13,7 +13,7 @@ requirements:
     delivery: env_file
     required: true
     purpose: Authentication service configuration for Compose deployments.
-    notes: For s3r.ch sign-in, see profiles/enterprise/README.md#s3rch-sign-in.
+    notes: For s3r.ch static tenant sign-in, see profiles/enterprise/README.md#s3rch-static-tenant.
   - name: HYPERMESH_PLANE_URL
     delivery: environment
     required: true

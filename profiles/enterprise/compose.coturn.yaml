@@ -1,0 +1,17 @@
+# Site networking and port publication belong to the deployment overlay.
+networks:
+  turn-relay: {}
+services:
+  coturn:
+    image: coturn/coturn:4.19.2-r0-debian
+    restart: unless-stopped
+    user: "65002:65002"
+    entrypoint: ["turnserver"]
+    command: ["-c", "/run/secrets/turnserver_config", "--pidfile="]
+    networks: [turn-relay]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    secrets: [turnserver_config]
+secrets:
+  turnserver_config:
+    file: ${OWNER_COMPOSE_SECRETS:?Set OWNER_COMPOSE_SECRETS}/turnserver_config
