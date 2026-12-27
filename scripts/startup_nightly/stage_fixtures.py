@@ -15,7 +15,7 @@ from startup.contract import validate
 
 VAULT = "kv-fyber-eus2-cg47"
 ISSUER = "https://auth.test.hyperme.sh"
-BASE = {"user", "auth", "acl", "observer", "mapping", "owner_password", "owner_otp"}
+BASE = {"user", "auth", "acl", "observer", "mapping_p384", "owner_password", "owner_otp"}
 CONSUMERS = {"same_email_password", "same_email_otp", "consumer_key"}
 
 
@@ -82,7 +82,7 @@ def stage(env):
         return str(path)
 
     try:
-        mapping = validate(json.loads(read_secret(names["mapping"])))
+        mapping = validate(json.loads(read_secret(names["mapping_p384"])))
         owner = fixture["identities"][0]
         if (mapping["binding"]["version"] != 2 or mapping["owner"]["tenant_id"] != fixture["tenant_id"]
                 or mapping["binding"]["oidc"]["subject"] != owner["subject"]

@@ -35,6 +35,15 @@ class FixtureTests(unittest.TestCase):
 
     @patch.object(stage, "require_startup_nightly")
     @patch.object(stage, "read_secret")
+    def test_refuse_previous_mapping_before_vault_access(self, read, gate):
+        self.fixture["runtime"]["mapping"] = "test-fixture-startup-mapping"
+        del self.fixture["runtime"]["mapping_p384"]
+        with self.assertRaisesRegex(ValueError, "Undeclared startup secrets"):
+            self.resolve()
+        read.assert_not_called()
+
+    @patch.object(stage, "require_startup_nightly")
+    @patch.object(stage, "read_secret")
     def test_rejects_foreign_secret_before_read(self, read, gate):
         self.fixture["runtime"]["owner_password"] = "test-fixture-startup-user"
         with self.assertRaises(ValueError):
