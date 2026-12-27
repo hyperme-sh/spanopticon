@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_USAGE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Record internal usage on eligible customer commitments.
+    notes: Match Payment and Plane in staged TEST. Use a distinct value from history and other roles.
   - name: PLANE_PAYMENT_HISTORY_TOKEN
     delivery: environment
     required: false

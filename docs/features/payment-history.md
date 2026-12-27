@@ -20,3 +20,15 @@ No payment, customer or billing row is created.
 The scheduler receives only the coverage result. Unavailable services,
 missing credentials and malformed results fail the suite. See the
 [shared payments guide](https://github.com/hyperme-sh/docs/blob/main/public-bundle/payments.md).
+
+## Internal usage
+
+After the history check, both schedules run the fixed `payment-usage` command.
+The [TEST catalog](https://github.com/FyberLabs/infra/pull/5439) declares one
+zero-value commitment for the existing payer. The installed Payment client
+records one internal unit twice with the same identifier. [Plane](https://github.com/hyperme-sh/plane/pull/116)
+must return the same record, refuse a changed quantity and hide the parent
+and resulting record from the other payer. History must show the usage to
+its owner. Only this check writes a record. It reuses it on later runs
+and never calls a provider. The scheduler expects `replay-and-isolation`
+coverage and receives no customer fields or service credentials.

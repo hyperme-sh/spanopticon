@@ -29,17 +29,29 @@ class PaymentHistoryTests(unittest.TestCase):
                     suites.payment_history({})
                 self.assertEqual(output.getvalue(), "")
 
-    def test_only_payment_and_plane_declare_history(self):
+    def test_internal_usage_requires_replay_and_isolation(self):
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count("payment-usage"), 1)
+        with patch.object(suites, "remote_probe", return_value="usage-replay-isolated\n") as probe:
+            self.assertEqual(suites.run_suite("payment-usage", {}, Path(".")), "replay-and-isolation")
+            probe.assert_called_once_with({}, "payment-usage")
+            for reply in ("ok\n", "history-detail\n", "usage-replay-isolated\nprivate"):
+                probe.return_value = reply
+                with self.assertRaisesRegex(ValueError, "^Unexpected TEST usage result$"):
+                    suites.run_suite("payment-usage", {}, Path("."))
+
+    def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
-        consumers = set()
+        consumers = {"PLANE_PAYMENT_HISTORY_TOKEN": set(), "PLANE_PAYMENT_USAGE_TOKEN": set()}
         for path in docs.glob("*.yaml"):
             for item in yaml.safe_load(path.read_text()).get("requirements", []):
-                if item["name"] == "PLANE_PAYMENT_HISTORY_TOKEN":
-                    consumers.add(path.stem)
+                if item["name"] in consumers:
+                    consumers[item["name"]].add(path.stem)
                     self.assertEqual(item["delivery"], "environment")
                     self.assertIn("distinct", item["notes"])
                     self.assertFalse(item["required"])
-        self.assertEqual(consumers, {"payment", "plane"})
+        for peers in consumers.values():
+            self.assertEqual(peers, {"payment", "plane"})
 
     def test_lane_summary_keeps_empty_coverage_and_compose_status(self):
         with patch.object(suites, "remote_probe", return_value="history-empty\n"), redirect_stdout(io.StringIO()) as output:
