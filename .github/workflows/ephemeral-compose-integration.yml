@@ -48,7 +48,7 @@ jobs:
           repository: hyperme-sh/plane
           ref: c40c959646b9c108ec9c0e65f32296eefee95238
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: '0.11.26'
           python-version: '3.13'
@@ -60,7 +60,7 @@ jobs:
           source scripts/fixture-options.sh --neutral
           uv sync --frozen --all-packages "${sync_options[@]}"
           uv pip install --no-config --python .venv/bin/python --no-deps "${fixture_wheels[@]}"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"
           package-manager-cache: false
