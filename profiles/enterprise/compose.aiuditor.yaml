@@ -1,0 +1,41 @@
+# Full AIuditor API with its own PostgreSQL database.
+networks:
+  aiuditor-db:
+    internal: true
+  aiuditor-plane:
+    internal: true
+services:
+  aiuditor:
+    image: "${AIUDITOR_IMAGE:?Set AIUDITOR_IMAGE}"
+    pull_policy: always
+    restart: unless-stopped
+    expose: ["8000"]
+    networks: [aiuditor-plane, aiuditor-db]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
+    environment:
+      AIUDITOR_ROLE: operator
+      AIUDITOR_DATABASE_AUTH: compose
+    entrypoint:
+      - /app/.venv/bin/python
+      - -c
+      - |
+        import os, sys
+        required = ("API_KEY_EXCHANGE_JWT_SECRET", "HYPERMESH_SERVICE_URL")
+        missing = [name for name in required if not os.getenv(name, "").strip()]
+        if missing:
+            sys.exit("Missing AIuditor settings: " + ", ".join(missing))
+        os.execv("/bin/sh", ["sh", "/docker-entrypoint.sh", *sys.argv[1:]])
+    command: ["/app/.venv/bin/python", "-m", "aiuditor_service.main"]
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 60s

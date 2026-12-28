@@ -38,6 +38,30 @@ class LocalLayout:
 
 
 class EnterpriseBundles(TestCase):
+    def test_aiuditor_requires_operator_settings(self):
+        service = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())["services"]["aiuditor"]
+        for name in ("API_KEY_EXCHANGE_JWT_SECRET", "HYPERMESH_SERVICE_URL"):
+            env = {"API_KEY_EXCHANGE_JWT_SECRET": "sample", "HYPERMESH_SERVICE_URL": "http://plane"}
+            for value in (None, " "):
+                if value is None:
+                    del env[name]
+                else:
+                    env[name] = value
+                result = subprocess.run([sys.executable, *service["entrypoint"][1:]],
+                                        env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stderr.strip(), "Missing AIuditor settings: " + name)
+
+    def test_aiuditor_machine_authority(self):
+        model = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())
+        service = model["services"]["aiuditor"]
+        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator", "AIUDITOR_DATABASE_AUTH": "compose"})
+        self.assertTrue(service["env_file"][0].endswith("/aiuditor.env"))
+        self.assertIn("AIUDITOR_IMAGE:?", service["image"])
+        self.assertFalse(service.get("ports"))
+        self.assertEqual(set(service["networks"]), {"aiuditor-db", "aiuditor-plane"})
+        self.assertIn("/ready", service["healthcheck"]["test"][-1])
+
     def test_api_keys_proxy_uses_plane_without_database_or_host_ports(self):
         model = yaml.safe_load((PRESETS / "compose.api-keys.yaml").read_text())
         proxy = model["services"]["api-keys"]
@@ -81,7 +105,7 @@ class EnterpriseBundles(TestCase):
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.api-keys.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.api-keys.yaml", "compose.aiuditor.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
                       "compose.ai.yaml", "compose.turn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))

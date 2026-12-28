@@ -48,7 +48,7 @@ class ServiceRequirementsTests(TestCase):
             with self.subTest(service=item["name"]):
                 doc = yaml.safe_load((docs / item["detail"]).read_text())
                 settings = {row["name"]: row for row in doc["requirements"]}
-                if item["name"] == "plane":
+                if item["name"] in {"plane", "aiuditor"}:
                     self.assertIs(settings["DATABASE_URL"]["required"], True)
                 else:
                     self.assertTrue(settings.keys().isdisjoint({

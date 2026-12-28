@@ -392,3 +392,24 @@ For TEST only, include `compose.api-keys.yaml` with `compose.spanopticon.yaml`, 
 Edge and Gateway can use `http://api-keys:8000` on the Compose network.
 The proxy forwards caller credentials to Plane, which owns key persistence.
 The health check measures proxy liveness only.
+
+### AIuditor
+
+Include the release fragment `compose.aiuditor.yaml` and set `AIUDITOR_IMAGE`.
+Attach Plane and Edge to `aiuditor-plane` and the database server to
+`aiuditor-db`. Supply the [AIuditor environment](service-requirements/aiuditor.yaml)
+under `SPANOPTICON_CONFIG_DIR`. Only AIuditor receives its PostgreSQL URL.
+Use a dedicated `aiuditor` database with a writable public schema for native
+startup migrations. The full operator API keeps machine identities, replay
+protection and revocations there. The `/ready` probe checks SQL connectivity
+and authorization.
+
+Set `API_KEY_EXCHANGE_JWT_SECRET` in `aiuditor.env` to the issuer's tenant
+session signing secret. The fragment checks this and `HYPERMESH_SERVICE_URL`
+before startup. Set `AIUDITOR_REQUIRED_WRITER=private` in `plane.env` to
+match the operator role for onboarding and certification.
+
+Share a dedicated `AIUDITOR_INTERNAL_TOKEN` between Plane and AIuditor.
+Set Plane's `AIUDITOR_SERVICE_URL` and Edge's `CPEDGE_AIUDITOR_SERVICE_URL`
+to `http://aiuditor:8000`. Use `HYPERMESH_SERVICE_URL=http://plane:8000`
+for the reverse HTTP connection. Verify fresh Host heartbeats after enrollment.

@@ -15,6 +15,7 @@ guide.
 - `compose.s3rch.yaml` (no services; static s3r.ch pairs with `compose.spanopticon.yaml`)
 - `compose.s3rch-peer.yaml` (tenant Gun peer and public snapshot)
 - `compose.api-keys.yaml` ([TEST API Keys proxy](api-keys.yaml))
+- `compose.aiuditor.yaml` ([machine identity authority](aiuditor.yaml))
 - `compose.pricing.yaml` and `compose.coturn.yaml` (optional site services)
 
 Each service entry points at a detail file (`<service>.yaml`) in this directory.
