@@ -90,6 +90,7 @@ class FixtureTests(unittest.TestCase):
     @patch.object(stage, "read_secret", return_value="{}")
     @patch.object(stage, "login", return_value="fresh")
     def test_identity_only(self, login, read, validate, observe, gate):
+        self.fixture["runtime"]["gateway_control_key"] = stage.CONTROL_SLOT
         validate.return_value = {"binding": {"version": 2, "oidc": self.fixture["identities"][0]},
                                  "owner": {"tenant_id": "tenant"}}
         root = self.resolve()
@@ -97,3 +98,18 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual({c.args[0] for c in read.call_args_list},
                          {self.fixture["runtime"][key] for key in stage.BASE})
         self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in root.iterdir()))
+
+    @patch.object(stage, "read_secret")
+    def test_control_slot_and_prefix(self, read):
+        renter = "a" * 16 + "." + "b" * 43
+        with self.assertRaises(ValueError):
+            stage.control_key({"gateway_control_key": "other"}, renter)
+        read.assert_not_called()
+        names = {"gateway_control_key": stage.CONTROL_SLOT}
+        for invalid in (renter, renter[:-1] + "c", "bad"):
+            read.return_value = invalid
+            with self.assertRaises(ValueError):
+                stage.control_key(names, renter)
+        read.return_value = "c" * 16 + "." + "d" * 43
+        self.assertEqual(stage.control_key(names, renter), read.return_value)
+        read.assert_called_with(stage.CONTROL_SLOT)
