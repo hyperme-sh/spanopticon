@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -22,9 +23,17 @@ def address(value):
     return str(ipaddress.IPv4Address(host))
 
 
+def _banner_timeout(error):
+    return (error.returncode == 255 and not error.stdout and
+            (error.stderr or "").splitlines() == [
+                "Connection timed out during banner exchange",
+                "Connection to UNKNOWN port 65535 timed out",
+            ])
+
+
 def remote_probe(env, name, *, startup_input=None):
     """Both hops use pinned keys. The router relays only to the TEST guest."""
-    options = {"stdin": subprocess.DEVNULL}
+    options = {"stdin": subprocess.DEVNULL, "stderr": subprocess.PIPE}
     if startup_input is not None:
         if name not in ("startup-user", "startup-auth", "startup-acl") or len(startup_input.encode()) > 256:
             raise ValueError("Invalid startup transport")
@@ -56,9 +65,20 @@ Host span-test
     HostKeyAlias span-test
     ProxyCommand /usr/bin/ssh -F ./config span-router relay
 """)
+        command = ["/usr/bin/ssh", "-F", "./config", "span-test", name]
+        try:
+            return subprocess.check_output(
+                command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85, **options,
+            )
+        except subprocess.CalledProcessError as error:
+            if startup_input is not None:
+                raise
+            if not _banner_timeout(error):
+                sys.stderr.write(error.stderr or "")
+                raise
+        print("TEST SSH banner timed out before probe execution. Retrying once.", file=sys.stderr)
         return subprocess.check_output(
-            ["/usr/bin/ssh", "-F", "./config", "span-test", name], cwd=root,
-            env={"PATH": os.defpath}, text=True, timeout=85, **options,
+            command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85, stdin=subprocess.DEVNULL,
         )
 
 

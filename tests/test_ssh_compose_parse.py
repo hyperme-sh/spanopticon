@@ -1,6 +1,7 @@
 """Compose status parsing for TEST plane SSH probes."""
 import json
 import unittest
+import subprocess
 from unittest.mock import call, patch
 
 from scripts.test_vm_nightly import ssh_compose
@@ -22,6 +23,28 @@ class SshComposeParseTests(unittest.TestCase):
         with patch.object(ssh_compose.subprocess, "check_output", side_effect=transport):
             directory = ssh_compose.remote_compose_ps(env)
         self.assertFalse(directory.exists())
+
+    def test_only_retry_initial_banner_timeout(self):
+        env = dict(STACKS_TEST_SSH_TARGET="azureuser@192.0.2.1",
+                   STACKS_TEST_JUMP_HOST="azureuser@192.0.2.2",
+                   TEST_SSH_KEY="fixture", STACKS_TEST_KNOWN_HOSTS="pins")
+        message = "Connection timed out during banner exchange\nConnection to UNKNOWN port 65535 timed out\n"
+        timeout = subprocess.CalledProcessError(255, "ssh", output="", stderr=message)
+        with patch.object(subprocess, "check_output", side_effect=[timeout, "ok"]) as run:
+            self.assertEqual(ssh_compose.remote_probe(env, "pricing-http"), "ok")
+            self.assertEqual(run.call_args_list[0].args, run.call_args_list[1].args)
+        with patch.object(subprocess, "check_output", side_effect=timeout) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                ssh_compose.remote_probe(env, "pricing-http")
+            self.assertEqual(run.call_count, 2)
+        for code, output, diagnostic, data in (
+                (255, "", message, "proof"), (1, "", message, None),
+                (255, "started", message, None), (255, "", "Permission denied", None)):
+            failure = subprocess.CalledProcessError(code, "ssh", output=output, stderr=diagnostic)
+            with patch.object(subprocess, "check_output", side_effect=failure) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    ssh_compose.remote_probe(env, "startup-user" if data else "pricing-http", startup_input=data)
+                run.assert_called_once()
 
     def test_endpoint_cannot_inject_options(self):
         with self.assertRaises(ValueError):

@@ -35,3 +35,9 @@ checked the designated existing member and obtained a current ban decision
 from User. Missing operator prerequisites fail the check. This verifies
 authority without attempting device enrollment, approval or activation.
 See the [startup architecture](https://github.com/hyperme-sh/docs/blob/main/architecture/startup-consumers.md).
+
+The shared SSH helper retries an input-free probe once when OpenSSH exits
+255 with no stdout and the exact two-line proxy banner timeout before the
+guest session starts. Both attempts use the same pinned configuration.
+Owner submissions with stdin, authentication failures, ambiguous connection
+losses and failed probe results propagate immediately.
