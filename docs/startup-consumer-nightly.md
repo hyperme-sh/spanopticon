@@ -53,7 +53,7 @@ Strix Halo mapping remains deferred.
 ## Portal TEST browser
 
 The identity job reports the last fixed owner or phase on failure. Consumer
-staging refuses unpublished targets before reading credentials or starting login.
+staging checks target metadata before requesting broker or observer tokens.
 
 The independent `portal-keycloak-browser` job in `startup-nightly.yml` uses
 the same VPN scheduler authorization and restricted TEST runner as the startup
@@ -73,3 +73,12 @@ a code. The dashboard session must match the declared subject. Sign-out must
 clear the Portal session and a silent Keycloak request must return login_required.
 The log identifies the first failing stage without URLs, page contents or traces.
 A readiness or handoff failure does not establish a callback failure.
+
+## Disposable TEST records
+
+After scheduler authorization and owner mapping validation, staging reads
+the renter credential and its public target fields in one Key Vault response.
+Infra publishes each field under a `startup_` tag on that credential version.
+Explicit fixture targets must agree with any published metadata. Missing or
+inconsistent identifiers fail staging. The existing owner and Gateway checks
+still verify real records, scoped catalog visibility and foreign isolation.

@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
 from scripts.startup_nightly import stage_fixtures as stage
 
@@ -23,6 +24,32 @@ class FixtureTests(unittest.TestCase):
             "origins": {k: "https://api.test.hyperme.sh" for k in ("auth", "acl", "keys", "marketplace", "plane", "gateway")}
         }
         self.fixture["origins"]["user"] = "https://user.test.hyperme.sh"
+
+    @patch.object(stage.subprocess, "run")
+    def test_version_bound_consumer_targets(self, run):
+        org = str(uuid4())
+        mapping = {"binding": {"platform_admin": {"one": True, "two": False},
+                               "organizations": {"one": {"organization_id": org, "tenant_id": str(uuid4())}}}}
+        fields = dict(organization_id=org, key_id=str(uuid4()), listing_id=str(uuid4()),
+                      lease_id=str(uuid4()), foreign_tenant_id=str(uuid4()), key_prefix="a"*16,
+                      catalog_id="selected", foreign_catalog_id="other")
+        key = "a"*16 + "." + "b"*43
+        tags = {"startup_" + k: v for k, v in fields.items()}
+        def resolve(metadata, value=key):
+            run.return_value = Mock(stdout=json.dumps(dict(key=value, metadata=metadata)))
+            return stage.consumer_record(self.fixture, mapping)
+
+        self.assertEqual(resolve(tags), (fields, key))
+        run.assert_called_once()
+        self.assertNotIn(key, str(run.call_args))
+        for invalid in (None, {}, tags | {"extra": "unknown"}, tags | {"startup_key_prefix": "c"*16},
+                        tags | {"startup_foreign_catalog_id": "selected"}):
+            with self.assertRaises(ValueError):
+                resolve(invalid)
+        self.fixture["targets"] = fields
+        self.assertEqual(resolve(None), (fields, key))
+        with self.assertRaises(ValueError):
+            resolve(tags | {"startup_listing_id": str(uuid4())})
 
     def resolve(self):
         return stage.stage({**self.env, "STARTUP_TEST_FIXTURES": json.dumps(self.fixture)})
