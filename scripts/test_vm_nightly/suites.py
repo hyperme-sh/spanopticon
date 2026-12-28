@@ -105,6 +105,12 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
+    if suite == "payment-usage":
+        if remote_probe(env, suite) != "usage-replay-isolated\n":
+            raise ValueError("Unexpected TEST usage result")
+        status = "replay-and-isolation"
+        print(json.dumps({"suite": suite, "coverage": status}))
+        return status
     if suite == "keycloak-health":
         keycloak_health(env)
     elif suite == "plane-health":
