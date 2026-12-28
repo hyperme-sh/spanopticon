@@ -13,6 +13,7 @@ async def check(client, *, tenant, provider, external_key):
             raise AssertionError(f"Organization {method} expected {status}, got {reply.status_code}")
         if status in (200, 201):
             return reply.json()
+        return None
 
     name = "org-" + uuid4().hex
     org = await call("POST", root, 201, json={"legal_name": name})
