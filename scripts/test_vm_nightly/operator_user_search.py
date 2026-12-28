@@ -20,3 +20,13 @@ async def check(client, *, tenant, user, email, ban):
                     or active["subject_kind"] != "user" or active["subject_id"] != user
                     or active["active"] is not True or active["lifted_at"] is not None):
                 raise AssertionError("Unexpected directory subject or ban")
+
+
+async def check_organization(client, *, tenant, organization, legal_name):
+    """Read a uniquely named fixture through the operator organization directory."""
+    expected = dict(tenant_id=str(UUID(tenant)), id=str(UUID(organization)), legal_name=legal_name)
+    reply = await client.get("/api/v1/operator/directory/organizations",
+                             headers={"X-Tenant-ID": expected["tenant_id"]},
+                             params={"q": legal_name}, follow_redirects=False)
+    if reply.status_code != 200 or reply.json() != {"items": [expected]}:
+        raise AssertionError("Unexpected operator organization result")

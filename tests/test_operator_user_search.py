@@ -24,3 +24,17 @@ class DirectoryCase(IsolatedAsyncioTestCase):
         await run(user)
         with self.assertRaises(AssertionError):
             await run(str(uuid4()))
+
+    async def test_organization_scope(self):
+        from scripts.test_vm_nightly.operator_user_search import check_organization
+
+        client = AsyncMock()
+        tenant, org = str(uuid4()), str(uuid4())
+        reply = Mock(status_code=200)
+        client.get.return_value = reply
+        row = dict(id=org, tenant_id=tenant, legal_name="North Lab")
+        reply.json.return_value = dict(items=[row])
+        await check_organization(client, tenant=tenant, organization=org, legal_name="North Lab")
+        row["tenant_id"] = str(uuid4())
+        with self.assertRaises(AssertionError):
+            await check_organization(client, tenant=tenant, organization=org, legal_name="North Lab")

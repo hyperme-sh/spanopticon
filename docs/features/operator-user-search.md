@@ -5,3 +5,8 @@ covers [Plane directory search](https://github.com/hyperme-sh/plane/pull/156).
 Supply an authorized full User client, isolated tenant, unique fixture email,
 user ID and active ban ID to `scripts.test_vm_nightly.operator_user_search.check`.
 It reads two pages without creating or lifting a ban.
+
+For [operator organization search](https://github.com/hyperme-sh/plane/pull/164),
+call `check_organization` with the same authorized client, tenant, organization
+ID and a legal name unique under substring search. It verifies the complete
+public result without recording organization details.
