@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { ownerRoster } from "./squad-owner.mjs";
 
 export function desktop(session) {
-  const { browser, actors } = session;
+  const { context, actors } = session;
   let child;
   let closed;
   let panel;
@@ -106,7 +106,7 @@ export function desktop(session) {
       }
     },
     async createAndVerifyRoster() {
-      const { page, scope } = await ownerRoster(browser, actors);
+      const { page, scope } = await ownerRoster(context, actors);
       this.page = page;
       return scope;
     },

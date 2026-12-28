@@ -123,9 +123,8 @@ async function createAndRead(page, owner) {
 
 let stage = "browser setup";
 let progress = () => "";
-export async function ownerRoster(browser, actors, create = true) {
+export async function ownerRoster(context, actors, create = true) {
   if (actors.length !== 1 || !actors[0].username || !actors[0].password) throw Error();
-  const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   stage = "served revision";
@@ -181,7 +180,8 @@ async function main() {
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ headless: true });
   try {
-    await ownerRoster(browser, JSON.parse(readFileSync(0, "utf8")), process.argv[2] === "--create-and-read");
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await ownerRoster(context, JSON.parse(readFileSync(0, "utf8")), process.argv[2] === "--create-and-read");
     stage = "browser cleanup";
   } finally {
     await browser.close();
