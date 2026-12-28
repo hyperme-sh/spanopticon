@@ -18,6 +18,7 @@ from startup.consumer_nightly import validate_targets
 VAULT = "kv-fyber-eus2-cg47"
 ISSUER = "https://auth.test.hyperme.sh"
 BASE = {"user", "auth", "acl", "observer", "mapping_p384", "owner_password", "owner_otp"}
+CONTROL_SLOT = "test-fixture-startup-gateway-control-key"
 CONSUMERS = {"same_email_password", "same_email_otp", "consumer_key"}
 
 
@@ -58,6 +59,16 @@ def consumer_record(fixture, mapping):
     return targets, raw
 
 
+def control_key(names, renter):
+    if names.get("gateway_control_key") != CONTROL_SLOT:
+        raise ValueError("Gateway control undeclared")
+    raw = read_secret(CONTROL_SLOT)
+    if (not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw)
+            or raw.split(".")[0] == renter.split(".")[0]):
+        raise ValueError("Independent Gateway key required")
+    return raw
+
+
 def observe_token(secret):
     body = urlencode({"client_id": "startup-nightly-reader", "client_secret": secret,
                       "grant_type": "client_credentials"}).encode()
@@ -78,7 +89,7 @@ def stage(env):
         raise ValueError("Expected TEST topology")
     names = fixture["runtime"]
     expected = {k: "test-fixture-startup-" + k.replace("_", "-") for k in BASE | CONSUMERS}
-    if names != expected:
+    if names not in (expected, dict(expected, gateway_control_key=CONTROL_SLOT)):
         raise ValueError("Undeclared startup secrets")
     origins = fixture["origins"]
     if (set(fixture["consumers"]) != {"keys", "marketplace", "plane", "gateway"}
@@ -135,6 +146,13 @@ def stage(env):
                             targets=targets,
                             same_email_token_file=write("same_email", broker(1, "same_email")),
                             consumer_key_file=write("consumer_key", raw))
+            try:
+                control = control_key(names, raw)
+            except (ValueError, subprocess.SubprocessError):
+                # Preserve all other startup checks. Gateway requires a positive control.
+                print("startup-consumers: Gateway control unavailable", flush=True)
+            else:
+                document["gateway_control_file"] = write("gateway_control", control)
         write("consumers.json" if consumers else "fixture.json", json.dumps(document))
         return root
     except BaseException:

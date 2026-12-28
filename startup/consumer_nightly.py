@@ -21,6 +21,8 @@ from .contract import load, validate, fingerprint
 from .orchestrator import run, private_file
 from .nightly import exchange, load_fixture
 
+CONTROL_TENANT = "dc0c18ce-4f02-5cf7-9a0b-240d465d1ce9"
+
 CASES=('concurrent-restart','same-email-refusal','independent-grant-boundaries',
        'api-key-organization-isolation','marketplace-person-scope','plane-person-scope','gateway-key-scope')
 
@@ -210,6 +212,25 @@ class Context:
         with checked_stage("plane-foreign-denial"):
             code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
 
+    def gateway_control_checks(self):
+        with checked_stage("gateway-control-credential"):
+            assert CONTROL_TENANT not in (self.tenant, self.targets["foreign_tenant_id"])
+            control = private_file(self.fixture["gateway_control_file"]).decode().strip()
+            assert control and control not in (self.key, self.broker, self.other)
+        with checked_stage("gateway-control-model-list"):
+            code, models = self.get("gateway", "/v1/models", token=control, tenant=CONTROL_TENANT)
+            assert code == 200 and models["object"] == "list" and isinstance(models["data"], list)
+            ids = {item["id"] for item in models["data"]}
+        with checked_stage("gateway-control-override"):
+            reverse, _ = self.get("gateway", "/v1/models", token=control, tenant=self.tenant)
+            forward, _ = self.get("gateway", "/v1/models", token=self.key, tenant=CONTROL_TENANT)
+        return {
+            "gateway-control-visible": self.targets["foreign_catalog_id"] in ids,
+            "gateway-renter-hidden": self.targets["catalog_id"] not in ids,
+            "gateway-control-denial": reverse == 403,
+            "gateway-renter-denial": forward == 403,
+        }
+
     def gateway_key_scope(self):
         with checked_stage("gateway-capabilities"):
             code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
@@ -228,10 +249,17 @@ class Context:
             "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
             "gateway-selected-visible": self.targets['catalog_id'] in ids,
         }
+        try:
+            checks.update(self.gateway_control_checks())
+        except Exception:
+            # checked_stage already emitted a fixed stage name. Still report renter failures.
+            control_failed = True
+        else:
+            control_failed = False
         for stage, passed in checks.items():
             if not passed:
                 print(f"Startup consumer failed at {stage}", file=sys.stderr)
-        if not all(checks.values()):
+        if control_failed or not all(checks.values()):
             raise AssertionError("Gateway key scope verification failed")
 
 
