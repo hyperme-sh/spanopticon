@@ -70,7 +70,8 @@ class EnterpriseBundles(TestCase):
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml"))
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
+                      "compose.ai.yaml", "compose.turn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
                     for service in index["services"]:
@@ -91,6 +92,18 @@ class EnterpriseBundles(TestCase):
                 client.corrupt_archive = True
                 with self.assertRaisesRegex(ValueError, "digest or size differs"):
                     bundle.resolve(profile, TAG, client)
+
+    def test_optional_internal_apis(self):
+        for name in ("ai", "turn"):
+            model = yaml.safe_load((PRESETS / f"compose.{name}.yaml").read_text())
+            service = model["services"][name]
+            self.assertEqual(service["profiles"], [name])
+            self.assertTrue(service["image"].startswith("${" + name.upper() + "_IMAGE:"))
+            self.assertNotIn("ports", service)
+            self.assertIn("/api/v1/health/", service["healthcheck"]["test"][-1])
+        service = yaml.safe_load((PRESETS / "compose.turn.yaml").read_text())["services"]["turn"]
+        self.assertEqual(service["secrets"], ["turn_auth_secret"])
+        self.assertIn("/run/secrets/turn_auth_secret", service["command"][0])
 
     def test_only_the_main_publication_workflow_can_publish(self):
         with self.assertRaisesRegex(ValueError, "Only the main"):

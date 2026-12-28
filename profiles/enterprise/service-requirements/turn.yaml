@@ -1,0 +1,12 @@
+service: turn
+image: turn
+source_repo: hyperme-sh/turn
+requirements:
+  - name: TURN_IMAGE
+    delivery: environment
+    required: true
+    purpose: Select the published turn service image.
+  - name: OWNER_COMPOSE_SECRETS
+    delivery: environment
+    required: true
+    purpose: Directory containing turn_auth_secret readable by UID 65532.

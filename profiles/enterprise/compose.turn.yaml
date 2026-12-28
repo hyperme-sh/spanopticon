@@ -1,0 +1,25 @@
+services:
+  turn:
+    profiles: [turn]
+    image: "${TURN_IMAGE:?Set TURN_IMAGE}"
+    restart: unless-stopped
+    pull_policy: always
+    expose: ["8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    secrets: [turn_auth_secret]
+    entrypoint: ["/app/.venv/bin/python", "-c"]
+    command:
+      - |
+        import os
+        from pathlib import Path
+        os.environ["TURN_AUTH_SECRET"] = Path("/run/secrets/turn_auth_secret").read_text().strip()
+        from turn_service.main import main
+        main()
+secrets:
+  turn_auth_secret:
+    file: ${OWNER_COMPOSE_SECRETS:?Set OWNER_COMPOSE_SECRETS}/turn_auth_secret

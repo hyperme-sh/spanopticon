@@ -75,6 +75,16 @@ compose_files:
     services:
       pricing:
         detail: pricing.yaml
+  compose.ai.yaml:
+    path: profiles/enterprise/compose.ai.yaml
+    services:
+      ai:
+        detail: ai.yaml
+  compose.turn.yaml:
+    path: profiles/enterprise/compose.turn.yaml
+    services:
+      turn:
+        detail: turn.yaml
   compose.coturn.yaml:
     path: profiles/enterprise/compose.coturn.yaml
     services:
@@ -108,5 +118,9 @@ services:
     detail: s3rch-peer.yaml
   - name: pricing
     detail: pricing.yaml
+  - name: ai
+    detail: ai.yaml
+  - name: turn
+    detail: turn.yaml
   - name: coturn
     detail: coturn.yaml

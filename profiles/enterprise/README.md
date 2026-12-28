@@ -355,3 +355,32 @@ The generic bundle ships two independent additions. Neither starts by default.
   `OWNER_COMPOSE_SECRETS`. Configure authenticated allocations, peer restrictions,
   public address and relay bounds. Publish only the listener and relay ports
   required by the site and mount any configured TLS files read-only.
+
+## Optional AI and TURN APIs
+
+Include `compose.ai.yaml` or `compose.turn.yaml` only with a site overlay
+that supplies issuer, tenant, service addresses and Plane integration. Both
+APIs listen internally on port 8000. Use AI_IMAGE and TURN_IMAGE for the
+respective builds. Neither file changes the default service set.
+
+The TURN API issues credentials. The separate coturn relay owns the UDP ports.
+Mount the same relay credential as `turn_auth_secret` under OWNER_COMPOSE_SECRETS
+for UID 65532. Never include its contents in the Compose model.
+
+Each file declares its own Compose profile, `ai` or `turn`. Compose still
+interpolates required variables for included files before profile selection.
+Omit unused files entirely. The AI v0.2.0 and TURN v0.1.1 images open
+PostgreSQL on startup. A site using Plane for database access needs compatible
+service builds before enabling either profile.
+
+For Plane-compatible builds, the site supplies a private service env file.
+AI uses PLANE_AI_TOKEN for accounting, PLANE_AI_PURCHASE_TOKEN for recording
+verified purchases and AI_MARKETPLACE_EVENTS_TOKEN for incoming Marketplace
+deliveries. Plane sends usage with AI_EVENTS_PRODUCER_TOKEN. TURN machine grants
+use API_KEYS_INTERNAL_TOKEN for product keys and EVENTS_URL and TURN_EVENTS_TOKEN
+for allocation delivery. Do not put these values in the bundle.
+
+The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
+a funded test model and a tenant-bound product key. They check same-request
+replay, history, tenant isolation and relay expiry. Scheduling follows service
+activation. No TEST operation runs from a profile render.
