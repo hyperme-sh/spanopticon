@@ -1,0 +1,24 @@
+# Optional Plane compatibility proxy. Include alongside compose.spanopticon.yaml with Plane enabled.
+services:
+  api-keys:
+    image: "${API_KEYS_IMAGE:?Set API_KEYS_IMAGE}"
+    pull_policy: always
+    restart: unless-stopped
+    depends_on: [plane]
+    expose: ["8000"]
+    environment:
+      API_KEYS_PLANE_PROXY_ONLY: "1"
+      PLANE_SERVICE_URL: http://plane:8000
+    healthcheck:
+      test:
+        - CMD
+        - /opt/runtime/bin/python
+        - -I
+        - -c
+        - >-
+          import json, urllib.request;
+          response = urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3);
+          raise SystemExit(json.load(response).get('status') != 'Ok')
+      interval: 5s
+      timeout: 4s
+      retries: 12

@@ -384,3 +384,11 @@ The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
 a funded test model and a tenant-bound product key. They check same-request
 replay, history, tenant isolation and relay expiry. Scheduling follows service
 activation. No TEST operation runs from a profile render.
+
+### Optional API Keys proxy
+
+Include `compose.api-keys.yaml` with `compose.spanopticon.yaml`, enable the
+`plane` profile and supply `API_KEYS_IMAGE` with the API Keys service tag.
+Edge and Gateway can use `http://api-keys:8000` on the Compose network.
+The proxy forwards caller credentials to Plane, which owns key persistence.
+The health check measures proxy liveness only.
