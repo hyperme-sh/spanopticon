@@ -38,6 +38,17 @@ class LocalLayout:
 
 
 class EnterpriseBundles(TestCase):
+    def test_api_keys_proxy_uses_plane_without_database_or_host_ports(self):
+        model = yaml.safe_load((PRESETS / "compose.api-keys.yaml").read_text())
+        proxy = model["services"]["api-keys"]
+        self.assertEqual(proxy["depends_on"], ["plane"])
+        self.assertEqual(proxy["environment"], {
+            "API_KEYS_PLANE_PROXY_ONLY": "1", "PLANE_SERVICE_URL": "http://plane:8000",
+        })
+        self.assertFalse(proxy.get("ports") or proxy.get("secrets") or proxy.get("env_file"))
+        self.assertIn("/api/v1/health/", proxy["healthcheck"]["test"][-1])
+
+
     PUBLICATION_ENV = {
         "GITHUB_REPOSITORY": "hyperme-sh/spanopticon",
         "GITHUB_REF": "refs/heads/main",
@@ -70,7 +81,7 @@ class EnterpriseBundles(TestCase):
                     if profile == "s3rch":
                         expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.api-keys.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
                       "compose.ai.yaml", "compose.turn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
