@@ -41,11 +41,12 @@ class EnterpriseBundles(TestCase):
     def test_aiuditor_machine_authority(self):
         model = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())
         service = model["services"]["aiuditor"]
-        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator", "AIUDITOR_MACHINE_ONLY": "1"})
+        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator", "AIUDITOR_DATABASE_AUTH": "compose"})
         self.assertTrue(service["env_file"][0].endswith("/aiuditor.env"))
         self.assertIn("AIUDITOR_IMAGE:?", service["image"])
         self.assertFalse(service.get("ports"))
-        self.assertIn("/api/v1/health/", service["healthcheck"]["test"][-1])
+        self.assertEqual(set(service["networks"]), {"aiuditor-db", "aiuditor-plane"})
+        self.assertIn("/ready", service["healthcheck"]["test"][-1])
 
     def test_api_keys_proxy_uses_plane_without_database_or_host_ports(self):
         model = yaml.safe_load((PRESETS / "compose.api-keys.yaml").read_text())

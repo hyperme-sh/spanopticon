@@ -393,15 +393,18 @@ Edge and Gateway can use `http://api-keys:8000` on the Compose network.
 The proxy forwards caller credentials to Plane, which owns key persistence.
 The health check measures proxy liveness only.
 
-### Host machine identity
+### AIuditor
 
-Attach Plane and Edge to the internal `aiuditor-plane` network.
 Include the release fragment `compose.aiuditor.yaml` and set `AIUDITOR_IMAGE`.
-Supply the [AIuditor environment](service-requirements/aiuditor.yaml) under
-`SPANOPTICON_CONFIG_DIR`. Use a release with Plane-backed machine identity support.
-Set `AIUDITOR_MACHINE_PLANE_URL` to `http://plane:8000` and share a dedicated
-`AIUDITOR_MACHINE_PLANE_TOKEN` with Plane for state operations. Plane owns
-the database and migrations. Set the same dedicated `AIUDITOR_INTERNAL_TOKEN` in Plane and
-AIuditor only. Set Plane's `AIUDITOR_SERVICE_URL` and Edge's
-`CPEDGE_AIUDITOR_SERVICE_URL` to `http://aiuditor:8000` for discovery and
-renewal. Verify fresh Host heartbeats after enrollment.
+Attach Plane and Edge to `aiuditor-plane` and the database server to
+`aiuditor-db`. Supply the [AIuditor environment](service-requirements/aiuditor.yaml)
+under `SPANOPTICON_CONFIG_DIR`. Only AIuditor receives its PostgreSQL URL.
+Use a dedicated `aiuditor` database with a writable public schema for native
+startup migrations. The full operator API keeps machine identities, replay
+protection and revocations there. The `/ready` probe checks SQL connectivity
+and authorization.
+
+Share a dedicated `AIUDITOR_INTERNAL_TOKEN` between Plane and AIuditor.
+Set Plane's `AIUDITOR_SERVICE_URL` and Edge's `CPEDGE_AIUDITOR_SERVICE_URL`
+to `http://aiuditor:8000`. Use `HYPERMESH_SERVICE_URL=http://plane:8000`
+for the reverse HTTP connection. Verify fresh Host heartbeats after enrollment.

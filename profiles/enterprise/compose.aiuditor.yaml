@@ -1,5 +1,7 @@
-# Machine credential authority for the Plane and Edge on this network.
+# Full AIuditor API with its own PostgreSQL database.
 networks:
+  aiuditor-db:
+    internal: true
   aiuditor-plane:
     internal: true
 services:
@@ -8,20 +10,20 @@ services:
     pull_policy: always
     restart: unless-stopped
     expose: ["8000"]
-    networks: [aiuditor-plane]
+    networks: [aiuditor-plane, aiuditor-db]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
     environment:
       AIUDITOR_ROLE: operator
-      AIUDITOR_MACHINE_ONLY: "1"
+      AIUDITOR_DATABASE_AUTH: compose
     healthcheck:
       test:
         - CMD
         - /app/.venv/bin/python
         - -c
         - >-
-          import socket, urllib.request;
-          urllib.request.urlopen(f'http://{socket.gethostname()}:8000/api/v1/health/', timeout=3).close()
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()
       interval: 5s
       timeout: 4s
       retries: 12

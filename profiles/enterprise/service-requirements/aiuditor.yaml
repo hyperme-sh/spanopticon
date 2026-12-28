@@ -5,23 +5,24 @@ compose:
   env_file: ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
   compose_environment:
     AIUDITOR_ROLE: operator
+    AIUDITOR_DATABASE_AUTH: compose
 requirements:
-  - name: AIUDITOR_MACHINE_ONLY
+  - name: AIUDITOR_DATABASE_AUTH
     delivery: environment
     required: true
-    purpose: Compose selects the local Host authority without SQL startup.
+    purpose: Validate the full service environment before schema startup.
   - name: AIUDITOR_IMAGE
     delivery: environment
     required: true
     purpose: Select the released AIuditor image.
-  - name: AIUDITOR_MACHINE_PLANE_URL
+  - name: DATABASE_URL
     delivery: environment
     required: true
-    purpose: Reach the Plane machine state API on the private service network.
-  - name: AIUDITOR_MACHINE_PLANE_TOKEN
+    purpose: Connect only to the dedicated aiuditor PostgreSQL database using psycopg.
+  - name: HYPERMESH_SERVICE_URL
     delivery: environment
     required: true
-    purpose: Authenticate only AIuditor machine state operations on Plane.
+    purpose: Reach Plane over HTTP for Host and lease operations.
   - name: MARKETPLACE_TENANT_ID
     delivery: environment
     required: true
