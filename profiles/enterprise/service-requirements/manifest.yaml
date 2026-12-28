@@ -70,6 +70,11 @@ compose_files:
     services:
       s3rch-peer:
         detail: s3rch-peer.yaml
+  compose.api-keys.yaml:
+    path: profiles/enterprise/compose.api-keys.yaml
+    services:
+      api-keys:
+        detail: api-keys.yaml
   compose.pricing.yaml:
     path: profiles/enterprise/compose.pricing.yaml
     services:
@@ -116,6 +121,8 @@ services:
 
   - name: s3rch-peer
     detail: s3rch-peer.yaml
+  - name: api-keys
+    detail: api-keys.yaml
   - name: pricing
     detail: pricing.yaml
   - name: ai

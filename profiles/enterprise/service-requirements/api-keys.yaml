@@ -1,0 +1,16 @@
+service: api-keys
+image: api-keys-service
+source_repo: hyperme-sh/api-keys-service
+requirements:
+  - name: API_KEYS_IMAGE
+    delivery: environment
+    required: true
+    purpose: Select the published API Keys service image for the optional TEST proxy.
+  - name: API_KEYS_PLANE_PROXY_ONLY
+    delivery: environment
+    required: true
+    purpose: Compose sets this to "1" to forward requests without opening a database.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Compose sets this to http://plane:8000 on the shared network.
