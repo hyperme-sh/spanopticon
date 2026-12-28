@@ -133,18 +133,8 @@ def login(page, account):
         seed = base64.b32encode(bytes.fromhex(account["otp_seed"])).decode("ascii")
         otp.fill(pyotp.TOTP(seed).now())
         page.locator("#kc-login").click()
-    verify_callback(page, observed)
-
-
-def verify_callback(page, observed):
     with stage("portal-callback"):
-        try:
-            page.wait_for_url(lambda url: endpoint(url) == PORTAL + "/dashboard")
-        except Exception:
-            if "portal" in observed:
-                raise SystemExit("portal-keycloak-browser failed at dashboard-redirect") from None
-            raise
-    with stage("portal-callback-order"):
+        page.wait_for_url(lambda url: endpoint(url) == PORTAL + "/dashboard")
         require(observed == ["broker", "portal"])
 
 
