@@ -69,3 +69,40 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci_scheduler.report_failure
+
+  journey:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lease, squad]
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
+    environment: test
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 -m scripts.ci_scheduler.authorize
+      - name: Run ${{ matrix.suite }} journey
+        env:
+          SUITE: ${{ matrix.suite }}
+          JOURNEY_CONFIG: ${{ vars[format('TEST_{0}_JOURNEY', matrix.suite)] }}
+        run: |
+          set -eu
+          umask 077
+          work=$(mktemp -d "$RUNNER_TEMP/journey.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          export HOME="$work" XDG_RUNTIME_DIR="$work/runtime" LANG=C.UTF-8
+          mkdir "$XDG_RUNTIME_DIR"
+          unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XAUTHORITY XDG_CONFIG_HOME XDG_DATA_HOME
+          if [ "$SUITE" = squad ]; then
+            xvfb-run -a dbus-run-session -- node scripts/test_vm_nightly/hosted.mjs squad
+          else
+            node scripts/test_vm_nightly/hosted.mjs lease
+          fi

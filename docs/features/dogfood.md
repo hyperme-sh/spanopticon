@@ -1,0 +1,43 @@
+# Hosted journey evidence
+
+The lease journey takes a run-scoped adapter. Prepare reserves local tracking
+before signup. Cleanup reconciles only this run's resources, including an
+interrupted PaymentIntent, and must throw on failure. Adapters supply normalized
+usage units and an independently calculated expected amount in currency minor
+units. They keep prompts, responses, browser sessions and payment details out
+of reports. Each journey runs even if another failed.
+
+
+The Squad adapter owns a disposable desktop and one browser page. It tracks
+the created delegation before submitting it so cleanup can reconcile a lost
+response. Only this run's delegation may be revoked. The journey checks the
+admitted forum, bot and delegation and waits for the activity suffix from
+the status control. The adapter must drive the actual matching Zenity dialog
+and fail on refusal. Fixture coverage does not exercise the desktop.
+
+## Draft TEST runner contract
+
+The VPN-authorized nightly matrix runs the suites independently. Each uses a
+temporary home. Squad also gets Xvfb and a private D-Bus session with English
+Zenity, python3-pyatspi and the Visor TEST extension with its native host at
+/opt/spanopticon/test-journeys/owner.py. No operator display is
+used. Use TEST_LEASE_JOURNEY and TEST_SQUAD_JOURNEY for non-secret JSON
+configuration including service origins, account references and lab selection.
+
+The proposed runner modules /opt/spanopticon/test-journeys/{lease,squad}.mjs
+are **not provisioned**. Missing modules fail prepare or desktop before any
+write. Keep this draft out of the scheduled lane until both integrations exist.
+Their open(config) functions must return isolated sessions and unwind any
+partial setup on error. Do not pass credentials via workflow variables.
+
+* Lease needs fresh Portal signup/login and retirement, scoped Plane and
+  Gateway clients, enrollment readback, run-owned checkout reconciliation,
+  and independent usage and charge records. See leaseRun in hosted-lease.mjs.
+  The lab model must support USD card checkout. A hardware-only reservation,
+  quota reservation or startup grant cannot satisfy this check.
+* Squad needs a fresh actor and extension-enabled browser in the private
+  profile, a fresh Visor identity, an active assignment, an
+  authenticated assignment grant, grant readback and interrupted approval reconciliation.
+  See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
+  approval. Reconcile by the fresh forum and agent on ambiguous responses.
+  The static site needs to expose enrollment for that same forum.

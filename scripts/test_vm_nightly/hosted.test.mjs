@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { admit, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
+import { execute } from "./hosted.mjs";
+
+test("require the certified model on the selected selling lab host", () => {
+  const target = { hostId: "lab", model: "llama" };
+  const hosts = [{ device_id: "lab", certified: true, online: true, sell_state: "selling",
+    certified_catalog_ids: ["llama"] }];
+  const catalog = [{ id: "llama", certified: true }];
+  assert.equal(admit(catalog, hosts, target).model, "llama");
+  for (const change of [{ device_id: "other" }, { online: false }, { certified: false },
+    { sell_state: "paused" }, { certified_catalog_ids: ["other"] }]) {
+    assert.throws(() => admit(catalog, [{ ...hosts[0], ...change }], target));
+  }
+});
+
+test("refuse a live, misbound or incorrectly priced card quote", () => {
+  const offer = { status: "offered", billing_record_id: "billing", gross_cents: 18 };
+  const quote = { billing_record_id: "billing", currency: "usd", amount_cents: 18,
+    total_cents: 20, tax_cents: 2, payment_intent_id: "pi_example",
+    client_secret: "pi_example_secret_fixture", publishable_key: "pk_test_fixture" };
+  assert.equal(checkQuote(quote, offer), 20);
+  for (const change of [{ publishable_key: "pk_live_fixture" }, { billing_record_id: "other" },
+    { payment_intent_id: "pi_other" }, { total_cents: 21 }, { amount_cents: 19 }]) {
+    assert.throws(() => checkQuote({ ...quote, ...change }, offer));
+  }
+});
+
+test("reject substituted placement, exhausted polling and inconsistent token totals", async () => {
+  const lease = { id: "l", hostId: "lab", model: "a" };
+  const row = { id: "l", device_id: "lab", catalog_id: "a", status: "starting" };
+  assert.equal(await waitForLease(() => row, lease, "active", 1), false);
+  await assert.rejects(waitForLease(() => ({ ...row, device_id: "other" }), lease, "active", 1));
+  const call = async method => method === "GET" ? { data: [{ id: "a" }] } :
+    { usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 4 } };
+  await assert.rejects(gatewayResponse(call, lease));
+});
+
+test("unavailable runner owners fail separately without leaking errors", async () => {
+  for (const suite of ["lease", "squad"]) {
+    const events = [];
+    assert.equal(await execute(suite, () => { throw Error("private"); }, e => events.push(e)), false);
+    assert.deepEqual(events, [{ suite, step: suite === "lease" ? "prepare" : "desktop",
+      status: "failed" }, { suite, status: "failed" }]);
+  }
+});
+
+import { taskReceipt } from "./hosted-squad.mjs";
+
+test("static Squad receipts must belong to this agent, forum and Visor assignment", () => {
+  const result = { version: 1, desired: "running", task_id: "task", tenant_id: "tenant",
+    assignment_id: "assignment", bot_id: "bot", session_id: "session",
+    forum: { id: "forum", principal: "agent", kind: "local", source_task_id: "source" } };
+  const read = overrides => taskReceipt({ forum: "forum" },
+    { agent: "agent", botId: "bot", delegationId: "grant" },
+    { tenant: "tenant", id: "assignment", session: "session" },
+    { delegation_id: "grant", forum_id: "forum", source_task_id: "source" },
+    { ...result, ...overrides });
+  assert.equal(read({}).taskId, "task");
+  for (const change of [{ session_id: "other" }, { bot_id: "other" }, { tenant_id: "other" },
+    { assignment_id: "other" }, { forum: { ...result.forum, id: "other" } },
+    { forum: { ...result.forum, source_task_id: "other" } }]) assert.throws(() => read(change));
+});
+
+import { leaseRun } from "./hosted-lease.mjs";
+
+test("admission handoff uses the selected lab and independently observed revision", async () => {
+  const target = { model: "m", hostId: "lab", revisionId: "selected" };
+  const owner = {
+    plane: async (_, path) => path.endsWith("/catalog") ? [{ id: "m", certified: true }] :
+      [{ device_id: "lab", online: true, certified: true, sell_state: "selling",
+        certified_catalog_ids: ["m"] }],
+    enrolledLabHost: async () => true,
+    catalogRevision: async () => "selected",
+  };
+  const run = leaseRun(owner);
+  assert.equal((await run.findModel("renter", target)).revisionId, "selected");
+  owner.catalogRevision = async () => "different";
+  await assert.rejects(run.findModel("renter", target));
+  owner.enrolledLabHost = async () => false;
+  await assert.rejects(run.findModel("renter", target));
+});
