@@ -53,3 +53,10 @@ Both schedules require payment-obligations to return obligations-read-verified.
 The probe checks anonymous denial and an authenticated list for the existing
 TEST tenant. Empty lists are valid. Positive money projections and isolation
 are checked in Plane PostgreSQL CI. No transfer or new fixture is required.
+
+## Private bank journal
+
+Both schedules require payment-bank-journal to report bank-journal-miss-verified.
+Payment must reject an anonymous caller and return a scoped miss for the existing
+TEST commitment. Plane CI checks the positive projection. The probe does not
+create a payout, expose journal data to the scheduler or contact a provider.

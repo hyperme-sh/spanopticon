@@ -21,6 +21,7 @@ SUITE_NAMES = (
     "payment-lease",
     "payment-invoice",
     "payment-obligations",
+    "payment-bank-journal",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
