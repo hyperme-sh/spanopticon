@@ -75,6 +75,11 @@ compose_files:
     services:
       api-keys:
         detail: api-keys.yaml
+  compose.aiuditor.yaml:
+    path: profiles/enterprise/compose.aiuditor.yaml
+    services:
+      aiuditor:
+        detail: aiuditor.yaml
   compose.pricing.yaml:
     path: profiles/enterprise/compose.pricing.yaml
     services:
@@ -123,6 +128,8 @@ services:
     detail: s3rch-peer.yaml
   - name: api-keys
     detail: api-keys.yaml
+  - name: aiuditor
+    detail: aiuditor.yaml
   - name: pricing
     detail: pricing.yaml
   - name: ai

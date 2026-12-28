@@ -1,0 +1,23 @@
+# Machine credential authority for the Plane and Edge on this network.
+services:
+  aiuditor:
+    image: "${AIUDITOR_IMAGE:?Set AIUDITOR_IMAGE}"
+    pull_policy: always
+    restart: unless-stopped
+    expose: ["8000"]
+    env_file:
+      - ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
+    environment:
+      AIUDITOR_ROLE: operator
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3).close()
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 60s

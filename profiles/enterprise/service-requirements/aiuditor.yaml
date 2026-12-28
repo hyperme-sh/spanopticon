@@ -1,0 +1,24 @@
+service: aiuditor
+image: aiuditor
+source_repo: hyperme-sh/aiuditor
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
+  compose_environment:
+    AIUDITOR_ROLE: operator
+requirements:
+  - name: AIUDITOR_IMAGE
+    delivery: environment
+    required: true
+    purpose: Select the released AIuditor image.
+  - name: DATABASE_URL
+    delivery: environment
+    required: true
+    purpose: Connect to the isolated AIuditor PostgreSQL database.
+  - name: MARKETPLACE_TENANT_ID
+    delivery: environment
+    required: true
+    purpose: Match the marketplace tenant configured on Plane.
+  - name: AIUDITOR_INTERNAL_TOKEN
+    delivery: environment
+    required: true
+    purpose: Authenticate the local Plane for machine credential operations.
