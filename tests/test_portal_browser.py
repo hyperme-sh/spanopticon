@@ -54,6 +54,15 @@ class PortalBrowserTests(unittest.TestCase):
             with self.subTest(url=invalid), self.assertRaises(ValueError):
                 portal.broker_handoff(invalid)
 
+    def test_only_the_final_test_dashboard_completes_navigation(self):
+        final = portal.PORTAL + "/dashboard/hypermesh"
+        self.assertTrue(portal.is_dashboard(final))
+        self.assertTrue(portal.is_dashboard(final + "?tab=overview#content"))
+        for url in (portal.PORTAL + "/dashboard", portal.CALLBACK + "?code=example",
+                    final + "/account", "https://portal.hyperme.sh/dashboard/hypermesh"):
+            with self.subTest(url=url):
+                self.assertFalse(portal.is_dashboard(url))
+
     def test_only_expected_callback_with_code_counts(self):
         target = portal.CALLBACK
         self.assertTrue(portal.returned(target + "?code=example", target))

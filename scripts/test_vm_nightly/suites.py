@@ -105,6 +105,12 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
+    if suite == "payment-lease":
+        if remote_probe(env, suite) != "lease-access-verified\n":
+            raise ValueError("Unexpected TEST lease result")
+        status = "owner-denial-and-miss"
+        print(json.dumps({"suite": suite, "coverage": status}))
+        return status
     if suite == "payment-usage":
         if remote_probe(env, suite) != "usage-replay-isolated\n":
             raise ValueError("Unexpected TEST usage result")
@@ -126,7 +132,8 @@ def run_selected(selected, env: dict, workspace: Path, results: dict) -> int:
         try:
             results[name] = run_suite(name, env, workspace)
         except Exception as exc:
-            print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
+            print(json.dumps({"suite": name, "error": str(exc), "suites": results}, sort_keys=True))
             return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+    failed = "failed" in results.values()
+    print(json.dumps({"status": "failed" if failed else "passed", "suites": results}, sort_keys=True))
+    return int(failed)

@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_LEASE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read tenant-scoped lease payment evidence.
+    notes: Match Payment and Plane with a distinct credential for lease reads only.
   - name: PLANE_PAYMENT_USAGE_TOKEN
     delivery: environment
     required: false

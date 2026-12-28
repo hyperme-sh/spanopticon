@@ -48,6 +48,11 @@ provisioning, policy repair or shared-data reset in this harness.
 | plane-person-scope | Checkout resolves the reconciled renter; the existing lease matches person, organization and catalog, and foreign tenant selection is refused. |
 | gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. |
 
+After a valid model list, Gateway tenant denial runs even when the list is
+empty. The nightly reports a missing selected catalog, a visible foreign
+catalog and a failed tenant denial separately. Any of these fails the case.
+An empty list cannot qualify catalog isolation.
+
 Missing private inputs or owner readiness block dependent cases. Once the shared
 context is available, cases run independently, so one failure does not hide other
 outcomes. JUnit preserves passed, failed and blocked results separately. Diagnostic
@@ -76,7 +81,9 @@ A fresh context visits Portal /login, checks the Keycloak S256 handoff and
 selects the hidden TEST provider with `kc_idp_hint=startup-nightly` while
 preserving Portal’s query. It follows the upstream redirect, submits the
 operator form and completes broker OTP. Both authorization returns must carry
-a code. The dashboard session must match the declared subject. Sign-out must
+a code. The TEST Portal redirects the requested `/dashboard` to
+[`/dashboard/hypermesh`](https://github.com/hyperme-sh/controlplane-portal/blob/main/src/lib/hypermesh-navigation.ts).
+Wait for that page and verify the session matches the declared subject. Sign-out must
 clear the Portal session and a silent Keycloak request must return login_required.
 The log identifies the first failing stage without URLs, page contents or traces.
 A readiness or handoff failure does not establish a callback failure.
