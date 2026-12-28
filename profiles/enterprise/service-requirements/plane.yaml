@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_OBLIGATIONS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read allocated tenant obligations from Plane.
+    notes: Match Payment and Plane with a distinct credential for obligation reads only.
   - name: PLANE_PAYMENT_INVOICE_TOKEN
     delivery: environment
     required: false
