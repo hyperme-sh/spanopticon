@@ -1,0 +1,16 @@
+# Verification of delegated task reads
+
+For [HM-023](https://github.com/hyperme-sh/docs/blob/main/planning/roadmap.md),
+Spanopticon verifies the [Plane owner read](https://github.com/hyperme-sh/plane/blob/main/docs/features/squad-task-status.md).
+The synthetic JSON is copied from [Plane's contract fixture](https://github.com/hyperme-sh/plane/blob/13afb19a13dbe122547e49f8944e80c94f1a96a3/products/hypermesh/tests/fixtures/squad-task-status.json).
+
+PR CI checks the comparison helper with synthetic clients. This does not qualify
+either SDK. For cross-service verification supply independently installed clients,
+the admitted task ID, and a scoped state probe. Compare two reads each against the
+expected owner result, then repeat with wrong tenant, wrong forum and revoked
+delegation expecting the same opaque denial. Check assignment, revision, tasks,
+leases, charges and events after each read. Record SDK and negotiated protocol
+separately. Verify reconnect does not replay a call.
+
+Scheduled TEST results are non-gating. Cloudflare Code Mode remains untested
+until direct MCP works. Its separate comparison will use synthetic data only.
