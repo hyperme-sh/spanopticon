@@ -1,5 +1,6 @@
 """Scheduled startup consumers using declared existing TEST records only."""
 import base64
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -53,6 +54,16 @@ def claims(token):
     # actual Auth route verifying this token, never from decoding here.
     part=token.split('.')[1]
     return json.loads(base64.urlsafe_b64decode(part+'='*(-len(part)%4)))
+
+
+@contextmanager
+def checked_stage(name):
+    try:
+        yield
+    except Exception:
+        # Never emit server messages, exception text or request data.
+        print(f"Startup consumer failed at {name}", file=sys.stderr)
+        raise
 
 
 class Context:
@@ -184,24 +195,44 @@ class Context:
         code,_=self.get('marketplace',path,tenant=self.targets['foreign_tenant_id']);assert code==403
 
     def plane_person_scope(self):
-        code,principal=self.get('plane','/api/v1/hypermesh/checkout-principal')
-        assert code==200 and principal=={'tenant_id':self.tenant,'renter_user_id':self.person['person_id']}
-        code,leases=self.get('plane','/api/v1/hypermesh/leases')
-        assert code==200 and isinstance(leases,list)
-        selected=[r for r in leases if r['id']==self.targets['lease_id']]
-        assert len(selected)==1 and selected[0]['renter_organization_id']==self.targets['organization_id']
-        assert selected[0]['catalog_id']==self.targets['catalog_id']
-        assert all(r['tenant_id']==self.tenant and r['renter_user_id']==self.person['person_id'] for r in leases)
-        code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
+        with checked_stage("plane-checkout"):
+            code,principal=self.get('plane','/api/v1/hypermesh/checkout-principal')
+            assert code==200 and principal=={'tenant_id':self.tenant,'renter_user_id':self.person['person_id']}
+        with checked_stage("plane-lease-list"):
+            code,leases=self.get('plane','/api/v1/hypermesh/leases')
+            assert code==200 and isinstance(leases,list)
+        with checked_stage("plane-selected-lease"):
+            selected=[r for r in leases if r['id']==self.targets['lease_id']]
+            assert len(selected)==1 and selected[0]['renter_organization_id']==self.targets['organization_id']
+            assert selected[0]['catalog_id']==self.targets['catalog_id']
+        with checked_stage("plane-renter-isolation"):
+            assert all(r['tenant_id']==self.tenant and r['renter_user_id']==self.person['person_id'] for r in leases)
+        with checked_stage("plane-foreign-denial"):
+            code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
 
     def gateway_key_scope(self):
-        code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
-        assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
-        code,models=self.get('gateway','/v1/models',token=self.key)
-        assert code==200 and models['object']=='list'
-        ids=[m['id'] for m in models['data']]
-        assert self.targets['catalog_id'] in ids and self.targets['foreign_catalog_id'] not in ids
-        code,_=self.get('gateway','/v1/models',token=self.key,tenant=self.targets['foreign_tenant_id']);assert code==403
+        with checked_stage("gateway-capabilities"):
+            code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
+            assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
+        with checked_stage("gateway-model-list"):
+            code, models = self.get('gateway', '/v1/models', token=self.key)
+            assert code == 200 and models['object'] == 'list' and isinstance(models['data'], list)
+            ids = {model['id'] for model in models['data']}
+        # An empty catalog is a valid Gateway response. It must not suppress
+        # the tenant override check or qualify the active-catalog fixture.
+        with checked_stage("gateway-foreign-denial"):
+            code, _ = self.get('gateway', '/v1/models', token=self.key,
+                               tenant=self.targets['foreign_tenant_id'])
+        checks = {
+            "gateway-foreign-denial": code == 403,
+            "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
+            "gateway-selected-visible": self.targets['catalog_id'] in ids,
+        }
+        for stage, passed in checks.items():
+            if not passed:
+                print(f"Startup consumer failed at {stage}", file=sys.stderr)
+        if not all(checks.values()):
+            raise AssertionError("Gateway key scope verification failed")
 
 
 def execute_cases(context):
