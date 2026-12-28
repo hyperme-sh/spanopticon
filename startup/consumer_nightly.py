@@ -215,13 +215,24 @@ class Context:
             code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
             assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
         with checked_stage("gateway-model-list"):
-            code,models=self.get('gateway','/v1/models',token=self.key)
-            assert code==200 and models['object']=='list'
-        with checked_stage("gateway-model-visibility"):
-            ids=[m['id'] for m in models['data']]
-            assert self.targets['catalog_id'] in ids and self.targets['foreign_catalog_id'] not in ids
+            code, models = self.get('gateway', '/v1/models', token=self.key)
+            assert code == 200 and models['object'] == 'list' and isinstance(models['data'], list)
+            ids = {model['id'] for model in models['data']}
+        # An empty catalog is a valid Gateway response. It must not suppress
+        # the tenant override check or qualify the active-catalog fixture.
         with checked_stage("gateway-foreign-denial"):
-            code,_=self.get('gateway','/v1/models',token=self.key,tenant=self.targets['foreign_tenant_id']);assert code==403
+            code, _ = self.get('gateway', '/v1/models', token=self.key,
+                               tenant=self.targets['foreign_tenant_id'])
+        checks = {
+            "gateway-foreign-denial": code == 403,
+            "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
+            "gateway-selected-visible": self.targets['catalog_id'] in ids,
+        }
+        for stage, passed in checks.items():
+            if not passed:
+                print(f"Startup consumer failed at {stage}", file=sys.stderr)
+        if not all(checks.values()):
+            raise AssertionError("Gateway key scope verification failed")
 
 
 def execute_cases(context):

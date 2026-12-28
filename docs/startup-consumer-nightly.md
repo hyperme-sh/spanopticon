@@ -48,6 +48,11 @@ provisioning, policy repair or shared-data reset in this harness.
 | plane-person-scope | Checkout resolves the reconciled renter; the existing lease matches person, organization and catalog, and foreign tenant selection is refused. |
 | gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. |
 
+After a valid model list, Gateway tenant denial runs even when the list is
+empty. The nightly reports a missing selected catalog, a visible foreign
+catalog and a failed tenant denial separately. Any of these fails the case.
+An empty list cannot qualify catalog isolation.
+
 Missing private inputs or owner readiness block dependent cases. Once the shared
 context is available, cases run independently, so one failure does not hide other
 outcomes. JUnit preserves passed, failed and blocked results separately. Diagnostic

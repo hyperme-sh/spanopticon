@@ -196,3 +196,30 @@ class StageDiagnostics(unittest.TestCase):
         with redirect_stderr(output), self.assertRaises(ValueError):
             client.plane_person_scope()
         self.assertEqual(output.getvalue(), "Startup consumer failed at plane-checkout\n")
+
+    def test_gateway_catalog_and_tenant_failures_are_independent(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import Mock, call
+
+        for visible, status, failures in (
+            ([], 403, ['gateway-selected-visible']),
+            (['declared-model'], 200, ['gateway-foreign-denial']),
+            (['declared-model', 'other-model'], 403, ['gateway-foreign-hidden']),
+            (['other-model'], 401, ['gateway-foreign-denial', 'gateway-foreign-hidden',
+                                    'gateway-selected-visible']),
+        ):
+            with self.subTest(visible=visible, status=status):
+                client = context()
+                client.get = Mock(side_effect=[
+                    (200, {'api_key_scope_version': 1, 'require_key_scope': True}),
+                    (200, {'object': 'list', 'data': [{'id': item} for item in visible]}),
+                    (status, {'detail': 'private'}),
+                ])
+                output = StringIO()
+                with redirect_stderr(output), self.assertRaises(AssertionError):
+                    client.gateway_key_scope()
+                self.assertEqual(client.get.call_args, call(
+                    'gateway', '/v1/models', token=client.key, tenant=client.targets['foreign_tenant_id']))
+                self.assertEqual(output.getvalue().splitlines(),
+                                 ['Startup consumer failed at ' + stage for stage in failures])
