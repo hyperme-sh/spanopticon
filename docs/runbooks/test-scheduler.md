@@ -4,6 +4,10 @@ Use Bash and GitHub CLI with read access to Spanopticon Actions. Inspect
 existing runs only. The VPN scheduler owns dispatch and occurrence identity.
 Do not replay a scheduler payload, SSH to TEST or invoke the suites by hand.
 
+The pricing probe preserves first-attempt SSH diagnostics on stderr. Only
+an SSH banner timeout with exit 255 and empty stdout gets one retry.
+Host key and authentication failures remain visible.
+
 ## Select the three independent runs
 
 ```bash

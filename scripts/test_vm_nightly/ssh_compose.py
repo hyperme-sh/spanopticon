@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -59,15 +60,20 @@ Host span-test
         command = ["/usr/bin/ssh", "-F", "./config", "span-test", name]
         if name == "pricing-http":
             try:
-                return subprocess.check_output(
+                first = subprocess.run(
                     command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85,
-                    stderr=subprocess.PIPE, **options,
+                    capture_output=True, check=False, **options,
                 )
-            except subprocess.CalledProcessError as error:
-                if (error.returncode != 255 or error.output or
-                        "Connection timed out during banner exchange" not in (error.stderr or "").splitlines()):
-                    raise
-                print("Pricing SSH banner timed out. Retrying once.", flush=True)
+            except subprocess.TimeoutExpired as error:
+                if error.stderr:
+                    sys.stderr.write(error.stderr.decode(errors="replace"))
+                raise
+            sys.stderr.write(first.stderr)
+            if (first.returncode != 255 or first.stdout or
+                    "Connection timed out during banner exchange" not in first.stderr.splitlines()):
+                first.check_returncode()
+                return first.stdout
+            print("Pricing SSH banner timed out. Retrying once.", flush=True)
         return subprocess.check_output(
             command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85, **options,
         )
