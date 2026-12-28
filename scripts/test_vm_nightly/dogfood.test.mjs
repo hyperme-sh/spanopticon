@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leaseJourney, runJourneys } from "./dogfood.mjs";
+import { leaseJourney, runJourneys, squadJourney } from "./dogfood.mjs";
 
 async function fixture(overrides = {}) {
   const events = [];
@@ -51,4 +51,38 @@ test("partial creation and cleanup failures are reported independently", async (
   assert.deepEqual((await fixture({ active: () => false })).failures, ["lease-active"]);
   assert.deepEqual((await fixture({ findModel: () => ({ admitted: false }) })).failures, ["catalog"]);
   assert.deepEqual((await fixture({ infer: fail })).failures, ["gateway-response"]);
+});
+
+test("Squad uses the task returned by admission and revokes even after a refused prompt", async () => {
+  for (const approved of [true, false]) {
+    const calls = [];
+    const activity = "0123456789ab";
+    const page = {
+      getByRole: () => page,
+      click: () => calls.push("read"),
+      getByText: text => { assert.equal(text, activity); return page; },
+      waitFor() {},
+      innerText: () => "Status queued · Requested running · Activity " + activity,
+    };
+    const run = {
+      page,
+      createAndVerifyRoster: () => ({ owner: "owner", forum: "forum" }),
+      linkOwner: () => true,
+      enrollVisor: () => ({ agent: "visor", delegationId: "grant", botId: "bot" }),
+      delegate: (scope, agent) => ({ ...scope, ...agent, taskId: "task-" + activity,
+        sourceTaskId: "source", assignmentId: "assignment" }),
+      openOwnerSession() {},
+      approveDialog(id) {
+        assert.equal(id, activity);
+        if (!approved) throw Error("denied");
+      },
+      revokeCreatedDelegation: () => calls.push("revoke"),
+      close: () => calls.push("close"),
+    };
+    const passed = await runJourneys({
+      squad: step => squadJourney({ prepareDesktop: () => run }, step),
+    }, () => {});
+    assert.equal(passed, approved);
+    assert.deepEqual(calls, ["read", "revoke", "close"]);
+  }
 });

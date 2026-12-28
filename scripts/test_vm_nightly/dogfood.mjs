@@ -71,3 +71,46 @@ export async function runJourneys(journeys, report) {
   }
   return passed;
 }
+
+// Keep the roster, enrollment and delegation on the original browser page.
+export async function squadJourney(adapter, step) {
+  const run = await step("desktop", () => adapter.prepareDesktop());
+  try {
+    const scope = await step("owner-roster", async () => {
+      const created = await run.createAndVerifyRoster();
+      requireEvidence(created.owner && created.forum);
+      return created;
+    });
+    await step("account-link", async () => requireEvidence(await run.linkOwner(scope) === true));
+    try {
+      const agent = await step("agent-enrollment", async () => {
+        const enrollment = await run.enrollVisor(scope);
+        requireEvidence(enrollment.agent && enrollment.delegationId && enrollment.botId);
+        return enrollment;
+      });
+      const task = await step("task-delegation", async () => {
+        const admitted = await run.delegate(scope, agent);
+        requireEvidence(admitted.assignmentId && admitted.taskId && admitted.sourceTaskId &&
+          admitted.forum === scope.forum && admitted.delegationId === agent.delegationId &&
+          admitted.botId === agent.botId);
+        return admitted;
+      });
+      await step("owner-session", () => run.openOwnerSession(scope, agent, task));
+      await step("status", async () => {
+        const panel = run.page.getByRole("region", { name: "Delegated task", exact: true });
+        const activity = task.taskId.slice(-12);
+        requireEvidence(/^[a-f0-9]{12}$/.test(activity));
+        await panel.getByRole("button", { name: "Check status", exact: true }).click();
+        await run.approveDialog(activity);
+        const result = panel.getByRole("status");
+        await result.getByText(activity, { exact: true }).waitFor();
+        requireEvidence(/^Status (queued|delivered|completed|cancelled|failed|unknown) · Requested (running|paused|stopped) · Activity /.test(
+          (await result.innerText()).trim()));
+      });
+    } finally {
+      await step("agent-revocation", () => run.revokeCreatedDelegation(scope));
+    }
+  } finally {
+    await step("desktop-cleanup", () => run.close());
+  }
+}
