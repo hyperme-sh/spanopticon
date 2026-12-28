@@ -23,6 +23,7 @@ SUITE_NAMES = (
     "payment-obligations",
     "payment-bank-journal",
     "payment-refund-journal",
+    "payment-transfer-journal",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",

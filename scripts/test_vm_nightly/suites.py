@@ -105,15 +105,10 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
-    if suite == "payment-refund-journal":
-        if remote_probe(env, suite) != "refund-journal-miss-verified\n":
-            raise ValueError("Unexpected TEST refund journal result")
-        status = "denial-and-journal-miss"
-        print(json.dumps({"suite": suite, "coverage": status}))
-        return status
-    if suite == "payment-bank-journal":
-        if remote_probe(env, suite) != "bank-journal-miss-verified\n":
-            raise ValueError("Unexpected TEST bank journal result")
+    if suite in ("payment-refund-journal", "payment-bank-journal", "payment-transfer-journal"):
+        kind = suite.split("-")[1]
+        if remote_probe(env, suite) != f"{kind}-journal-miss-verified\n":
+            raise ValueError(f"Unexpected TEST {kind} journal result")
         status = "denial-and-journal-miss"
         print(json.dumps({"suite": suite, "coverage": status}))
         return status

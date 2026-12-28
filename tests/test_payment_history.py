@@ -29,27 +29,19 @@ class PaymentHistoryTests(unittest.TestCase):
                     suites.payment_history({})
                 self.assertEqual(output.getvalue(), "")
 
-    def test_internal_refund_journal_requires_denial_and_journal_miss(self):
-        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
-            self.assertEqual(schedule.count("payment-refund-journal"), 1)
-        with patch.object(suites, "remote_probe", return_value="refund-journal-miss-verified\n") as probe:
-            self.assertEqual(suites.run_suite("payment-refund-journal", {}, Path(".")), "denial-and-journal-miss")
-            probe.assert_called_once_with({}, "payment-refund-journal")
-            for reply in ("ok\n", "history-detail\n", "refund-journal-miss-verified\nprivate"):
-                probe.return_value = reply
-                with self.assertRaisesRegex(ValueError, "^Unexpected TEST refund journal result$"):
-                    suites.run_suite("payment-refund-journal", {}, Path("."))
-
-    def test_internal_bank_journal_requires_denial_and_journal_miss(self):
-        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
-            self.assertEqual(schedule.count("payment-bank-journal"), 1)
-        with patch.object(suites, "remote_probe", return_value="bank-journal-miss-verified\n") as probe:
-            self.assertEqual(suites.run_suite("payment-bank-journal", {}, Path(".")), "denial-and-journal-miss")
-            probe.assert_called_once_with({}, "payment-bank-journal")
-            for reply in ("ok\n", "history-detail\n", "bank-journal-miss-verified\nprivate"):
-                probe.return_value = reply
-                with self.assertRaisesRegex(ValueError, "^Unexpected TEST bank journal result$"):
-                    suites.run_suite("payment-bank-journal", {}, Path("."))
+    def test_journals_require_denial_and_matching_scoped_miss(self):
+        for kind in ("bank", "refund", "transfer"):
+            suite = f"payment-{kind}-journal"
+            expected = f"{kind}-journal-miss-verified\n"
+            for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+                self.assertEqual(schedule.count(suite), 1)
+            with patch.object(suites, "remote_probe", return_value=expected) as probe:
+                self.assertEqual(suites.run_suite(suite, {}, Path(".")), "denial-and-journal-miss")
+                probe.assert_called_once_with({}, suite)
+                for reply in ("ok\n", "history-detail\n", expected + "private", "other-journal-miss-verified\n"):
+                    probe.return_value = reply
+                    with self.assertRaisesRegex(ValueError, f"^Unexpected TEST {kind} journal result$"):
+                        suites.run_suite(suite, {}, Path("."))
 
     def test_internal_obligations_requires_denial_and_tenant_list(self):
         for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
@@ -97,7 +89,10 @@ class PaymentHistoryTests(unittest.TestCase):
 
     def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
-        consumers = {"PLANE_PAYMENT_REFUND_JOURNAL_TOKEN": set(), "PLANE_PAYMENT_BANK_JOURNAL_TOKEN": set(), "PLANE_PAYMENT_OBLIGATIONS_TOKEN": set(), "PLANE_PAYMENT_INVOICE_TOKEN": set(), "PLANE_PAYMENT_LEASE_TOKEN": set(), "PLANE_PAYMENT_HISTORY_TOKEN": set(), "PLANE_PAYMENT_USAGE_TOKEN": set()}
+        consumers = {f"PLANE_PAYMENT_{role}_TOKEN": set() for role in (
+            "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
+            "INVOICE", "LEASE", "HISTORY", "USAGE",
+        )}
         for path in docs.glob("*.yaml"):
             for item in yaml.safe_load(path.read_text()).get("requirements", []):
                 if item["name"] in consumers:

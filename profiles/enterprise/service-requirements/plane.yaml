@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_TRANSFER_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease transfer journal.
+    notes: Match Payment and Plane with a distinct credential for transfer journal reads only.
   - name: PLANE_PAYMENT_REFUND_JOURNAL_TOKEN
     delivery: environment
     required: false
