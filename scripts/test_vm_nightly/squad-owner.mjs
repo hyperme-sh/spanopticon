@@ -1,5 +1,5 @@
 import { deepStrictEqual } from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { firstEnrollment } from "./sea-first-login.mjs";
@@ -89,6 +89,68 @@ async function requireSuccess(response) {
   throw Error();
 }
 
+// Same length-prefixed signing payload as Plane squad_sociacl.delegation_id.
+export function delegationId(record) {
+  const { v, principal, agent, audience, scopes, nonce, issuedAt, expiresAt } = record;
+  const hash = createHash("sha256");
+  for (const value of ["sociacl-agent-delegation-v1", String(v), principal, agent, audience,
+    String(scopes.length), ...scopes, nonce, String(issuedAt), String(expiresAt)]) {
+    const bytes = Buffer.from(value, "utf8");
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(bytes.length);
+    hash.update(length).update(bytes);
+  }
+  return hash.digest("hex");
+}
+
+export function assertDelegationChange(owner, agent, grant, snapshot, append) {
+  const { rows, audience, completeThrough } = snapshot.snapshot;
+  if (audience !== site || completeThrough !== append.evaluatedAt ||
+      !/^[a-f0-9]{64}$/.test(snapshot.fence) || snapshot.fence !== append.fence ||
+      append.rows.length !== 1) throw Error();
+  const row = append.rows[0];
+  if (row.record.principal !== owner || !row.record.sig) throw Error();
+  if (grant) {
+    deepStrictEqual(rows, [grant]);
+    if (row.kind !== "revocation" || row.record.delegationId !== delegationId(grant.record)) throw Error();
+  } else if (rows.length || row.kind !== "delegation" || row.record.agent !== agent ||
+             row.record.audience !== site) throw Error();
+  return row;
+}
+
+async function exerciseDelegation(page, owner, target) {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const agent = x + "." + y;
+  const panel = page.getByRole("region", { name: "Agent access" });
+  stage = "Squad agent controls";
+  await panel.getByLabel("Agent SEA public key").fill(agent);
+  const url = target.replace("/statements/", "/delegations/");
+  const wait = endpoint => page.waitForResponse(r => r.request().method() === "POST" && r.url() === endpoint);
+  let grant;
+  for (const action of ["Approve agent", "Revoke agent"]) {
+    stage = action + " snapshot";
+    const read = wait(url);
+    const write = wait(url.replace(/snapshot$/, "append"));
+    // Observe both requests before clicking, including a fast append.
+    const results = Promise.all([read, write]);
+    results.catch(() => {});
+    await panel.getByRole("button", { name: action, exact: true }).click();
+    const snapshot = await read;
+    stage += " HTTP " + snapshot.status();
+    await requireSuccess(snapshot);
+    stage = action + " append";
+    const [, append] = await results;
+    stage += " HTTP " + append.status();
+    await requireSuccess(append);
+    if ((await append.json()).ok !== true) throw Error();
+    grant = assertDelegationChange(owner, agent, grant, await snapshot.json(), append.request().postDataJSON());
+    await panel.getByText(action === "Approve agent" ? "Agent approved." : "Agent access revoked.",
+      { exact: true }).waitFor();
+  }
+  console.log("Squad TEST delegation approval, signed grant readback and revocation passed");
+}
+
 async function createAndRead(page, owner) {
   stage = "Squad creation form";
   const label = "TEST Squad " + randomUUID();
@@ -117,10 +179,12 @@ async function createAndRead(page, owner) {
   const roster = page.getByRole("region", { name: "Squad roster", exact: true });
   await roster.getByText("Owner", { exact: true }).waitFor();
   await page.getByRole("heading", { name: label, exact: true }).waitFor();
+  if (process.argv[2] === "--delegate") await exerciseDelegation(page, owner, target);
   console.log("Squad TEST creation and owner roster passed create=200 snapshot=200");
   return { owner, forum: creation.forum, label };
 }
 
+const createSquad = ["--create-and-read", "--delegate"].includes(process.argv[2]);
 let stage = "browser setup";
 let progress = () => "";
 export async function ownerRoster(context, actors, create = true) {
@@ -174,14 +238,14 @@ export async function ownerRoster(context, actors, create = true) {
 
 // Browser exceptions may include form data, codes and identity information.
 async function main() {
-  if (process.argv.length > 2 && (process.argv.length !== 3 || process.argv[2] !== "--create-and-read")) {
+  if (process.argv.length > 2 && (process.argv.length !== 3 || !createSquad)) {
     throw Error();
   }
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
-    await ownerRoster(context, JSON.parse(readFileSync(0, "utf8")), process.argv[2] === "--create-and-read");
+    await ownerRoster(context, JSON.parse(readFileSync(0, "utf8")), createSquad);
     stage = "browser cleanup";
   } finally {
     await browser.close();

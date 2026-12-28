@@ -8,6 +8,11 @@ compose:
 helm:
   secret: payment-secrets
 requirements:
+  - name: PLANE_PAYMENT_BANK_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease bank journal.
+    notes: Match Payment and Plane with a distinct credential for bank journal reads only.
   - name: PLANE_PAYMENT_OBLIGATIONS_TOKEN
     delivery: environment
     required: false
