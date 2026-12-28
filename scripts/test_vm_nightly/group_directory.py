@@ -27,3 +27,11 @@ async def check(client, *, tenant, group, users):
         groups = await page(f"users/{user}/groups")
         if groups["total"] != 1 or [(g["id"], g["tenant_id"]) for g in groups["items"]] != [(group, tenant)]:
             raise AssertionError("Group assignment differs from roster")
+    detail = await page(f"groups/{group}")
+    if detail != groups["items"][0]:
+        raise AssertionError("Group detail differs from assignment")
+    query = detail["name"].swapcase()
+    for offset, expected_items in enumerate(([detail], [])):
+        result = await page("groups", q=query, limit=1, offset=offset)
+        if result != dict(items=expected_items, total=1, limit=1, offset=offset):
+            raise AssertionError("Group search differs from detail")
