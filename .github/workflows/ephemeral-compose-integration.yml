@@ -143,8 +143,8 @@ jobs:
           (cd candidates/conductor && go build -o ../../conductor ./cmd/conductor)
           uv venv --python 3.13 client1
           uv venv --python 3.13 client2
-          uv pip install --python client1/bin/python mcp==1.30.0
-          uv pip install --python client2/bin/python mcp==2.4.0
+          uv pip install --no-build --python client1/bin/python mcp==1.30.0
+          uv pip install --no-build --python client2/bin/python mcp==2.4.0
           openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=localhost \
             -addext subjectAltName=IP:127.0.0.1 -keyout key.pem -out cert.pem
           export PYTHONPATH="$PWD/products/hypermesh/tests:$PWD/products/hypermesh/src"

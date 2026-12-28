@@ -87,6 +87,7 @@ def check(server, scenario, case):
 def main():
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_3
         tls.load_cert_chain("cert.pem", "key.pem")
         server.socket = tls.wrap_socket(server.socket, server_side=True)
         server.origin = f"https://127.0.0.1:{server.server_port}"
