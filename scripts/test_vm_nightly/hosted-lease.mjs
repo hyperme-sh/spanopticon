@@ -98,7 +98,11 @@ export function leaseRun(owner) {
   const path = "/api/v1/hypermesh/";
   const read = id => owner.plane("GET", path + "leases/" + encodeURIComponent(id));
   return {
-    signInFreshRenter: () => owner.signInFreshRenter(),
+    async signInFreshRenter() {
+      const actor = await owner.createFreshRenter();
+      await portalLogin(owner.page, owner.config.portal, actor);
+      return owner.verifyRenterSession(actor);
+    },
     async findModel(renter, target = owner.config.target) {
       const catalog = await owner.plane("GET", path + "catalog");
       const hosts = await owner.plane("GET", path + "renter/hosts?catalog_id=" +
@@ -139,4 +143,33 @@ export function leaseRun(owner) {
     cleanupLease: () => owner.cleanupLease(),
     cleanupRenter: () => owner.cleanupRenter(),
   };
+}
+
+const issuer = "https://auth.test.hyperme.sh/realms/controlplane";
+const testPortal = "https://portal.test.hyperme.sh";
+
+export function portalAuthorization(url) {
+  const query = url.searchParams;
+  return url.origin + url.pathname === issuer + "/protocol/openid-connect/auth" &&
+    query.get("client_id") === "controlplane-frontend" &&
+    query.get("redirect_uri") === testPortal + "/api/auth/callback/keycloak" &&
+    query.get("response_type") === "code" && query.get("code_challenge_method") === "S256" &&
+    Boolean(query.get("code_challenge"));
+}
+
+async function portalLogin(page, portal, actor) {
+  requireResult(portal === testPortal && actor.username && actor.password);
+  await page.goto(portal + "/login?callbackUrl=%2Fdashboard", { waitUntil: "domcontentloaded" });
+  await page.waitForURL(portalAuthorization);
+  const form = page.locator("#kc-form-login");
+  const [method, url] = await form.evaluate(node => [node.method, node.action]);
+  const action = new URL(url);
+  requireResult(method === "post" && action.origin + action.pathname === issuer +
+    "/login-actions/authenticate" && portalAuthorization(new URL(page.url())));
+  await form.locator("#username").fill(actor.username);
+  await form.locator("#password").fill(actor.password);
+  await Promise.all([
+    page.waitForURL(url => url.origin + url.pathname === portal + "/dashboard/hypermesh"),
+    form.locator("#kc-login").click(),
+  ]);
 }

@@ -81,3 +81,22 @@ test("admission handoff uses the selected lab and independently observed revisio
   owner.enrolledLabHost = async () => false;
   await assert.rejects(run.findModel("renter", target));
 });
+
+import { portalAuthorization } from "./hosted-lease.mjs";
+
+test("fresh Portal credentials stay on the TEST realm and Portal callback", () => {
+  const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
+  url.search = new URLSearchParams({
+    client_id: "controlplane-frontend", response_type: "code",
+    redirect_uri: "https://portal.test.hyperme.sh/api/auth/callback/keycloak",
+    code_challenge_method: "S256", code_challenge: "fixture",
+  });
+  assert.equal(portalAuthorization(url), true);
+  for (const key of url.searchParams.keys()) {
+    const changed = new URL(url);
+    changed.searchParams.set(key, "other");
+    assert.equal(portalAuthorization(changed), false);
+  }
+  url.hostname = "auth.hyperme.sh";
+  assert.equal(portalAuthorization(url), false);
+});
