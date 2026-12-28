@@ -1,5 +1,5 @@
 import { deepStrictEqual } from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { firstEnrollment } from "./sea-first-login.mjs";
@@ -89,6 +89,54 @@ async function requireSuccess(response) {
   throw Error();
 }
 
+export function assertDelegationChange(owner, agent, grant, snapshot, append) {
+  const { rows, audience, completeThrough } = snapshot.snapshot;
+  if (audience !== site || completeThrough !== append.evaluatedAt ||
+      !/^[a-f0-9]{64}$/.test(snapshot.fence) || snapshot.fence !== append.fence ||
+      append.rows.length !== 1) throw Error();
+  const row = append.rows[0];
+  if (row.record.principal !== owner || !row.record.sig) throw Error();
+  if (grant) {
+    deepStrictEqual(rows, [grant]);
+    if (row.kind !== "revocation" || !/^[a-f0-9]{64}$/.test(row.record.delegationId)) throw Error();
+  } else if (rows.length || row.kind !== "delegation" || row.record.agent !== agent ||
+             row.record.audience !== site) throw Error();
+  return row;
+}
+
+async function exerciseDelegation(page, owner, target) {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const agent = x + "." + y;
+  const panel = page.getByRole("region", { name: "Agent access" });
+  stage = "Squad agent controls";
+  await panel.getByLabel("Agent SEA public key").fill(agent);
+  const url = target.replace("/statements/", "/delegations/");
+  const wait = endpoint => page.waitForResponse(r => r.request().method() === "POST" && r.url() === endpoint);
+  let grant;
+  for (const action of ["Approve agent", "Revoke agent"]) {
+    stage = action + " snapshot";
+    const read = wait(url);
+    const write = wait(url.replace(/snapshot$/, "append"));
+    // Observe both requests before clicking, including a fast append.
+    const results = Promise.all([read, write]);
+    results.catch(() => {});
+    await panel.getByRole("button", { name: action, exact: true }).click();
+    const snapshot = await read;
+    stage += " HTTP " + snapshot.status();
+    await requireSuccess(snapshot);
+    stage = action + " append";
+    const [, append] = await results;
+    stage += " HTTP " + append.status();
+    await requireSuccess(append);
+    if ((await append.json()).ok !== true) throw Error();
+    grant = assertDelegationChange(owner, agent, grant, await snapshot.json(), append.request().postDataJSON());
+    await panel.getByText(action === "Approve agent" ? "Agent approved." : "Agent access revoked.",
+      { exact: true }).waitFor();
+  }
+  console.log("Squad TEST delegation approval, signed grant readback and revocation passed");
+}
+
 async function createAndRead(page, owner) {
   stage = "Squad creation form";
   const label = "TEST Squad " + randomUUID();
@@ -117,9 +165,11 @@ async function createAndRead(page, owner) {
   const roster = page.getByRole("region", { name: "Squad roster", exact: true });
   await roster.getByText("Owner", { exact: true }).waitFor();
   await page.getByRole("heading", { name: label, exact: true }).waitFor();
+  if (process.argv[2] === "--delegate") await exerciseDelegation(page, owner, target);
   console.log("Squad TEST creation and owner roster passed create=200 snapshot=200");
 }
 
+const createSquad = ["--create-and-read", "--delegate"].includes(process.argv[2]);
 let stage = "browser setup";
 let progress = () => "";
 async function check(browser) {
@@ -149,7 +199,7 @@ async function check(browser) {
   const [token, owner] = await Promise.all([
     page.waitForResponse(r => r.url() === tokenUrl &&
       r.request().method() === "POST"),
-    firstEnrollment(page, "test", process.argv[2] === "--create-and-read"),
+    firstEnrollment(page, "test", createSquad),
     form.locator("#kc-login").click(),
   ]);
   if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== site) throw Error();
@@ -163,20 +213,20 @@ async function check(browser) {
       !Array.from(section.querySelectorAll("h2")).some(h =>
         ["Your session", "Sign in to s3r.ch"].includes(h.textContent.trim()));
   });
-  if (process.argv[2] === "--create-and-read") {
+  if (createSquad) {
     await createAndRead(page, owner);
   }
   stage = "revision continuity";
   const destination = new URL(page.url());
   if (destination.origin + destination.pathname !== site + path ||
-      (process.argv[2] !== "--create-and-read" && page.url() !== site + path) ||
+      (!createSquad && page.url() !== site + path) ||
       before !== await revision(context)) throw Error();
   console.log("Squad TEST fresh owner SEA registration passed", path, progress());
 }
 
 // Browser exceptions may include form data, codes and identity information.
 async function main() {
-  if (process.argv.length > 2 && (process.argv.length !== 3 || process.argv[2] !== "--create-and-read")) {
+  if (process.argv.length > 2 && (process.argv.length !== 3 || !createSquad)) {
     throw Error();
   }
   const { chromium } = await import("playwright-core");
