@@ -66,3 +66,9 @@ create a payout, expose journal data to the scheduler or contact a provider.
 Both schedules require payment-refund-journal to report refund-journal-miss-verified.
 The probe verifies anonymous denial and an authenticated scoped miss using
 the declared TEST commitment. It does not initiate refunds or expose journal data.
+
+## Private transfer journal
+
+Both TEST schedules require payment-transfer-journal to report
+transfer-journal-miss-verified. Payment checks owner denial and the scoped
+miss for the existing non-lease commitment without initiating a transfer.
