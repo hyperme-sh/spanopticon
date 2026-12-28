@@ -13,6 +13,10 @@ on:
       - .github/workflows/ephemeral-compose-integration.yml
   workflow_dispatch:
     inputs:
+      squad_read:
+        description: Exercise direct MCP clients against an isolated Plane owner fixture
+        type: boolean
+        default: false
       squad_scale:
         description: Verify 65 fresh Squad owners with isolated candidate services
         type: boolean
@@ -21,7 +25,7 @@ permissions:
   contents: read
 jobs:
   compose:
-    if: github.event_name != 'workflow_dispatch' || !inputs.squad_scale
+    if: github.event_name != 'workflow_dispatch' || (!inputs.squad_scale && !inputs.squad_read)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -95,3 +99,53 @@ jobs:
           export PYTHONPATH="$PWD/products/hypermesh/tests:$PWD/candidates/acl/src:$PWD/candidates/acl/admission:$PWD/candidates/auth/src/auth_service"
           export SQUAD_SCALE_CI=1
           bash scripts/with-fixture-postgres.sh .venv/bin/python -m pytest -qs products/hypermesh/tests/test_squad_scale.py::test_squad_owner_65
+
+  squad-read:
+    if: github.event_name == 'workflow_dispatch' && inputs.squad_read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hyperme-sh/plane
+          ref: 13afb19a13dbe122547e49f8944e80c94f1a96a3
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.11.26'
+          python-version: '3.13'
+      - run: python3 scripts/refresh_dependency_fixtures.py
+      - name: Install locked Plane fixture dependencies
+        env:
+          OWNER_TEST_FIXTURES: '1'
+        run: |
+          source scripts/fixture-options.sh --neutral
+          uv sync --frozen --all-packages "${sync_options[@]}"
+          uv pip install --no-config --python .venv/bin/python --no-deps "${fixture_wheels[@]}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hyperme-sh/conductor
+          ref: 70896f4a2c97c2b31e7dc60ccbd2f81d079666e5
+          path: candidates/conductor
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: candidates/spec
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: candidates/conductor/go.mod
+          cache: false
+      - name: Verify negotiated reads through Conductor and Plane
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd candidates/conductor && go build -o ../../conductor ./cmd/conductor)
+          uv venv --python 3.13 client1
+          uv venv --python 3.13 client2
+          uv pip install --python client1/bin/python mcp==1.30.0
+          uv pip install --python client2/bin/python mcp==2.4.0
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=localhost \
+            -addext subjectAltName=IP:127.0.0.1 -keyout key.pem -out cert.pem
+          export PYTHONPATH="$PWD/products/hypermesh/tests:$PWD/products/hypermesh/src"
+          .venv/bin/python candidates/spec/scripts/squad_read/qualify.py

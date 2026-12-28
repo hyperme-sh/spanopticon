@@ -14,3 +14,14 @@ separately. Verify reconnect does not replay a call.
 
 Scheduled TEST results are non-gating. Cloudflare Code Mode remains untested
 until direct MCP works. Its separate comparison will use synthetic data only.
+
+## Isolated cross-service CI
+
+Dispatch Ephemeral Compose integration with squad_read enabled. The job builds
+the merged Conductor command, installs MCP 1.30.0 and 2.4.0 separately and
+calls the Plane status route over local TLS. It checks two reads per client,
+reconnect without dispatch, a mismatched tenant row, wrong forum and revoked
+admission. The Plane fixture supplies identity, storage and admission doubles.
+The local AIuditor fixture permits only the selected model. The run checks the
+entire synthetic bot state and counts reads and reviews. It does not inspect
+shared TEST leases, billing or events or install a desktop session.
