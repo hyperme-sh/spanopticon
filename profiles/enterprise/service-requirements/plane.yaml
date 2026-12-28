@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_REFUND_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease refund journal.
+    notes: Match Payment and Plane with a distinct credential for refund journal reads only.
   - name: PLANE_PAYMENT_BANK_JOURNAL_TOKEN
     delivery: environment
     required: false
