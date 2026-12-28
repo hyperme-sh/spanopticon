@@ -132,7 +132,8 @@ def run_selected(selected, env: dict, workspace: Path, results: dict) -> int:
         try:
             results[name] = run_suite(name, env, workspace)
         except Exception as exc:
-            print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
+            print(json.dumps({"suite": name, "error": str(exc), "suites": results}, sort_keys=True))
             return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+    failed = "failed" in results.values()
+    print(json.dumps({"status": "failed" if failed else "passed", "suites": results}, sort_keys=True))
+    return int(failed)

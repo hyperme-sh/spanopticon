@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -31,10 +32,16 @@ def main() -> int:
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
             if not args.suite:
-                ssh_compose.check_host_setup(env)
-                results["existing-host-membership"] = "ok"
-                ssh_compose.check_registration_authority(env)
-                results["host-registration-authority"] = "ok"
+                for name, check in (
+                    ("existing-host-membership", ssh_compose.check_host_setup),
+                    ("host-registration-authority", ssh_compose.check_registration_authority),
+                ):
+                    try:
+                        check(env)
+                    except (ValueError, OSError, subprocess.SubprocessError):
+                        results[name] = "failed"
+                    else:
+                        results[name] = "ok"
             results["plane-test-compose"] = "ok"
         return suites.run_selected(selected, env, workspace, results)
 
