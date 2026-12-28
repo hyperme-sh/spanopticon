@@ -1,4 +1,4 @@
-# Hosted journey evidence
+# Hosted journey checks
 
 The lease journey takes a run-scoped adapter. Prepare reserves local tracking
 before signup. Cleanup reconciles only this run's resources, including an
