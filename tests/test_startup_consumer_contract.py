@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 from startup import consumer_nightly as target
 from startup.contract import fingerprint
 
@@ -30,7 +29,7 @@ def context():
     c.urls={name:'https://'+name+'.invalid' for name in ('keys','marketplace','plane','gateway')}
     c.auth='https://auth.invalid';c.acl='https://acl.invalid';c.env={'KEYCLOAK_INTERNAL_URL':'https://keycloak.invalid'}
     c.person={'person_id':'person','broker_subject':'broker','permissions':[]}
-    c.fixture={'gateway_control_file':'control-file','foreign_organization_id':'00000000-0000-4000-8000-000000009995'}
+    c.fixture={'foreign_organization_id':'00000000-0000-4000-8000-000000009995'}
     c.broker=token('broker','oid');c.other=token('other','different');c.key='fixture.secret';c.token='selected'
     c.sessions={o['organization_id']:(o['tenant_id'],'selected' if i==0 else 'other-org') for i,o in enumerate(orgs)}
     c.owners=SimpleNamespace(tokens={'keycloak_admin':'admin-only'})
@@ -71,14 +70,20 @@ def context():
     return c
 
 
-class StartupConsumerContracts(unittest.TestCase):
-    def setUp(self):
-        reader = patch.object(target, "private_file", return_value=b"control.secret")
-        self.control = reader.start()
-        self.addCleanup(reader.stop)
+class GatewayFixture(unittest.TestCase):
+    def gateway_context(self):
+        client = context()
+        control = tempfile.NamedTemporaryFile()
+        self.addCleanup(control.close)
+        control.write(b"control.secret")
+        control.flush()
+        client.fixture["gateway_control_file"] = control.name
+        return client
 
+
+class StartupConsumerContracts(GatewayFixture):
     def test_positive_protocol_vectors(self):
-        c=context()
+        c=self.gateway_context()
         for name in target.CASES[1:]:
             with self.subTest(name=name):getattr(c,name.replace('-','_'))()
 
@@ -90,7 +95,7 @@ class StartupConsumerContracts(unittest.TestCase):
 
     def test_wrong_tenant_success_is_not_a_denial(self):
         for name in ('api_key_organization_isolation','marketplace_person_scope','plane_person_scope','gateway_key_scope'):
-            c=context();original=c.request
+            c=self.gateway_context();original=c.request
             def leak(url,credential,body=None,headers=None):
                 if headers and headers.get('X-Tenant-ID')==c.targets['foreign_tenant_id']:headers={'X-Tenant-ID':c.tenant}
                 return original(url,credential,body,headers)
@@ -196,7 +201,7 @@ class StartupConsumerContracts(unittest.TestCase):
             with self.assertRaises(ValueError):target.require_schedule({**env,key:'wrong'})
 
 
-class StageDiagnostics(unittest.TestCase):
+class StageDiagnostics(GatewayFixture):
     def test_checkout_error_is_redacted_and_propagated(self):
         from contextlib import redirect_stderr
         from io import StringIO
@@ -210,9 +215,9 @@ class StageDiagnostics(unittest.TestCase):
         self.assertEqual(output.getvalue(), "Startup consumer failed at plane-checkout\n")
 
     def test_missing_or_shared_control_cannot_qualify(self):
-        client = context()
+        client = self.gateway_context()
         for key in (b"", client.key.encode(), client.broker.encode()):
-            self.control.return_value = key
+            Path(client.fixture["gateway_control_file"]).write_bytes(key)
             with self.assertRaises(AssertionError):
                 client.gateway_key_scope()
         del client.fixture["gateway_control_file"]
@@ -230,7 +235,7 @@ class StageDiagnostics(unittest.TestCase):
             (["other-model"], 200, 403, "gateway-control-denial"),
             (["other-model"], 403, 401, "gateway-renter-denial"),
         ):
-            client = context()
+            client = self.gateway_context()
             client.get = Mock(side_effect=[
                 (200, {"api_key_scope_version": 1, "require_key_scope": True}),
                 (200, {"object": "list", "data": [{"id": "declared-model"}]}),
@@ -261,7 +266,7 @@ class StageDiagnostics(unittest.TestCase):
                                     'gateway-selected-visible']),
         ):
             with self.subTest(visible=visible, status=status):
-                client = context()
+                client = self.gateway_context()
                 client.get = Mock(side_effect=[
                     (200, {'api_key_scope_version': 1, 'require_key_scope': True}),
                     (200, {'object': 'list', 'data': [{'id': item} for item in visible]}),
