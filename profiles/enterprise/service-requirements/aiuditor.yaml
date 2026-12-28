@@ -31,3 +31,7 @@ requirements:
     delivery: environment
     required: true
     purpose: Authenticate the local Plane for machine credential operations.
+  - name: API_KEY_EXCHANGE_JWT_SECRET
+    delivery: environment
+    required: true
+    purpose: Verify tenant sessions with the same JWT secret as the issuer.

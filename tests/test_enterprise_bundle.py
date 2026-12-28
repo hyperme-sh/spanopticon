@@ -38,6 +38,20 @@ class LocalLayout:
 
 
 class EnterpriseBundles(TestCase):
+    def test_aiuditor_requires_operator_settings(self):
+        service = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())["services"]["aiuditor"]
+        for name in ("API_KEY_EXCHANGE_JWT_SECRET", "HYPERMESH_SERVICE_URL"):
+            env = {"API_KEY_EXCHANGE_JWT_SECRET": "sample", "HYPERMESH_SERVICE_URL": "http://plane"}
+            for value in (None, " "):
+                if value is None:
+                    del env[name]
+                else:
+                    env[name] = value
+                result = subprocess.run([sys.executable, *service["entrypoint"][1:]],
+                                        env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stderr.strip(), "Missing AIuditor settings: " + name)
+
     def test_aiuditor_machine_authority(self):
         model = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())
         service = model["services"]["aiuditor"]

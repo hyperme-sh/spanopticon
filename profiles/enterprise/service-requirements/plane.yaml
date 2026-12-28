@@ -103,3 +103,7 @@ requirements:
     required: false
     purpose: When 1, Plane verifies scoped User authority on quota operations.
     notes: Enabled in compose.opensource.yaml and matching Helm values.
+  - name: AIUDITOR_REQUIRED_WRITER
+    delivery: environment
+    required: false
+    purpose: Set to private when using the operator AIuditor fragment.

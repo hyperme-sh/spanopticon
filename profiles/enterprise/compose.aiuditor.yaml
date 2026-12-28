@@ -16,6 +16,17 @@ services:
     environment:
       AIUDITOR_ROLE: operator
       AIUDITOR_DATABASE_AUTH: compose
+    entrypoint:
+      - /app/.venv/bin/python
+      - -c
+      - |
+        import os, sys
+        required = ("API_KEY_EXCHANGE_JWT_SECRET", "HYPERMESH_SERVICE_URL")
+        missing = [name for name in required if not os.getenv(name, "").strip()]
+        if missing:
+            sys.exit("Missing AIuditor settings: " + ", ".join(missing))
+        os.execv("/bin/sh", ["sh", "/docker-entrypoint.sh", *sys.argv[1:]])
+    command: ["/app/.venv/bin/python", "-m", "aiuditor_service.main"]
     healthcheck:
       test:
         - CMD

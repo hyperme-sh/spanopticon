@@ -404,6 +404,11 @@ startup migrations. The full operator API keeps machine identities, replay
 protection and revocations there. The `/ready` probe checks SQL connectivity
 and authorization.
 
+Set `API_KEY_EXCHANGE_JWT_SECRET` in `aiuditor.env` to the issuer's tenant
+session signing secret. The fragment checks this and `HYPERMESH_SERVICE_URL`
+before startup. Set `AIUDITOR_REQUIRED_WRITER=private` in `plane.env` to
+match the operator role for onboarding and certification.
+
 Share a dedicated `AIUDITOR_INTERNAL_TOKEN` between Plane and AIuditor.
 Set Plane's `AIUDITOR_SERVICE_URL` and Edge's `CPEDGE_AIUDITOR_SERVICE_URL`
 to `http://aiuditor:8000`. Use `HYPERMESH_SERVICE_URL=http://plane:8000`
