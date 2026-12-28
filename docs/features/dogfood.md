@@ -17,3 +17,39 @@ response. Only this run's delegation may be revoked. The journey checks the
 admitted forum, bot and delegation and waits for the activity suffix from
 the status control. The adapter must drive the actual matching Zenity dialog
 and fail on refusal. Fixture coverage does not exercise the desktop.
+
+## Draft TEST runner contract
+
+The planned VPN-authorized nightly jobs need independent sessions. Each needs a
+temporary home. Squad also gets Xvfb and a private D-Bus session with English
+Zenity, python3-pyatspi and the Visor TEST extension with its native host at
+/opt/spanopticon/test-journeys/owner.py. No operator display is
+used. The runner maps the selected non-secret JSON variable to `JOURNEY_CONFIG`
+before starting the corresponding suite. Each required field is a nonempty string.
+
+* Lease maps `TEST_LEASE_JOURNEY` to `JOURNEY_CONFIG`. Supply `portal`, `plane`,
+  `payment`, `target.hostId`, `target.model`, `address.line1`, `address.city`,
+  `address.state` and `address.postal_code`. The quote total includes the
+  platform fee and sales tax in addition to the lease amount.
+* Squad maps `TEST_SQUAD_JOURNEY` to `JOURNEY_CONFIG`. Supply `api` for the
+  task endpoint origin. The session provider supplies the fresh actors.
+
+Validation runs before loading the provider and reports field names without values.
+
+The proposed runner modules /opt/spanopticon/test-journeys/{lease,squad}.mjs
+are **not provisioned**. Missing modules fail prepare or desktop before any
+write. Issue #317 tracks provisioning and scheduled execution.
+Their open(config) functions must return isolated sessions and unwind any
+partial setup on error. Do not pass credentials via workflow variables.
+
+* Lease needs fresh renter creation, session readback and retirement, scoped Plane and
+  Gateway clients, enrollment readback, run-owned checkout reconciliation,
+  and independent usage and charge records. See leaseRun in hosted-lease.mjs.
+  The lab model must support USD card checkout. A hardware-only reservation,
+  quota reservation or startup grant cannot satisfy this check.
+* Squad needs a fresh actor and extension-enabled persistent browser context in the private
+  profile, a fresh Visor identity, an active assignment, an
+  authenticated assignment grant, grant readback and interrupted approval reconciliation.
+  See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
+  approval. Reconcile by the fresh forum and agent on ambiguous responses.
+  The static site needs to expose enrollment for that same forum.

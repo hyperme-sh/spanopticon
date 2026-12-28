@@ -181,15 +181,14 @@ async function createAndRead(page, owner) {
   await page.getByRole("heading", { name: label, exact: true }).waitFor();
   if (process.argv[2] === "--delegate") await exerciseDelegation(page, owner, target);
   console.log("Squad TEST creation and owner roster passed create=200 snapshot=200");
+  return { owner, forum: creation.forum, label };
 }
 
 const createSquad = ["--create-and-read", "--delegate"].includes(process.argv[2]);
 let stage = "browser setup";
 let progress = () => "";
-async function check(browser) {
-  const actors = JSON.parse(readFileSync(0, "utf8"));
+export async function ownerRoster(context, actors, create = true) {
   if (actors.length !== 1 || !actors[0].username || !actors[0].password) throw Error();
-  const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   stage = "served revision";
@@ -213,7 +212,7 @@ async function check(browser) {
   const [token, owner] = await Promise.all([
     page.waitForResponse(r => r.url() === tokenUrl &&
       r.request().method() === "POST"),
-    firstEnrollment(page, "test", createSquad),
+    firstEnrollment(page, "test", create),
     form.locator("#kc-login").click(),
   ]);
   if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== site) throw Error();
@@ -227,15 +226,14 @@ async function check(browser) {
       !Array.from(section.querySelectorAll("h2")).some(h =>
         ["Your session", "Sign in to s3r.ch"].includes(h.textContent.trim()));
   });
-  if (createSquad) {
-    await createAndRead(page, owner);
-  }
+  const scope = create ? await createAndRead(page, owner) : null;
   stage = "revision continuity";
   const destination = new URL(page.url());
   if (destination.origin + destination.pathname !== site + path ||
-      (!createSquad && page.url() !== site + path) ||
+      (!create && page.url() !== site + path) ||
       before !== await revision(context)) throw Error();
   console.log("Squad TEST fresh owner SEA registration passed", path, progress());
+  return { page, scope };
 }
 
 // Browser exceptions may include form data, codes and identity information.
@@ -246,7 +244,8 @@ async function main() {
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ headless: true });
   try {
-    await check(browser);
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await ownerRoster(context, JSON.parse(readFileSync(0, "utf8")), createSquad);
     stage = "browser cleanup";
   } finally {
     await browser.close();

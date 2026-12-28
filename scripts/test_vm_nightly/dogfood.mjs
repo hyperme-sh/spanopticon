@@ -10,7 +10,8 @@ function matchRecords(lease, reply, records) {
     charge.paymentIntent === lease.paymentIntent && charge.currency === lease.currency &&
     Number.isSafeInteger(usage.units) && usage.units > 0 && usage.units === reply.units &&
     Number.isSafeInteger(charge.amountMinor) && charge.amountMinor > 0 &&
-    charge.amountMinor === records.expectedMinor);
+    charge.amountMinor === records.expectedMinor &&
+    (lease.expectedMinor === undefined || charge.amountMinor === lease.expectedMinor));
 }
 
 export async function leaseJourney(adapter, step) {

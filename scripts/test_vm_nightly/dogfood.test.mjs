@@ -86,3 +86,15 @@ test("Squad uses the task returned by admission and revokes even after a refused
     assert.deepEqual(calls, ["read", "revoke", "close"]);
   }
 });
+
+test("a matching quote and charge cannot replace independently priced usage", async () => {
+  for (const [quote, expected] of [[3, 4], [4, 3]]) {
+    const result = await fixture({
+      confirmPaymentIntent: (_, model) => ({
+        ...model, id: "lease", paymentIntent: "intent", currency: "usd", expectedMinor: quote,
+      }),
+      mutate(records) { records.expectedMinor = expected; },
+    });
+    assert.deepEqual(result.failures, ["accounting"]);
+  }
+});
