@@ -27,7 +27,7 @@ async function qualify(run, step, signal) {
     return account;
   });
   const slot = await step("pending-host", async () => {
-    const pending = await run.pendingSlot(owner, signal);
+    const pending = await observe(s => run.pendingSlot(owner, s), signal);
     identifiers(pending, ["hostId", "classId", "marketplace"]);
     check(pending.ownerId === owner.ownerId && pending.state === "pending" &&
       pending.authorized === true && pending.sharedCapacityBound === true);

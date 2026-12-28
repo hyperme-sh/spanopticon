@@ -34,3 +34,17 @@ for (const [operation, change] of [
     assert.ok(cleaned);
   });
 }
+
+test("wait for a pending slot without repeating enrollment", async () => {
+  let reads = 0, grants = 0;
+  const run = {
+    signInFreshOwner: () => evidence,
+    pendingSlot: () => ++reads === 1 ? null : evidence,
+    enrollPending() { grants++; throw Error("refused"); },
+    cleanupCreatedResources() {},
+  };
+  await assert.rejects(withAdmittedHost({ prepareHost: () => run }, (_, action) => action(),
+    () => assert.fail()), /refused/);
+  assert.equal(reads, 2);
+  assert.equal(grants, 1);
+});
