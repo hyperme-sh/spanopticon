@@ -48,9 +48,6 @@ jobs:
       labels: debrunner
     environment: test
     timeout-minutes: 120
-    permissions:
-      contents: read
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -64,11 +61,6 @@ jobs:
           STACKS_TEST_KNOWN_HOSTS: ${{ vars.STACKS_TEST_KNOWN_HOSTS }}
           TEST_SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
         run: python3 -m scripts.test_vm_nightly.run
-      - name: Report nightly failure
-        if: failure()
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -m scripts.ci_scheduler.report_failure
 
   journey:
     needs: authorize
@@ -106,3 +98,25 @@ jobs:
           else
             node scripts/test_vm_nightly/hosted.mjs lease
           fi
+
+  report:
+    needs: [authorize, nightly, journey]
+    if: >-
+      failure() && needs.authorize.result == 'success' &&
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
+      (needs.nightly.result == 'failure' || needs.journey.result == 'failure')
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Report nightly failure
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.ci_scheduler.report_failure
