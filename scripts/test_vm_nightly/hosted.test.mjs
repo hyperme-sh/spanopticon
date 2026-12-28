@@ -45,3 +45,20 @@ test("unavailable runner owners fail separately without leaking errors", async (
       status: "failed" }, { suite, status: "failed" }]);
   }
 });
+
+import { taskReceipt } from "./hosted-squad.mjs";
+
+test("static Squad receipts must belong to this agent, forum and Visor assignment", () => {
+  const result = { version: 1, desired: "running", task_id: "task", tenant_id: "tenant",
+    assignment_id: "assignment", bot_id: "bot", session_id: "session",
+    forum: { id: "forum", principal: "agent", kind: "local", source_task_id: "source" } };
+  const read = overrides => taskReceipt({ forum: "forum" },
+    { agent: "agent", botId: "bot", delegationId: "grant" },
+    { tenant: "tenant", id: "assignment", session: "session" },
+    { delegation_id: "grant", forum_id: "forum", source_task_id: "source" },
+    { ...result, ...overrides });
+  assert.equal(read({}).taskId, "task");
+  for (const change of [{ session_id: "other" }, { bot_id: "other" }, { tenant_id: "other" },
+    { assignment_id: "other" }, { forum: { ...result.forum, id: "other" } },
+    { forum: { ...result.forum, source_task_id: "other" } }]) assert.throws(() => read(change));
+});

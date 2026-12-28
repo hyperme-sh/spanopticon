@@ -35,8 +35,8 @@ partial setup on error. Do not pass credentials via workflow variables.
   The lab model must support USD card checkout. A hardware-only reservation,
   quota reservation or startup grant cannot satisfy this check.
 * Squad needs a fresh actor and extension-enabled browser in the private
-  profile, account linking, a Visor identity, signed task delegation, an
-  authenticated assignment grant, grant verification and scoped revocation.
+  profile, a fresh Visor identity, an active assignment, an
+  authenticated assignment grant, grant readback and interrupted approval reconciliation.
   See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
   approval. Reconcile by the fresh forum and agent on ambiguous responses.
   The static site needs to expose enrollment for that same forum.
