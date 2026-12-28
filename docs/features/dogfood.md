@@ -35,7 +35,7 @@ partial setup on error. Do not pass credentials via workflow variables.
   and independent usage and charge records. See leaseRun in hosted-lease.mjs.
   The lab model must support USD card checkout. A hardware-only reservation,
   quota reservation or startup grant cannot satisfy this check.
-* Squad needs a fresh actor and extension-enabled browser in the private
+* Squad needs a fresh actor and extension-enabled persistent browser context in the private
   profile, a fresh Visor identity, an active assignment, an
   authenticated assignment grant, grant readback and interrupted approval reconciliation.
   See desktop in hosted-squad.mjs. prepareAgent must register cleanup before

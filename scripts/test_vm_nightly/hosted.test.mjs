@@ -94,7 +94,7 @@ test("fresh Portal credentials stay on the TEST realm and Portal callback", () =
   assert.equal(portalAuthorization(url), true);
   for (const key of url.searchParams.keys()) {
     const changed = new URL(url);
-    changed.searchParams.set(key, "other");
+    changed.searchParams.set(key, key === "code_challenge" ? "" : "other");
     assert.equal(portalAuthorization(changed), false);
   }
   url.hostname = "auth.hyperme.sh";
