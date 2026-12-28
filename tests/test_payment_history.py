@@ -1,0 +1,53 @@
+import io
+import json
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import yaml
+
+from scripts.spanopticon_integration.run import INTEGRATION_SUITES
+from scripts.test_vm_nightly import suites
+
+
+class PaymentHistoryTests(unittest.TestCase):
+    def test_both_schedules_report_actual_coverage(self):
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count("payment-history"), 1)
+        env = {"fixture": "test"}
+        for reply, expected in (("history-empty\n", "empty-list"), ("history-detail\n", "detail-and-isolation")):
+            with patch.object(suites, "remote_probe", return_value=reply) as probe, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(suites.run_suite("payment-history", env, Path(".")), expected)
+                probe.assert_called_once_with(env, "payment-history")
+                self.assertEqual(json.loads(output.getvalue()), {"suite": "payment-history", "coverage": expected})
+
+    def test_reject_ambiguous_results_without_echoing_them(self):
+        for reply in ("", "ok\n", "history-detail\nprivate", "history-empty\nhistory-detail\n"):
+            with patch.object(suites, "remote_probe", return_value=reply), redirect_stdout(io.StringIO()) as output:
+                with self.assertRaisesRegex(ValueError, "^Unexpected TEST billing history result$"):
+                    suites.payment_history({})
+                self.assertEqual(output.getvalue(), "")
+
+    def test_only_payment_and_plane_declare_history(self):
+        docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
+        consumers = set()
+        for path in docs.glob("*.yaml"):
+            for item in yaml.safe_load(path.read_text()).get("requirements", []):
+                if item["name"] == "PLANE_PAYMENT_HISTORY_TOKEN":
+                    consumers.add(path.stem)
+                    self.assertEqual(item["delivery"], "environment")
+                    self.assertIn("distinct", item["notes"])
+                    self.assertFalse(item["required"])
+        self.assertEqual(consumers, {"payment", "plane"})
+
+    def test_lane_summary_keeps_empty_coverage_and_compose_status(self):
+        with patch.object(suites, "remote_probe", return_value="history-empty\n"), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(suites.run_selected(["payment-history"], {}, Path("."), {"plane-test-compose": "ok"}), 0)
+        self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["suites"],
+                         {"plane-test-compose": "ok", "payment-history": "empty-list"})
+
+    def test_unavailable_guest_fails_the_lane(self):
+        with patch.object(suites, "remote_probe", side_effect=TimeoutError()), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(suites.run_selected(["payment-history"], {}, Path("."), {}), 1)
+        self.assertEqual(json.loads(output.getvalue())["suite"], "payment-history")

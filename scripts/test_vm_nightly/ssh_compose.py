@@ -104,6 +104,11 @@ def report_coturn(env: dict) -> None:
     print(json.dumps(inventory, sort_keys=True), flush=True)
 
 
+def check_registration_authority(env):
+    if remote_probe(env, "host-registration-authority") != "host-registration-authority-confirmed\n":
+        raise ValueError("TEST Host registration authority unavailable")
+
+
 def assert_plane_services_running(env: dict) -> None:
     report_coturn(env)
     parse_compose_ps(remote_compose_ps(env))

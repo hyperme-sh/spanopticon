@@ -57,6 +57,9 @@ is `/health/ready`.
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
 
+Lock cryptography 51.0.1 for both sample services because the operator includes settlement requirements.
+Refresh the operator, settlement and intake locks together when their shared FastAPI, Uvicorn or Psycopg pins change.
+
 ## Scheduled TEST jobs
 
 Infra dispatches hourly integration and both nightly workflows. The dedicated
@@ -67,7 +70,7 @@ scheduler actor and original 15-minute UTC window.
 Infra syncs a probe-only SSH identity, both host pins and both addresses to
 the main-only TEST environment. The router relays only to the TEST guest.
 The guest accepts fixed probes for Compose status, coturn inventory, Plane version,
-readiness and four suites. Before checking Compose health, the TEST VM nightly
+readiness, [billing history](docs/features/payment-history.md) and four Plane suites. Before checking Compose health, the TEST VM nightly
 logs the [Infra coturn inventory](https://github.com/FyberLabs/infra/pull/5359).
 `running_coturn_images` lists matching running Docker images, including relays
 outside Compose. `coturn_host_service_package` records the active host service's

@@ -675,3 +675,15 @@ requires the mock public observation for `s3rch-test-sample`, compares its
 digest to the SHA-256 of that UTF-8 literal and waits for visible confirmation.
 The [Oracles contract](https://github.com/hyperme-sh/oracles/blob/main/docs/features/browser-attestation.md)
 keeps the observation stateless.
+
+The same static parity job opens a separate browser context for
+[issuer SIWE](https://github.com/hyperme-sh/controlplane-keycloak/issues/102).
+The user chooses **Sign in with your account** and then **Sign in with Ethereum**
+at the TEST issuer. The driver creates a disposable Ethereum account in memory.
+Its wallet accepts one personal signature for the issuer's two-minute sign-in
+message. No network provider, funded account or persistent wallet is needed.
+
+The browser completes normal SEA enrollment. The static client checks the
+refreshed token's principal and current key against the newly enrolled key.
+The driver requires a second successful sample observation in this wallet
+session. The initial enrollment token alone lacks the mapped API scope.

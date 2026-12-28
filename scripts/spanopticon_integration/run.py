@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -15,6 +14,7 @@ LANE = "spanopticon-integration"
 WORKFLOW_KEY = "spanopticon-integration"
 
 INTEGRATION_SUITES = (
+    "payment-history",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
@@ -35,16 +35,7 @@ def main() -> int:
     results = {}
     with tempfile.TemporaryDirectory(prefix="spanopticon-integration-") as temporary:
         workspace = Path(temporary)
-        for name in selected:
-            try:
-                suites.run_suite(name, env, workspace)
-                results[name] = "ok"
-            except Exception as exc:
-                results[name] = type(exc).__name__
-                print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
-                return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+        return suites.run_selected(selected, env, workspace, results)
 
 
 if __name__ == "__main__":
