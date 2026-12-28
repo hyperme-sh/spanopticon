@@ -1,7 +1,7 @@
 # Verify TEST broker recovery and browser sign-in
 
 Use Bash and GitHub CLI with Actions read access to FyberLabs/infra.
-These commands read existing CI evidence. They never call a login, payment
+These commands read existing CI logs. They never call a login, payment
 or posting endpoint. Keep raw job logs, credentials and session data private.
 
 ## Find the rollout
@@ -17,11 +17,11 @@ gh run view "$deploy" -R "$repo" --log |
   grep -E 'Selected TEST image for keycloak:|plane-test-keycloak-1 (Running|Recreated|Started)|TEST-STATE keycloak |TEST issuer stage:|test binding installed'
 ```
 
-Require a successful deploy job. Record its URL, selected Keycloak tag and
-these observations together in one attempt.
+In the successful deploy job, check the selected Keycloak tag and confirm
+all three conditions in the same attempt.
 
-1. Compose reports both `Recreated` and `Started`. A retained `Running`
-   container gives steady-state evidence only.
+1. Compose reports both `Recreated` and `Started`. A container marked
+   only `Running` did not demonstrate a restart.
 2. Count `TEST issuer stage: waiting for issuer discovery` messages.
    Zero means the retry was untested. A Docker snapshot retry is unrelated.
 3. Confirm bootstrap configuration, administrator login, server version,
@@ -29,7 +29,7 @@ these observations together in one attempt.
    does not demonstrate recovery.
 
 VM output is buffered. Do not calculate startup time from adjacent Actions
-timestamps. If Compose fails before discovery, record the failed step and
+timestamps. If Compose fails before discovery, inspect the failed step and
 check the separate guest probe restoration step. A successful binding
 installation can coexist with a failed deployment.
 
@@ -53,8 +53,8 @@ each. Check the two distinct paths `/forum` and `/forum/`. A skipped browser
 job, a build or a separate Squad roster check cannot establish sign-in.
 Static parity covers synthetic access, capture-only social destinations,
 duplicate delivery, sample attestation and mapped SIWE. Never substitute
-real funds or live posts. If evidence is missing, record the gap and use
-the authorized TEST CI path. Do not force an issuer restart.
+real funds or live posts. If a check was skipped, look for the next
+TEST CI run that executed it. Do not force an issuer restart.
 
 Finish with the [scheduled integration check](test-scheduler.md).
 [Deployment](https://github.com/FyberLabs/infra/actions/runs/52096598960/job/161087571832),

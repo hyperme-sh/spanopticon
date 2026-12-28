@@ -63,7 +63,7 @@ Refresh the operator, settlement and intake locks together when their shared Fas
 ## Scheduled TEST jobs
 
 See the [scheduler and nightly runbook](docs/runbooks/test-scheduler.md) and the
-[Keycloak and browser runbook](docs/runbooks/test-keycloak.md) for read-only CI evidence checks.
+[Keycloak and browser runbook](docs/runbooks/test-keycloak.md) for read-only checks of CI results.
 
 Infra dispatches hourly integration and both nightly workflows. The dedicated
 `spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows

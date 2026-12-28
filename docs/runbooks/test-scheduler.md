@@ -1,4 +1,4 @@
-# Check Spanopticon TEST scheduler evidence
+# Check Spanopticon TEST scheduler runs
 
 Use Bash and GitHub CLI with read access to Spanopticon Actions. Inspect
 existing runs only. The VPN scheduler owns dispatch and occurrence identity.
@@ -21,19 +21,18 @@ gh run view "$hourly" -R "$repo" --log | grep -F '"suites":'
 ```
 
 Check the external occurrence time, successful scheduler authorization and
-actual TEST workload steps. For post-rollout evidence choose an occurrence
+actual TEST workload steps. To check a rollout, choose an occurrence
 after [broker recovery](test-keycloak.md). A queued, cancelled or skipped
-workload gives no passing evidence. Record each UTC occurrence, head and
-job URL separately.
+workload leaves that lane unverified.
 
-| Lane | Evidence to retain |
+| Lane | What to check in CI |
 | --- | --- |
 | Hourly | A passed summary with `ok` for payment-accounting-http, pricing-http, hypermesh-web, conductor-accounting and keycloak-health. |
 | TEST VM nightly | Successful TEST VM workload including Compose and all selected nightly suites. An hourly pass cannot clear a nightly failure. |
-| Startup nightly | Successful identity, consumer fixture staging and checks, and Portal broker login, session and logout. Record the failing stage if any. |
+| Startup nightly | Successful identity, consumer fixture staging and checks, and Portal broker login, session and logout. Inspect the first failed step in each job. |
 
-Current hourly runs also report `payment-history`. Record `empty-list`
-as empty history coverage only. Only `detail-and-isolation` demonstrates
+Current hourly runs also report `payment-history`. The result `empty-list`
+covers empty history only. Only `detail-and-isolation` demonstrates
 the populated case. Never create a payment to change coverage. Older
 runs may predate this check. See the [six-suite example](https://github.com/hyperme-sh/spanopticon/actions/runs/52185718026).
 
@@ -67,9 +66,10 @@ AZURE_SUBSCRIPTION_ID and TEST_SSH_KEY. Keep values out of reports.
 If access is denied, report the metadata gap. Never fetch vault values
 or assemble fixture bundles for diagnosis.
 
-- For provider-link or identity failures, record the last completed stage.
+- For provider-link or identity failures, inspect the last completed stage.
   Keycloak health alone cannot establish Portal login or realm bootstrap.
-  Do not dispatch a live realm reconciliation for evidence.
-- Report only sanitized failure categories and links. Verify the next
-  scheduler occurrence after a fix. Keep [#264](https://github.com/hyperme-sh/spanopticon/issues/264)
-  evidence separate from a successful [hourly example](https://github.com/hyperme-sh/spanopticon/actions/runs/52099256871).
+  Do not dispatch a live realm reconciliation to diagnose a login failure.
+- After a fix, check each scheduled run again. The successful
+  [hourly run](https://github.com/hyperme-sh/spanopticon/actions/runs/52099256871)
+  does not establish that either nightly workflow passed for
+  [#264](https://github.com/hyperme-sh/spanopticon/issues/264).
