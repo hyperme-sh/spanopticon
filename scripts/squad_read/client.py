@@ -38,15 +38,24 @@ async def run():
             if attempt:
                 continue  # reconnect and list without replay
             print(f"mcp={version('mcp')} protocol={protocol} tools=true", flush=True)
+            args = {"source_task_id": grant["request"]["source_task_id"]}
+            invalid = await client.call_tool(tools[0].name, dict(args, action="pause"))
+            check_error(invalid, "invalid_request")
             for _ in range(2):
-                result = await client.call_tool(tools[0].name, {"source_task_id": grant["request"]["source_task_id"]})
+                result = await client.call_tool(tools[0].name, args)
                 data = result.model_dump(by_alias=True)
                 if case["denied"]:
-                    assert data["isError"] and len(result.content) == 1
-                    assert result.content[0].text == "squad_task_unavailable"
-                    assert data.get("structuredContent") is None
+                    check_error(result, "squad_task_unavailable")
                 else:
                     assert not data.get("isError") and data["structuredContent"] == case["expected"]
+            if not case["denied"]:
+                check_error(await client.call_tool(tools[0].name, args), "unavailable")
+
+
+def check_error(result, code):
+    data = result.model_dump(by_alias=True)
+    assert data["isError"] and len(result.content) == 1
+    assert result.content[0].text == code and data.get("structuredContent") is None
 
 
 if __name__ == "__main__":

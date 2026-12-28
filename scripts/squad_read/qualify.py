@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import ssl
 import subprocess
-from threading import Thread
+from threading import Event, Thread
 import uuid
 import unittest
 
@@ -32,6 +32,11 @@ class Handler(BaseHTTPRequestHandler):
             assert self.path == "/api/v1/hypermesh/bots" + case.url
             assert self.headers["Authorization"] == "Bearer fixture"
             assert body == self.server.scope
+            if not self.server.denied and self.server.reads == 2:
+                # Hold the third request until the real Conductor deadline.
+                self.server.timeouts += 1
+                self.server.release.wait(timeout=35)
+                return
             response = asyncio.run(case.client.post(case.url, json=body))
             status, result = response.status_code, response.json()
             assert response.headers["cache-control"] == "no-store"
@@ -74,10 +79,19 @@ def check(server, scenario, case):
                  expires="2099-01-01T00:00:00Z", reads=3)
     for major in (1, 2):
         server.reads = server.reviews = 0
-        subprocess.run([f"client{major}/bin/python", str(Path(__file__).with_name("client.py"))],
-                       input=json.dumps(dict(grant=grant, denied=server.denied, expected=server.expected)),
-                       text=True, timeout=50, check=True)
-        assert server.reads == server.reviews == 2
+        server.timeouts = 0
+        server.release = Event()
+        try:
+            result = subprocess.run(
+                [f"client{major}/bin/python", str(Path(__file__).with_name("client.py"))],
+                input=json.dumps(dict(grant=grant, denied=server.denied, expected=server.expected)),
+                stderr=subprocess.PIPE, text=True, timeout=50, check=True)
+        finally:
+            server.release.set()
+        outcomes = ["refused"] + (["refused"] * 2 if server.denied else ["success", "success", "refused"])
+        assert result.stderr.splitlines() == ["readSquadTaskStatus " + value for value in outcomes]
+        assert server.timeouts == int(not server.denied)
+        assert server.reads == 2 and server.reviews == 2 + server.timeouts
     assert case.database.execute.await_count == 4
     assert case.state == case.original
     print(f"{scenario}: four reads, unchanged bot state, no reconnect replay")

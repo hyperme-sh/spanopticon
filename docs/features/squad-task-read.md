@@ -25,3 +25,8 @@ admission. The Plane fixture supplies identity, storage and admission doubles.
 The local AIuditor fixture permits only the selected model. The run checks the
 entire synthetic bot state and counts reads and reviews. It does not inspect
 shared TEST leases, billing or events or install a desktop session.
+
+Each client must reject an action before review. A third owner request stalls
+before Plane until Conductor returns unavailable. The harness checks call
+counts across reconnect and accepts only operation and outcome in the audit
+stream. This direct path requires no Cloudflare account. Code Mode is untested.
