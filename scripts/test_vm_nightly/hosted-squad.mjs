@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { ownerRoster } from "./squad-owner.mjs";
 
 export function desktop(session) {
-  const { browser, actors, host } = session;
+  const { browser, actors } = session;
   let child;
   let closed;
   let panel;
@@ -70,7 +70,7 @@ export function desktop(session) {
           data.grant.request.source_task_id !== task.sourceTaskId ||
           data.grant.task_id !== task.taskId) throw Error();
       child = spawn("/usr/bin/python3", [
-        fileURLToPath(new URL("./visor_session.py", import.meta.url)), host,
+        fileURLToPath(new URL("./visor_session.py", import.meta.url)),
       ], { stdio: ["pipe", "pipe", "ignore"] });
       closed = new Promise(resolve => child.once("close", resolve));
       await new Promise((resolve, reject) => {
@@ -108,7 +108,7 @@ export function desktop(session) {
     async approveDialog(activity) {
       if (!/^[a-f0-9]{12}$/.test(activity)) throw Error();
       await promisify(execFile)("/usr/bin/python3", [
-        fileURLToPath(new URL("./zenity_status.py", import.meta.url)), activity, host,
+        fileURLToPath(new URL("./zenity_status.py", import.meta.url)), activity, "/opt/spanopticon/test-journeys/owner.py",
       ], { timeout: 6000 });
     },
   };

@@ -19,7 +19,8 @@ and fail on refusal. Fixture coverage does not exercise the desktop.
 
 The VPN-authorized nightly matrix runs the suites independently. Each uses a
 temporary home. Squad also gets Xvfb and a private D-Bus session with English
-Zenity, python3-pyatspi and the Visor TEST extension. No operator display is
+Zenity, python3-pyatspi and the Visor TEST extension with its native host at
+/opt/spanopticon/test-journeys/owner.py. No operator display is
 used. Use TEST_LEASE_JOURNEY and TEST_SQUAD_JOURNEY for non-secret JSON
 configuration including service origins, account references and lab selection.
 

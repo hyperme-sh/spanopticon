@@ -7,7 +7,7 @@ def main():
     line = sys.stdin.buffer.readline(32769)
     if not line.endswith(b"\n") or len(line) > 32768:
         return 1
-    with subprocess.Popen([sys.argv[1], "serve"], stdin=subprocess.PIPE,
+    with subprocess.Popen(["/opt/spanopticon/test-journeys/owner.py", "serve"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as host:
         try:
             host.stdin.write(line)
