@@ -30,3 +30,23 @@ async def check_organization(client, *, tenant, organization, legal_name):
                              params={"q": legal_name}, follow_redirects=False)
     if reply.status_code != 200 or reply.json() != {"items": [expected]}:
         raise AssertionError("Unexpected operator organization result")
+
+
+async def check_console(operator, member, *, tenant, subject):
+    """Compare a current network administrator with an ordinary tenant member."""
+    headers = {"X-Tenant-ID": str(UUID(tenant))}
+    for path in ("session", "plugins"):
+        url = "/api/v1/operator/" + path
+        denied = await member.get(url, headers=headers, follow_redirects=False)
+        if denied.status_code != 403:
+            raise AssertionError("Expected ordinary member refusal")
+        reply = await operator.get(url, headers=headers, follow_redirects=False)
+        if reply.status_code != 200 or reply.headers.get("cache-control") != "no-store":
+            raise AssertionError("Operator metadata unavailable or cacheable")
+        data = reply.json()
+        if path == "session":
+            if (data["tenant_id"] != headers["X-Tenant-ID"] or data["sub"] != subject
+                    or data["operator_console"] is not True):
+                raise AssertionError("Unexpected operator session")
+        elif "plugins" not in data:
+            raise AssertionError("Missing operator plugin registry")

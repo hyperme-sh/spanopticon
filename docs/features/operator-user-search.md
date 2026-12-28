@@ -10,3 +10,8 @@ For [operator organization search](https://github.com/hyperme-sh/plane/pull/164)
 call `check_organization` with the same authorized client, tenant, organization
 ID and a legal name unique under substring search. It verifies the complete
 public result without recording organization details.
+
+For [console authority](https://github.com/hyperme-sh/plane/pull/174),
+`check_console` uses two authenticated clients in the same scoped tenant.
+The current network administrator must receive uncached session and plugin
+metadata. An ordinary member must receive 403 on both reads.

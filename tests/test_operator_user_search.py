@@ -38,3 +38,19 @@ class DirectoryCase(IsolatedAsyncioTestCase):
         row["tenant_id"] = str(uuid4())
         with self.assertRaises(AssertionError):
             await check_organization(client, tenant=tenant, organization=org, legal_name="North Lab")
+
+    async def test_console_checks_both_callers(self):
+        from scripts.test_vm_nightly.operator_user_search import check_console
+
+        tenant = str(uuid4())
+        operator, member = AsyncMock(), AsyncMock()
+        member.get.return_value = Mock(status_code=403)
+        session, plugins = [Mock(status_code=200, headers={"cache-control": "no-store"}) for _ in range(2)]
+        session.json.return_value = dict(tenant_id=tenant, sub="admin", operator_console=True)
+        plugins.json.return_value = dict(plugins=[])
+        operator.get.side_effect = [session, plugins]
+        await check_console(operator, member, tenant=tenant, subject="admin")
+        self.assertEqual(member.get.await_count, 2)
+        member.get.return_value = session
+        with self.assertRaises(AssertionError):
+            await check_console(operator, member, tenant=tenant, subject="admin")
