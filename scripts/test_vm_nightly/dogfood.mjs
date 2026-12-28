@@ -1,11 +1,11 @@
 // Adapters own private browser sessions. Reports contain only fixed step names.
-function requireEvidence(condition) {
-  if (!condition) throw Error("Missing journey evidence");
+function checkJourney(condition) {
+  if (!condition) throw Error("Journey check failed");
 }
 
 function matchRecords(lease, reply, records) {
   const { usage, charge } = records;
-  requireEvidence(usage.leaseId === lease.id && charge.leaseId === lease.id &&
+  checkJourney(usage.leaseId === lease.id && charge.leaseId === lease.id &&
     usage.requestId === reply.requestId && usage.model === lease.model &&
     charge.paymentIntent === lease.paymentIntent && charge.currency === lease.currency &&
     Number.isSafeInteger(usage.units) && usage.units > 0 && usage.units === reply.units &&
@@ -21,23 +21,23 @@ export async function leaseJourney(adapter, step) {
     const renter = await step("portal-sign-in", () => run.signInFreshRenter());
     const model = await step("catalog", async () => {
       const entry = await run.findModel(renter);
-      requireEvidence(entry.admitted === true && entry.enrolled === true && entry.hostId && entry.model);
+      checkJourney(entry.admitted === true && entry.enrolled === true && entry.hostId && entry.model);
       return entry;
     });
     const lease = await step("card-payment", async () => {
       const paid = await run.confirmPaymentIntent(renter, model);
-      requireEvidence(paid.id && paid.paymentIntent && paid.currency &&
+      checkJourney(paid.id && paid.paymentIntent && paid.currency &&
         paid.hostId === model.hostId && paid.model === model.model);
       return paid;
     });
-    await step("lease-active", async () => requireEvidence(await run.active(lease) === true));
+    await step("lease-active", async () => checkJourney(await run.active(lease) === true));
     const reply = await step("gateway-response", async () => {
       const response = await run.infer(lease);
-      requireEvidence(response.requestId && response.model === model.model &&
+      checkJourney(response.requestId && response.model === model.model &&
         typeof response.text === "string" && response.text.trim());
       return response;
     });
-    await step("lease-ended", async () => requireEvidence(await run.end(lease) === true));
+    await step("lease-ended", async () => checkJourney(await run.end(lease) === true));
     await step("accounting", async () => matchRecords(lease, reply, await run.records(lease, reply)));
   } finally {
     // Reconcile partial creation even when confirmation lost its response.
@@ -79,19 +79,19 @@ export async function squadJourney(adapter, step) {
   try {
     const scope = await step("owner-roster", async () => {
       const created = await run.createAndVerifyRoster();
-      requireEvidence(created.owner && created.forum);
+      checkJourney(created.owner && created.forum);
       return created;
     });
-    await step("account-link", async () => requireEvidence(await run.linkOwner(scope) === true));
+    await step("account-link", async () => checkJourney(await run.linkOwner(scope) === true));
     try {
       const agent = await step("agent-enrollment", async () => {
         const enrollment = await run.enrollVisor(scope);
-        requireEvidence(enrollment.agent && enrollment.delegationId && enrollment.botId);
+        checkJourney(enrollment.agent && enrollment.delegationId && enrollment.botId);
         return enrollment;
       });
       const task = await step("task-delegation", async () => {
         const admitted = await run.delegate(scope, agent);
-        requireEvidence(admitted.assignmentId && admitted.taskId && admitted.sourceTaskId &&
+        checkJourney(admitted.assignmentId && admitted.taskId && admitted.sourceTaskId &&
           admitted.forum === scope.forum && admitted.delegationId === agent.delegationId &&
           admitted.botId === agent.botId);
         return admitted;
@@ -100,12 +100,12 @@ export async function squadJourney(adapter, step) {
       await step("status", async () => {
         const panel = run.page.getByRole("region", { name: "Delegated task", exact: true });
         const activity = task.taskId.slice(-12);
-        requireEvidence(/^[a-f0-9]{12}$/.test(activity));
+        checkJourney(/^[a-f0-9]{12}$/.test(activity));
         await panel.getByRole("button", { name: "Check status", exact: true }).click();
         await run.approveDialog(activity);
         const result = panel.getByRole("status");
         await result.getByText(activity, { exact: true }).waitFor();
-        requireEvidence(/^Status (queued|delivered|completed|cancelled|failed|unknown) · Requested (running|paused|stopped) · Activity /.test(
+        checkJourney(/^Status (queued|delivered|completed|cancelled|failed|unknown) · Requested (running|paused|stopped) · Activity /.test(
           (await result.innerText()).trim()));
       });
     } finally {

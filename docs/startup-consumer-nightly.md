@@ -46,7 +46,7 @@ provisioning, policy repair or shared-data reset in this harness.
 | api-key-organization-isolation | The declared active renter key belongs to the selected tenant/organization, is absent from the other declared organization sessions and is refused under a foreign tenant header. |
 | marketplace-person-scope | The existing listing has the declared ID, tenant and reconciled seller person; a foreign tenant header is refused. |
 | plane-person-scope | Checkout resolves the reconciled renter; the existing lease matches person, organization and catalog, and foreign tenant selection is refused. |
-| gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. |
+| gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. A separate active control key must see the foreign model, exclude the renter model and receive HTTP 403 on the renter tenant. The renter key must also receive HTTP 403 on the active control tenant. |
 
 After a valid model list, Gateway tenant denial runs even when the list is
 empty. The nightly reports a missing selected catalog, a visible foreign
@@ -96,3 +96,12 @@ Infra publishes each field under a `startup_` tag on that credential version.
 Explicit fixture targets must agree with any published metadata. Missing or
 inconsistent identifiers fail staging. The existing owner and Gateway checks
 still verify real records, scoped catalog visibility and foreign isolation.
+
+## Gateway control
+
+The scheduler stages the independent TEST control credential from
+`test-fixture-startup-gateway-control-key` in its private memory-backed
+directory. Identity-only runs never read this key. A missing control blocks
+Gateway qualification while preserving the other consumer checks. The
+existing inactive tenant remains a separate negative case. A successful
+catalog visibility check alone does not establish inference.

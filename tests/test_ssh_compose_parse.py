@@ -1,5 +1,7 @@
 """Compose status parsing for TEST plane SSH probes."""
+import io
 import json
+import subprocess
 import unittest
 from unittest.mock import call, patch
 
@@ -80,3 +82,41 @@ class CoturnInventoryTests(unittest.TestCase):
             remote.return_value = json.dumps(invalid)
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 ssh_compose.report_coturn({})
+
+
+class PricingBannerTests(unittest.TestCase):
+    def test_only_retry_empty_banner_timeout_once(self):
+        env = dict(STACKS_TEST_SSH_TARGET="azureuser@192.0.2.1",
+                   STACKS_TEST_JUMP_HOST="azureuser@192.0.2.2",
+                   TEST_SSH_KEY="fixture", STACKS_TEST_KNOWN_HOSTS="pins")
+        banner = "Connection timed out during banner exchange\n"
+        for code, output, diagnostic, retry in (
+            (0, "ok", "notice\n", False),
+            (255, "", banner, True),
+            (1, "", banner, False),
+            (255, "", "Host key verification failed", False),
+            (255, "partial", banner, False),
+        ):
+            first = subprocess.CompletedProcess(["ssh"], code, output, diagnostic)
+            with (self.subTest(code=code, diagnostic=diagnostic),
+                  patch("sys.stderr", new_callable=io.StringIO) as log,
+                  patch.object(subprocess, "run", return_value=first),
+                  patch.object(subprocess, "check_output", return_value="ok") as second):
+                if code and not retry:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        ssh_compose.remote_probe(env, "pricing-http")
+                else:
+                    self.assertEqual(ssh_compose.remote_probe(env, "pricing-http"), "ok")
+                self.assertEqual(log.getvalue(), diagnostic)
+                self.assertEqual(second.call_count, int(retry))
+
+        for failure in (subprocess.CalledProcessError(255, "ssh", stderr=banner),
+                        subprocess.TimeoutExpired("ssh", 85, stderr=banner.encode())):
+            with (patch("sys.stderr", new_callable=io.StringIO) as log,
+                  patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(["ssh"], 255, "", banner),
+                               side_effect=failure if isinstance(failure, subprocess.TimeoutExpired) else None),
+                  patch.object(subprocess, "check_output", side_effect=failure) as second):
+                with self.assertRaises(type(failure)):
+                    ssh_compose.remote_probe(env, "pricing-http")
+                self.assertEqual(log.getvalue(), banner)
+                self.assertEqual(second.call_count, int(isinstance(failure, subprocess.CalledProcessError)))

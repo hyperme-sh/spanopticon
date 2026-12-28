@@ -105,6 +105,12 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
+    if suite == "payment-obligations":
+        if remote_probe(env, suite) != "obligations-read-verified\n":
+            raise ValueError("Unexpected TEST obligations result")
+        status = "denial-and-tenant-list"
+        print(json.dumps({"suite": suite, "coverage": status}))
+        return status
     if suite == "payment-invoice":
         if remote_probe(env, suite) != "invoice-ineligible-verified\n":
             raise ValueError("Unexpected TEST invoice result")

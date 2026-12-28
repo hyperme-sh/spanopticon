@@ -1,4 +1,4 @@
-# Hosted journey evidence
+# Hosted journey checks
 
 The lease journey takes a run-scoped adapter. Prepare reserves local tracking
 before signup. Cleanup reconciles only this run's resources, including an
@@ -7,6 +7,9 @@ usage units and an independently calculated expected amount in currency minor
 units. They keep prompts, responses, browser sessions and payment details out
 of reports. Each journey runs even if another failed.
 
+PR CI uses fixtures. Live Portal, catalog, Stripe Connect, Gateway and accounting
+adapters and the disposable Squad desktop are pending. The scheduled TEST VM
+workflow has not been switched to this runner. No production dispatch.
 
 The Squad adapter owns a disposable desktop and one browser page. It tracks
 the created delegation before submitting it so cleanup can reconcile a lost
@@ -17,7 +20,7 @@ and fail on refusal. Fixture coverage does not exercise the desktop.
 
 ## Draft TEST runner contract
 
-The VPN-authorized nightly matrix runs the suites independently. Each uses a
+The planned VPN-authorized nightly jobs need independent sessions. Each needs a
 temporary home. Squad also gets Xvfb and a private D-Bus session with English
 Zenity, python3-pyatspi and the Visor TEST extension with its native host at
 /opt/spanopticon/test-journeys/owner.py. No operator display is
@@ -26,7 +29,7 @@ configuration including service origins, account references and lab selection.
 
 The proposed runner modules /opt/spanopticon/test-journeys/{lease,squad}.mjs
 are **not provisioned**. Missing modules fail prepare or desktop before any
-write. Keep this draft out of the scheduled lane until both integrations exist.
+write. Issue #317 tracks provisioning and scheduled execution.
 Their open(config) functions must return isolated sessions and unwind any
 partial setup on error. Do not pass credentials via workflow variables.
 
