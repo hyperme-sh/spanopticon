@@ -3,6 +3,16 @@ import subprocess
 import sys
 
 
+def shutdown(host):
+    host.stdin.close()
+    try:
+        return host.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        host.kill()
+        host.wait()
+        return 1
+
+
 def main():
     line = sys.stdin.buffer.readline(32769)
     if not line.endswith(b"\n") or len(line) > 32768:
@@ -17,12 +27,8 @@ def main():
             print("ready", flush=True)
             sys.stdin.buffer.read(1)
         finally:
-            host.stdin.close()
-            try:
-                host.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                host.kill()
-        return host.returncode or 0
+            status = shutdown(host)
+        return status
 
 
 if __name__ == "__main__":
