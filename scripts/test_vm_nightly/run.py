@@ -31,6 +31,8 @@ def main() -> int:
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
             if not args.suite:
+                ssh_compose.check_host_setup(env)
+                results["existing-host-membership"] = "ok"
                 ssh_compose.check_registration_authority(env)
                 results["host-registration-authority"] = "ok"
             results["plane-test-compose"] = "ok"

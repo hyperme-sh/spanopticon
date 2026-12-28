@@ -112,3 +112,9 @@ def check_registration_authority(env):
 def assert_plane_services_running(env: dict) -> None:
     report_coturn(env)
     parse_compose_ps(remote_compose_ps(env))
+
+
+def check_host_setup(env):
+    """The guest checks grant confirmation, session lookup and negative controls."""
+    if remote_probe(env, "host-setup") != "existing-host-confirmed\n":
+        raise ValueError("TEST Host setup did not confirm existing membership")
