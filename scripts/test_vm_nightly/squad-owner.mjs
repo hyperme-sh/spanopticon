@@ -1,5 +1,5 @@
 import { deepStrictEqual } from "node:assert/strict";
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { firstEnrollment } from "./sea-first-login.mjs";
@@ -89,6 +89,20 @@ async function requireSuccess(response) {
   throw Error();
 }
 
+// Same length-prefixed signing payload as Plane squad_sociacl.delegation_id.
+export function delegationId(record) {
+  const { v, principal, agent, audience, scopes, nonce, issuedAt, expiresAt } = record;
+  const hash = createHash("sha256");
+  for (const value of ["sociacl-agent-delegation-v1", String(v), principal, agent, audience,
+    String(scopes.length), ...scopes, nonce, String(issuedAt), String(expiresAt)]) {
+    const bytes = Buffer.from(value, "utf8");
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(bytes.length);
+    hash.update(length).update(bytes);
+  }
+  return hash.digest("hex");
+}
+
 export function assertDelegationChange(owner, agent, grant, snapshot, append) {
   const { rows, audience, completeThrough } = snapshot.snapshot;
   if (audience !== site || completeThrough !== append.evaluatedAt ||
@@ -98,7 +112,7 @@ export function assertDelegationChange(owner, agent, grant, snapshot, append) {
   if (row.record.principal !== owner || !row.record.sig) throw Error();
   if (grant) {
     deepStrictEqual(rows, [grant]);
-    if (row.kind !== "revocation" || !/^[a-f0-9]{64}$/.test(row.record.delegationId)) throw Error();
+    if (row.kind !== "revocation" || row.record.delegationId !== delegationId(grant.record)) throw Error();
   } else if (rows.length || row.kind !== "delegation" || row.record.agent !== agent ||
              row.record.audience !== site) throw Error();
   return row;
