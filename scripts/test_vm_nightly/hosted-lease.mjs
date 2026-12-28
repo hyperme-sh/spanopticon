@@ -21,8 +21,9 @@ export function checkQuote(quote, offer) {
     quote.client_secret?.startsWith(quote.payment_intent_id + "_secret_") &&
     Number.isSafeInteger(quote.amount_cents) && quote.amount_cents > 0 &&
     quote.amount_cents === offer.gross_cents && Number.isSafeInteger(quote.tax_cents) &&
+    Number.isSafeInteger(quote.platform_fee_cents) && quote.platform_fee_cents >= 0 &&
     quote.tax_cents >= 0 && Number.isSafeInteger(quote.total_cents) &&
-    quote.total_cents === offer.gross_cents + quote.tax_cents);
+    quote.total_cents === offer.gross_cents + quote.platform_fee_cents + quote.tax_cents);
   return quote.total_cents;
 }
 

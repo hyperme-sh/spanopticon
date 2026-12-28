@@ -24,8 +24,17 @@ The planned VPN-authorized nightly jobs need independent sessions. Each needs a
 temporary home. Squad also gets Xvfb and a private D-Bus session with English
 Zenity, python3-pyatspi and the Visor TEST extension with its native host at
 /opt/spanopticon/test-journeys/owner.py. No operator display is
-used. Use TEST_LEASE_JOURNEY and TEST_SQUAD_JOURNEY for non-secret JSON
-configuration including service origins, account references and lab selection.
+used. The runner maps the selected non-secret JSON variable to `JOURNEY_CONFIG`
+before starting the corresponding suite. Each required field is a nonempty string.
+
+* Lease maps `TEST_LEASE_JOURNEY` to `JOURNEY_CONFIG`. Supply `portal`, `plane`,
+  `payment`, `target.hostId`, `target.model`, `address.line1`, `address.city`,
+  `address.state` and `address.postal_code`. The quote total includes the
+  platform fee and sales tax in addition to the lease amount.
+* Squad maps `TEST_SQUAD_JOURNEY` to `JOURNEY_CONFIG`. Supply `api` for the
+  task endpoint origin. The session provider supplies the fresh actors.
+
+Validation runs before loading the provider and reports field names without values.
 
 The proposed runner modules /opt/spanopticon/test-journeys/{lease,squad}.mjs
 are **not provisioned**. Missing modules fail prepare or desktop before any

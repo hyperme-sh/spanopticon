@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { admit, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
-import { execute } from "./hosted.mjs";
+import { execute, journeyConfig } from "./hosted.mjs";
 
 test("require the certified model on the selected selling lab host", () => {
   const target = { hostId: "lab", model: "llama" };
@@ -18,11 +18,13 @@ test("require the certified model on the selected selling lab host", () => {
 test("refuse a live, misbound or incorrectly priced card quote", () => {
   const offer = { status: "offered", billing_record_id: "billing", gross_cents: 18 };
   const quote = { billing_record_id: "billing", currency: "usd", amount_cents: 18,
-    total_cents: 20, tax_cents: 2, payment_intent_id: "pi_example",
+    total_cents: 103, platform_fee_cents: 83, tax_cents: 2, payment_intent_id: "pi_example",
     client_secret: "pi_example_secret_fixture", publishable_key: "pk_test_fixture" };
-  assert.equal(checkQuote(quote, offer), 20);
+  assert.equal(checkQuote(quote, offer), 103);
   for (const change of [{ publishable_key: "pk_live_fixture" }, { billing_record_id: "other" },
-    { payment_intent_id: "pi_other" }, { total_cents: 21 }, { amount_cents: 19 }]) {
+    { payment_intent_id: "pi_other" }, { total_cents: 20 }, { platform_fee_cents: undefined },
+    { platform_fee_cents: -1, total_cents: 19 }, { platform_fee_cents: 0.5 },
+    { platform_fee_cents: "83" }, { total_cents: 104 }, { amount_cents: 19 }]) {
     assert.throws(() => checkQuote({ ...quote, ...change }, offer));
   }
 });
@@ -99,4 +101,22 @@ test("fresh Portal credentials stay on the TEST realm and Portal callback", () =
   }
   url.hostname = "auth.hyperme.sh";
   assert.equal(portalAuthorization(url), false);
+});
+
+test("configuration diagnostics name only the missing fields", () => {
+  for (const raw of [undefined, "", "  "]) {
+    assert.throws(() => journeyConfig("lease", raw), { message: "Missing or empty JOURNEY_CONFIG" });
+  }
+  assert.throws(() => journeyConfig("squad", "{private-value"), { message: "Invalid JSON in JOURNEY_CONFIG" });
+  assert.throws(() => journeyConfig("squad", '{"api":" "}'),
+    { message: "Missing or invalid JOURNEY_CONFIG fields: api" });
+  const config = { portal: "private-value", plane: "test", payment: "test",
+    target: { model: "llama", hostId: "lab" },
+    address: { line1: "fixture", state: "OR", city: "", postal_code: " " } };
+  assert.throws(() => journeyConfig("lease", JSON.stringify(config)),
+    { message: "Missing or invalid JOURNEY_CONFIG fields: address.city, address.postal_code" });
+  config.address.city = "Portland";
+  config.address.postal_code = "97201";
+  assert.deepEqual(journeyConfig("lease", JSON.stringify(config)), config);
+  assert.deepEqual(journeyConfig("squad", '{"api":"test"}'), { api: "test" });
 });
