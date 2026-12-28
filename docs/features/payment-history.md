@@ -60,3 +60,9 @@ Both schedules require payment-bank-journal to report bank-journal-miss-verified
 Payment must reject an anonymous caller and return a scoped miss for the existing
 TEST commitment. Plane CI checks the positive projection. The probe does not
 create a payout, expose journal data to the scheduler or contact a provider.
+
+## Private refund journal
+
+Both schedules require payment-refund-journal to report refund-journal-miss-verified.
+The probe verifies anonymous denial and an authenticated scoped miss using
+the declared TEST commitment. It does not initiate refunds or expose journal data.
