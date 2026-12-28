@@ -98,3 +98,14 @@ class PortalBrowserTests(unittest.TestCase):
             response.headers["location"] = url
             with self.assertRaises(ValueError):
                 portal.verify_logout_response(response)
+
+
+class CallbackDiagnostics(unittest.TestCase):
+    def test_timeout_before_and_after_callback(self):
+        page = Mock()
+        page.wait_for_url.side_effect = ValueError("private")
+        for observed, expected in ((["broker"], "portal-callback"),
+                                   (["broker", "portal"], "dashboard-redirect")):
+            with self.assertRaises(SystemExit) as failure:
+                portal.verify_callback(page, observed)
+            self.assertEqual(str(failure.exception), "portal-keycloak-browser failed at " + expected)

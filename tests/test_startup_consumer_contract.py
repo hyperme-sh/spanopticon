@@ -182,3 +182,17 @@ class StartupConsumerContracts(unittest.TestCase):
         target.require_schedule(env)
         for key in env:
             with self.assertRaises(ValueError):target.require_schedule({**env,key:'wrong'})
+
+
+class StageDiagnostics(unittest.TestCase):
+    def test_checkout_error_is_redacted_and_propagated(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import Mock
+
+        client = context()
+        client.get = Mock(side_effect=ValueError("private"))
+        output = StringIO()
+        with redirect_stderr(output), self.assertRaises(ValueError):
+            client.plane_person_scope()
+        self.assertEqual(output.getvalue(), "Startup consumer failed at plane-checkout\n")
