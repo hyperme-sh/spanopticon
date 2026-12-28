@@ -6,6 +6,10 @@ compose:
   compose_environment:
     AIUDITOR_ROLE: operator
 requirements:
+  - name: AIUDITOR_MACHINE_ONLY
+    delivery: environment
+    required: true
+    purpose: Compose selects the local Host authority without SQL startup.
   - name: AIUDITOR_IMAGE
     delivery: environment
     required: true

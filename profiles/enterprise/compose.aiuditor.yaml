@@ -1,10 +1,14 @@
 # Machine credential authority for the Plane and Edge on this network.
+networks:
+  aiuditor-plane:
+    internal: true
 services:
   aiuditor:
     image: "${AIUDITOR_IMAGE:?Set AIUDITOR_IMAGE}"
     pull_policy: always
     restart: unless-stopped
     expose: ["8000"]
+    networks: [aiuditor-plane]
     env_file:
       - ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
     environment:
@@ -16,8 +20,8 @@ services:
         - /app/.venv/bin/python
         - -c
         - >-
-          import urllib.request;
-          urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3).close()
+          import socket, urllib.request;
+          urllib.request.urlopen(f'http://{socket.gethostname()}:8000/api/v1/health/', timeout=3).close()
       interval: 5s
       timeout: 4s
       retries: 12

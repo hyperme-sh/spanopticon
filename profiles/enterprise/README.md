@@ -395,6 +395,7 @@ The health check measures proxy liveness only.
 
 ### Host machine identity
 
+Attach Plane and Edge to the internal `aiuditor-plane` network.
 Include the release fragment `compose.aiuditor.yaml` and set `AIUDITOR_IMAGE`.
 Supply the [AIuditor environment](service-requirements/aiuditor.yaml) under
 `SPANOPTICON_CONFIG_DIR`. Use a release with Plane-backed machine identity support.
