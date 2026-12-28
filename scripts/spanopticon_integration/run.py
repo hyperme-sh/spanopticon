@@ -16,6 +16,7 @@ WORKFLOW_KEY = "spanopticon-integration"
 INTEGRATION_SUITES = (
     "payment-history",
     "payment-usage",
+    "payment-lease",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",

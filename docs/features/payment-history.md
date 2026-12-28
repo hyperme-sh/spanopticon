@@ -32,3 +32,10 @@ and resulting record from the other payer. History must show the usage to
 its owner. Only this check writes a record. It reuses it on later runs
 and never calls a provider. The scheduler expects `replay-and-isolation`
 coverage and receives no customer fields or service credentials.
+
+## Lease payment evidence
+
+Both schedules require the fixed payment-lease probe to return lease-access-verified.
+It checks anonymous denial and a scoped owner miss through Payment and Plane
+using the existing TEST commitment UUID as a non-lease. This checks access
+and routing only. Positive allocation and conflict coverage runs in Plane CI.
