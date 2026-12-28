@@ -39,3 +39,10 @@ Both schedules require the fixed payment-lease probe to return lease-access-veri
 It checks anonymous denial and a scoped owner miss through Payment and Plane
 using the existing TEST commitment UUID as a non-lease. This checks access
 and routing only. Positive allocation and conflict coverage runs in Plane CI.
+
+## Invoice entitlement
+
+Both schedules require payment-invoice to report invoice-ineligible-verified.
+Payment must reject an anonymous caller and return eligible false with a null
+user ID for the existing TEST commitment under the User credential. This
+checks a negative decision without creating invoices or granting access.

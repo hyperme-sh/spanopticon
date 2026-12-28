@@ -29,6 +29,17 @@ class PaymentHistoryTests(unittest.TestCase):
                     suites.payment_history({})
                 self.assertEqual(output.getvalue(), "")
 
+    def test_internal_invoice_requires_denial_and_ineligible(self):
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count("payment-invoice"), 1)
+        with patch.object(suites, "remote_probe", return_value="invoice-ineligible-verified\n") as probe:
+            self.assertEqual(suites.run_suite("payment-invoice", {}, Path(".")), "denial-and-ineligible")
+            probe.assert_called_once_with({}, "payment-invoice")
+            for reply in ("ok\n", "history-detail\n", "invoice-ineligible-verified\nprivate"):
+                probe.return_value = reply
+                with self.assertRaisesRegex(ValueError, "^Unexpected TEST invoice result$"):
+                    suites.run_suite("payment-invoice", {}, Path("."))
+
     def test_internal_lease_requires_owner_denial_and_miss(self):
         for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
             self.assertEqual(schedule.count("payment-lease"), 1)
@@ -53,7 +64,7 @@ class PaymentHistoryTests(unittest.TestCase):
 
     def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
-        consumers = {"PLANE_PAYMENT_LEASE_TOKEN": set(), "PLANE_PAYMENT_HISTORY_TOKEN": set(), "PLANE_PAYMENT_USAGE_TOKEN": set()}
+        consumers = {"PLANE_PAYMENT_INVOICE_TOKEN": set(), "PLANE_PAYMENT_LEASE_TOKEN": set(), "PLANE_PAYMENT_HISTORY_TOKEN": set(), "PLANE_PAYMENT_USAGE_TOKEN": set()}
         for path in docs.glob("*.yaml"):
             for item in yaml.safe_load(path.read_text()).get("requirements", []):
                 if item["name"] in consumers:

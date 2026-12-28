@@ -17,6 +17,7 @@ INTEGRATION_SUITES = (
     "payment-history",
     "payment-usage",
     "payment-lease",
+    "payment-invoice",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
