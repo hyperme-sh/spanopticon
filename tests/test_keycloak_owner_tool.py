@@ -22,6 +22,7 @@ class KeycloakOwnerToolTests(unittest.TestCase):
             (source / "__init__.py").touch()
             (source / "startup.py").write_text("def validate(): return True")
             (source / "unused.py").touch()
+            return subprocess.CompletedProcess(command, 0)
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(owner.subprocess, "run", side_effect=run) as calls:
             root = Path(tmp)
