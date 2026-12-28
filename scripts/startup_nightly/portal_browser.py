@@ -70,6 +70,11 @@ def endpoint(url):
     return urlsplit(url)._replace(query="", fragment="").geturl()
 
 
+def is_dashboard(url):
+    # The TEST Portal proxy redirects /dashboard before the page commits.
+    return endpoint(url) == PORTAL + "/dashboard/hypermesh"
+
+
 def returned(url, target):
     params = parse_qs(urlsplit(url).query, keep_blank_values=True)
     return endpoint(url) == target and bool(params.get("code", [""])[0]) and "error" not in params
@@ -134,7 +139,7 @@ def login(page, account):
         otp.fill(pyotp.TOTP(seed).now())
         page.locator("#kc-login").click()
     with stage("portal-callback"):
-        page.wait_for_url(lambda url: endpoint(url) == PORTAL + "/dashboard")
+        page.wait_for_url(is_dashboard)
         require(observed == ["broker", "portal"])
 
 

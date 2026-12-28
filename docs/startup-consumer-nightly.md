@@ -76,7 +76,9 @@ A fresh context visits Portal /login, checks the Keycloak S256 handoff and
 selects the hidden TEST provider with `kc_idp_hint=startup-nightly` while
 preserving Portal’s query. It follows the upstream redirect, submits the
 operator form and completes broker OTP. Both authorization returns must carry
-a code. The dashboard session must match the declared subject. Sign-out must
+a code. The TEST Portal redirects the requested `/dashboard` to
+[`/dashboard/hypermesh`](https://github.com/hyperme-sh/controlplane-portal/blob/main/src/lib/hypermesh-navigation.ts).
+Wait for that page and verify the session matches the declared subject. Sign-out must
 clear the Portal session and a silent Keycloak request must return login_required.
 The log identifies the first failing stage without URLs, page contents or traces.
 A readiness or handoff failure does not establish a callback failure.
