@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
+import { delegationId, assertDelegationChange, refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
 
 test("only the TEST issuer and exact Squad callback can receive a fresh login", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -51,4 +51,24 @@ test("Squad refusals expose only predefined stages", () => {
   assert.equal(refusalStage("Statement source rejected"), "acl-admission");
   assert.equal(refusalStage("private data"), "unclassified");
   assert.equal(refusalStage(null), "unclassified");
+});
+
+test("approval requires the fresh journal and revocation reads back that grant", () => {
+  const audience = "https://test.s3r.ch";
+  const fence = "a".repeat(64);
+  const record = { principal: "owner", sig: "fixture" };
+  const grant = { kind: "delegation", record: { ...record, agent: "agent", audience, v: 1,
+    scopes: ["forum:read"], nonce: "n", issuedAt: 1, expiresAt: 10 } };
+  const revoke = { kind: "revocation", record: { ...record, delegationId: delegationId(grant.record) } };
+  const change = (rows, row, prior, expected = fence) => assertDelegationChange("owner", "agent", prior,
+    { fence, snapshot: { audience, completeThrough: 1, rows } },
+    { evaluatedAt: 1, fence: expected, rows: [row] });
+  assert.equal(change([], grant), grant);
+  assert.equal(change([grant], revoke, grant), revoke);
+  const unrelated = { ...revoke, record: { ...record, delegationId: "b".repeat(64) } };
+  assert.throws(() => change([grant], unrelated, grant));
+  assert.throws(() => change([], revoke, grant));
+  assert.throws(() => change([grant], grant));
+  assert.throws(() => change([], grant, undefined, "c".repeat(64)));
+  assert.throws(() => change([], { ...grant, record: { ...grant.record, agent: "other" } }));
 });

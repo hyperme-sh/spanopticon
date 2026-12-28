@@ -687,3 +687,9 @@ The browser completes normal SEA enrollment. The static client checks the
 refreshed token's principal and current key against the newly enrolled key.
 The driver requires a second successful sample observation in this wallet
 session. The initial enrollment token alone lacks the mapped API scope.
+
+The TEST-only Squad owner driver accepts `--delegate` to extend creation and
+roster readback with Agent access. In the same browser session the fresh
+owner approves a disposable public key, reads the signed grant back from
+the same journal and revokes it. Only fixed stage names and statuses are
+reported. Plane task execution and desktop qualification remain separate.
