@@ -18,6 +18,7 @@ SUITE_NAMES = (
     "keycloak-health",
     "payment-history",
     "payment-usage",
+    "payment-lease",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
