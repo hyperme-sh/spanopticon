@@ -46,3 +46,10 @@ Both schedules require payment-invoice to report invoice-ineligible-verified.
 Payment must reject an anonymous caller and return eligible false with a null
 user ID for the existing TEST commitment under the User credential. This
 checks a negative decision without creating invoices or granting access.
+
+## Payment obligations
+
+Both schedules require payment-obligations to return obligations-read-verified.
+The probe checks anonymous denial and an authenticated list for the existing
+TEST tenant. Empty lists are valid. Positive money projections and isolation
+are checked in Plane PostgreSQL CI. No transfer or new fixture is required.

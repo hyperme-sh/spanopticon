@@ -20,6 +20,7 @@ SUITE_NAMES = (
     "payment-usage",
     "payment-lease",
     "payment-invoice",
+    "payment-obligations",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
