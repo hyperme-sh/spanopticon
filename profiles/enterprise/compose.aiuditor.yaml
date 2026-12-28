@@ -9,6 +9,7 @@ services:
       - ${SPANOPTICON_CONFIG_DIR:?Set SPANOPTICON_CONFIG_DIR}/aiuditor.env
     environment:
       AIUDITOR_ROLE: operator
+      AIUDITOR_MACHINE_ONLY: "1"
     healthcheck:
       test:
         - CMD

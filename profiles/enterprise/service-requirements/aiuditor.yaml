@@ -10,10 +10,14 @@ requirements:
     delivery: environment
     required: true
     purpose: Select the released AIuditor image.
-  - name: DATABASE_URL
+  - name: AIUDITOR_MACHINE_PLANE_URL
     delivery: environment
     required: true
-    purpose: Connect to the isolated AIuditor PostgreSQL database.
+    purpose: Reach the Plane machine state API on the private service network.
+  - name: AIUDITOR_MACHINE_PLANE_TOKEN
+    delivery: environment
+    required: true
+    purpose: Authenticate only AIuditor machine state operations on Plane.
   - name: MARKETPLACE_TENANT_ID
     delivery: environment
     required: true

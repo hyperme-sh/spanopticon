@@ -397,9 +397,10 @@ The health check measures proxy liveness only.
 
 Include the release fragment `compose.aiuditor.yaml` and set `AIUDITOR_IMAGE`.
 Supply the [AIuditor environment](service-requirements/aiuditor.yaml) under
-`SPANOPTICON_CONFIG_DIR`. Use an isolated database with an empty writable
-public schema for initial image startup. Keep the database login private to
-AIuditor. Set the same dedicated `AIUDITOR_INTERNAL_TOKEN` in Plane and
+`SPANOPTICON_CONFIG_DIR`. Use a release with Plane-backed machine identity support.
+Set `AIUDITOR_MACHINE_PLANE_URL` to `http://plane:8000` and share a dedicated
+`AIUDITOR_MACHINE_PLANE_TOKEN` with Plane for state operations. Plane owns
+the database and migrations. Set the same dedicated `AIUDITOR_INTERNAL_TOKEN` in Plane and
 AIuditor only. Set Plane's `AIUDITOR_SERVICE_URL` and Edge's
 `CPEDGE_AIUDITOR_SERVICE_URL` to `http://aiuditor:8000` for discovery and
 renewal. Verify fresh Host heartbeats after enrollment.

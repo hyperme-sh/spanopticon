@@ -41,7 +41,7 @@ class EnterpriseBundles(TestCase):
     def test_aiuditor_machine_authority(self):
         model = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())
         service = model["services"]["aiuditor"]
-        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator"})
+        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator", "AIUDITOR_MACHINE_ONLY": "1"})
         self.assertTrue(service["env_file"][0].endswith("/aiuditor.env"))
         self.assertIn("AIUDITOR_IMAGE:?", service["image"])
         self.assertFalse(service.get("ports"))
