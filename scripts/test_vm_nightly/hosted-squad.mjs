@@ -32,14 +32,14 @@ export function desktop(session) {
       await act("Bind bot", "Bot binding saved.");
       return pending;
     },
-    async delegate(scope, agent) {
+    async delegate(scope, agent, prompt = "Reply with the word ready. Do not modify files.") {
       const assignment = await session.assignment(scope, agent);
       await panel.getByText("Delegate a local task", { exact: true }).click();
       for (const [label, value] of Object.entries({
         "Device ID": assignment.device, "Assignment ID": assignment.id,
         "Visor session ID": assignment.session, "Workspace path": assignment.workspace,
         "Model destination": assignment.destination, "Maximum output tokens": "32",
-        "Task instructions": "Reply with the word ready. Do not modify files.",
+        "Task instructions": prompt,
       })) await panel.getByLabel(label, { exact: true }).fill(value);
       const target = session.api + "/api/v1/hypermesh/bots/" + agent.botId + "/forum/tasks";
       const [response] = await Promise.all([
@@ -64,6 +64,11 @@ export function desktop(session) {
       await act("Revoke agent", "Agent access revoked.");
       if ((await session.activeGrants(scope, pending.agent)).length) throw Error();
     },
+    conductorExecution: (...args) => session.conductorExecution(...args),
+    modelResult: (...args) => session.modelResult(...args),
+    resumeOwnerTask: (...args) => session.resumeOwnerTask(...args),
+    visibleOwnerResult: (...args) => session.visibleOwnerResult(...args),
+    probeRevokedAgent: (...args) => session.probeRevokedAgent(...args),
     async openOwnerSession(scope, agent, task) {
       const data = await session.assignmentGrant(scope, agent, task);
       if (data.owner !== scope.owner || data.grant.request.forum_id !== scope.forum ||

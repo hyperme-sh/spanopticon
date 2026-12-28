@@ -62,3 +62,22 @@ test("static Squad receipts must belong to this agent, forum and Visor assignmen
     { assignment_id: "other" }, { forum: { ...result.forum, id: "other" } },
     { forum: { ...result.forum, source_task_id: "other" } }]) assert.throws(() => read(change));
 });
+
+import { leaseRun } from "./hosted-lease.mjs";
+
+test("admission handoff uses the selected lab and independently observed revision", async () => {
+  const target = { model: "m", hostId: "lab", revisionId: "selected" };
+  const owner = {
+    plane: async (_, path) => path.endsWith("/catalog") ? [{ id: "m", certified: true }] :
+      [{ device_id: "lab", online: true, certified: true, sell_state: "selling",
+        certified_catalog_ids: ["m"] }],
+    enrolledLabHost: async () => true,
+    catalogRevision: async () => "selected",
+  };
+  const run = leaseRun(owner);
+  assert.equal((await run.findModel("renter", target)).revisionId, "selected");
+  owner.catalogRevision = async () => "different";
+  await assert.rejects(run.findModel("renter", target));
+  owner.enrolledLabHost = async () => false;
+  await assert.rejects(run.findModel("renter", target));
+});

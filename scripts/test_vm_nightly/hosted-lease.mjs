@@ -99,13 +99,18 @@ export function leaseRun(owner) {
   const read = id => owner.plane("GET", path + "leases/" + encodeURIComponent(id));
   return {
     signInFreshRenter: () => owner.signInFreshRenter(),
-    async findModel(renter) {
-      const target = owner.config.target;
+    async findModel(renter, target = owner.config.target) {
       const catalog = await owner.plane("GET", path + "catalog");
       const hosts = await owner.plane("GET", path + "renter/hosts?catalog_id=" +
         encodeURIComponent(target.model));
       requireResult(await owner.enrolledLabHost(renter, target.hostId) === true);
-      return admit(catalog, hosts, target);
+      const entry = admit(catalog, hosts, target);
+      if (target.revisionId) {
+        const revision = await owner.catalogRevision(entry);
+        requireResult(revision === target.revisionId);
+        entry.revisionId = revision;
+      }
+      return entry;
     },
     confirmPaymentIntent: (_, model) => checkout(owner.page, owner.config, model,
       offer => owner.trackOffer(offer)),
@@ -127,6 +132,9 @@ export function leaseRun(owner) {
       }
       return false;
     },
+    currentCertification: entry => owner.currentCertification(entry),
+    gatewayAdmission: lease => owner.gatewayAdmission(lease),
+    hostExecution: (leaseId, requestId) => owner.hostExecution(leaseId, requestId),
     records: (lease, response) => owner.records(lease, response),
     cleanupLease: () => owner.cleanupLease(),
     cleanupRenter: () => owner.cleanupRenter(),
