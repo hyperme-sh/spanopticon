@@ -21,3 +21,26 @@ class VisorShutdown(unittest.TestCase):
             host.wait.return_value = status
             self.assertEqual(shutdown(host), status)
             host.kill.assert_not_called()
+
+
+class VisorStartup(unittest.TestCase):
+    def test_reap_on_partial_readiness_or_termination(self):
+        from unittest.mock import patch
+        from scripts.test_vm_nightly import visor_session as visor
+
+        for failure in ("alarm", "termination", "partial"):
+            with (self.subTest(failure=failure), patch.object(visor, "signal") as signals,
+                  patch.object(visor, "sys") as process, patch("builtins.print")):
+                host = Mock()
+                if failure == "partial":
+                    host.stdout.readline.return_value = b"rea"
+                elif failure == "termination":
+                    host.stdout.readline.return_value = b"ready\n"
+                    process.stdin.buffer.read.side_effect = visor.interrupt_session
+                else:
+                    host.stdout.readline.side_effect = visor.interrupt_session
+                self.assertEqual(visor.serve(host, b"fixture\n"), 1)
+                signals.signal.assert_any_call(signals.SIGTERM, visor.interrupt_session)
+                signals.signal.assert_any_call(signals.SIGALRM, visor.interrupt_session)
+                signals.alarm.assert_has_calls([call(10), call(0)])
+                self.assertEqual(host.mock_calls[-2:], [call.kill(), call.wait()])
