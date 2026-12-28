@@ -80,3 +80,23 @@ class CoturnInventoryTests(unittest.TestCase):
             remote.return_value = json.dumps(invalid)
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 ssh_compose.report_coturn({})
+
+
+class PricingBannerTests(unittest.TestCase):
+    def test_only_retry_empty_banner_timeout_once(self):
+        env = dict(STACKS_TEST_SSH_TARGET="azureuser@192.0.2.1",
+                   STACKS_TEST_JUMP_HOST="azureuser@192.0.2.2",
+                   TEST_SSH_KEY="fixture", STACKS_TEST_KNOWN_HOSTS="pins")
+        banner = "Connection timed out during banner exchange\n"
+        error = ssh_compose.subprocess.CalledProcessError
+        timeout = error(255, "ssh", stderr=banner)
+        with patch.object(ssh_compose.subprocess, "check_output", side_effect=[timeout, "ok"]) as call:
+            self.assertEqual(ssh_compose.remote_probe(env, "pricing-http"), "ok")
+            self.assertEqual(call.call_count, 2)
+        for failure, count in ((timeout, 2), (error(1, "ssh", stderr=banner), 1),
+                               (error(255, "ssh", stderr="Host key verification failed"), 1),
+                               (error(255, "ssh", output="partial", stderr=banner), 1)):
+            with patch.object(ssh_compose.subprocess, "check_output", side_effect=failure) as call:
+                with self.assertRaises(error):
+                    ssh_compose.remote_probe(env, "pricing-http")
+                self.assertEqual(call.call_count, count)

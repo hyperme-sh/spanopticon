@@ -56,9 +56,20 @@ Host span-test
     HostKeyAlias span-test
     ProxyCommand /usr/bin/ssh -F ./config span-router relay
 """)
+        command = ["/usr/bin/ssh", "-F", "./config", "span-test", name]
+        if name == "pricing-http":
+            try:
+                return subprocess.check_output(
+                    command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85,
+                    stderr=subprocess.PIPE, **options,
+                )
+            except subprocess.CalledProcessError as error:
+                if (error.returncode != 255 or error.output or
+                        "Connection timed out during banner exchange" not in (error.stderr or "").splitlines()):
+                    raise
+                print("Pricing SSH banner timed out. Retrying once.", flush=True)
         return subprocess.check_output(
-            ["/usr/bin/ssh", "-F", "./config", "span-test", name], cwd=root,
-            env={"PATH": os.defpath}, text=True, timeout=85, **options,
+            command, cwd=root, env={"PATH": os.defpath}, text=True, timeout=85, **options,
         )
 
 
