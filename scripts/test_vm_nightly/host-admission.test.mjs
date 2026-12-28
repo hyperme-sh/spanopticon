@@ -23,7 +23,7 @@ for (const [operation, change] of [
       "currentPlan", "assignment", "completedScorecard", "catalog"]) {
       run[name] = () => name === operation ? { ...evidence, ...change } : evidence;
     }
-    const result = withAdmittedHost({ prepareHost: () => run }, (_, action) => action(), selected => {
+    const result = withAdmittedHost(run, (_, action) => action(), selected => {
       assert.equal(selected.scorecardId, "card");
       assert.equal(selected.ownerId, undefined);
       leased = true;
@@ -43,8 +43,23 @@ test("wait for a pending slot without repeating enrollment", async () => {
     enrollPending() { grants++; throw Error("refused"); },
     cleanupCreatedResources() {},
   };
-  await assert.rejects(withAdmittedHost({ prepareHost: () => run }, (_, action) => action(),
+  await assert.rejects(withAdmittedHost(run, (_, action) => action(),
     () => assert.fail()), /refused/);
   assert.equal(reads, 2);
   assert.equal(grants, 1);
+});
+
+import { execute } from "./hosted.mjs";
+
+test("nightly stops before renter creation when the slot is active", async () => {
+  const events = [];
+  let cleaned = false;
+  const owner = {
+    signInFreshOwner: () => evidence,
+    pendingSlot: () => ({ ...evidence, state: "active" }),
+    cleanupCreatedResources() { cleaned = true; },
+  };
+  assert.equal(await execute("lease", () => owner, event => events.push(event)), false);
+  assert.ok(events.some(event => event.step === "pending-host" && event.status === "failed"));
+  assert.ok(cleaned);
 });

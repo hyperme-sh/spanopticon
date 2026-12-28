@@ -81,7 +81,7 @@ async function qualify(run, step, signal) {
 }
 
 export async function withAdmittedHost(adapter, step, lease) {
-  const run = await step("host-prepare", () => adapter.prepareHost());
+  const run = adapter;
   try {
     const selected = await qualify(run, step, AbortSignal.timeout(20 * 60_000));
     await lease(selected, step);

@@ -1,6 +1,6 @@
 # Fresh TEST Host admission
 
-The scheduled dogfood driver calls `withAdmittedHost(adapter, step, lease)`
+The scheduled dogfood driver calls `withAdmittedHost(owner, step, lease)`
 inside the lease suite. The callback gets the private selection before owner
 cleanup. Keep grant material inside the owner adapter. It may only enroll an
 authorized pending lab slot. Existing registrations belong to recovery.

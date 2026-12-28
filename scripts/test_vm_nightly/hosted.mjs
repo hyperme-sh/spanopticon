@@ -1,12 +1,21 @@
 import { pathToFileURL } from "node:url";
 import { runJourneys, leaseJourney, squadJourney } from "./dogfood.mjs";
+import { withAdmittedHost } from "./host-admission.mjs";
 import { leaseRun } from "./hosted-lease.mjs";
 import { desktop } from "./hosted-squad.mjs";
 
 export async function execute(suite, provision, report) {
   if (!["lease", "squad"].includes(suite)) throw Error();
   const journey = suite === "lease"
-    ? step => leaseJourney({ prepare: async () => leaseRun(await provision()) }, step)
+    ? async step => {
+      const owner = await step("prepare", provision);
+      await withAdmittedHost(owner, step, async selection => {
+        const run = leaseRun(owner);
+        const find = run.findModel;
+        run.findModel = renter => find(renter, selection);
+        await leaseJourney({ prepare: () => run }, step);
+      });
+    }
     : step => squadJourney({ prepareDesktop: async () => desktop(await provision()) }, step);
   return runJourneys({ [suite]: journey }, report);
 }
