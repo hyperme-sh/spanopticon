@@ -1,5 +1,6 @@
 """Offline staging checks with no external credentials or requests."""
 import json
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -100,15 +101,30 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in root.iterdir()))
 
     @patch.object(stage, "read_secret")
+    def test_control_read_errors_hide_command_and_response(self, read):
+        names = {"gateway_control_key": stage.CONTROL_SLOT}
+        for error, reason in (
+            (subprocess.TimeoutExpired("private", 30), "vault timeout"),
+            (subprocess.CalledProcessError(1, "private", stderr="private"), "vault read failed"),
+            (ValueError("private"), "invalid vault response"),
+        ):
+            with self.subTest(reason=reason):
+                read.side_effect = error
+                with self.assertRaises(stage.ControlUnavailable) as raised:
+                    stage.control_key(names, "renter")
+                self.assertEqual(str(raised.exception), reason)
+
+    @patch.object(stage, "read_secret")
     def test_control_slot_and_prefix(self, read):
         renter = "a" * 16 + "." + "b" * 43
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(stage.ControlUnavailable, "slot undeclared"):
             stage.control_key({"gateway_control_key": "other"}, renter)
         read.assert_not_called()
         names = {"gateway_control_key": stage.CONTROL_SLOT}
         for invalid in (renter, renter[:-1] + "c", "bad"):
             read.return_value = invalid
-            with self.assertRaises(ValueError):
+            reason = "invalid key format" if invalid == "bad" else "same prefix as renter"
+            with self.assertRaisesRegex(stage.ControlUnavailable, reason):
                 stage.control_key(names, renter)
         read.return_value = "c" * 16 + "." + "d" * 43
         self.assertEqual(stage.control_key(names, renter), read.return_value)
