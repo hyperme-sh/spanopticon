@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import os
 import subprocess
 import tempfile
@@ -27,7 +28,8 @@ def main() -> int:
     refuse_unprovisioned(env)
     selected = (args.suite,) if args.suite else SUITE_NAMES
     results = {}
-    with tempfile.TemporaryDirectory(prefix="test-vm-nightly-") as temporary:
+    access = nullcontext() if args.skip_ssh else ssh_compose.integration_lock(env)
+    with access, tempfile.TemporaryDirectory(prefix="test-vm-nightly-") as temporary:
         workspace = Path(temporary)
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
