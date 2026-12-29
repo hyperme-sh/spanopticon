@@ -72,3 +72,9 @@ the declared TEST commitment. It does not initiate refunds or expose journal dat
 Both TEST schedules require payment-transfer-journal to report
 transfer-journal-miss-verified. Payment checks owner denial and the scoped
 miss for the existing non-lease commitment without initiating a transfer.
+
+## Private deposit capture journal
+
+Both TEST schedules require payment-capture-journal to return
+capture-journal-miss-verified for anonymous denial and an authenticated
+non-lease miss. The check uses the existing commitment and makes no charge.

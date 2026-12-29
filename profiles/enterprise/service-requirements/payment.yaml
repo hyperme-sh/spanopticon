@@ -8,6 +8,11 @@ compose:
 helm:
   secret: payment-secrets
 requirements:
+  - name: PLANE_PAYMENT_CAPTURE_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease capture journal.
+    notes: Match Payment and Plane with a distinct credential for capture journal reads only.
   - name: PLANE_PAYMENT_TRANSFER_JOURNAL_TOKEN
     delivery: environment
     required: false
