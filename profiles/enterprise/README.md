@@ -104,8 +104,9 @@ credentials from the existing Secret.
 
 s3r.ch ships as **pure static hosting** with zero API routes in the site bundle.
 Browsers authenticate directly against Spanopticon **Auth** and Keycloak using
-PKCE and user tokens. Spanopticon is the only API and backend; adapters in the
-static site call Spanopticon over HTTPS.
+PKCE and user tokens. The static site has no API of its own; browsers call control
+plane routes on the Spanopticon deployment (Auth, Edge, ACL, and related
+services) over HTTPS. Adapters in the static bundle use those origins only.
 
 The **tenant overlay** for hosted and self-hosted Spanopticon installs remains the
 data-only product file in the s3r.ch repository:

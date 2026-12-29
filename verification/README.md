@@ -1,5 +1,11 @@
 # Local contact verification
 
+**Design intent:** contact verification should record challenges and evidence
+through the data plane's PostgreSQL ([D22](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d22-verification-persistence)).
+Local KYC client wrappers, such as phones, may use a SQLite cache. **Current
+code in this repository** still persists the service database in SQLite; the
+sections below describe that implementation honestly.
+
 The service accepts signed access tokens, derives scope from issuer, tenant and subject, and persists contact challenges and evidence in SQLite. The worker delivers codes to a local test mailbox. A successful completion demonstrates access to that mailbox. The evidence method is `local-test-delivery`. Real contact assurance requires a delivery adapter that reaches the intended recipient.
 
 Run the full disposable flow from the public checkout with Docker Compose, Python 3 and OpenSSL:

@@ -153,8 +153,8 @@ CI lane to check imported clients, brokers, and mappers.
 ## Static client identity and browser-direct Spanopticon APIs
 
 [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920) makes `s3r.ch` a
-**pure static client** with zero API routes. Spanopticon is the only API and
-backend. The browser holds Gun SEA keys and session state locally; it does **not**
+**pure static client** with zero API routes. The browser calls the hosted control
+plane on the Spanopticon deployment (not an `s3r.ch` API). The browser holds Gun SEA keys and session state locally; it does **not**
 use a `s3r.ch`-hosted session manager, session cookie, tenant API key, or
 site signing key to call Hypermesh services.
 
