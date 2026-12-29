@@ -69,12 +69,14 @@ def integration_lock(env):
                     raise TimeoutError("TEST Compose access timed out")
                 if session.stdout.readline(64) != b"integration-ready\n":
                     raise RuntimeError("TEST Compose lock unavailable")
+                print("TEST shared Compose lock acquired", flush=True)
                 yield
                 if session.poll() is not None:
                     raise RuntimeError("TEST Compose lock lost")
                 session.stdin.close()
                 if session.wait(timeout=15):
                     raise RuntimeError("TEST Compose lock session failed")
+                print("TEST shared Compose lock released", flush=True)
             finally:
                 if session.poll() is None:
                     session.kill()

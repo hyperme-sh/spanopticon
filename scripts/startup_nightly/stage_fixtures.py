@@ -59,13 +59,25 @@ def consumer_record(fixture, mapping):
     return targets, raw
 
 
+class ControlUnavailable(ValueError):
+    """Only fixed reason strings may reach the nightly log."""
+
+
 def control_key(names, renter):
     if names.get("gateway_control_key") != CONTROL_SLOT:
-        raise ValueError("Gateway control undeclared")
-    raw = read_secret(CONTROL_SLOT)
-    if (not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw)
-            or raw.split(".")[0] == renter.split(".")[0]):
-        raise ValueError("Independent Gateway key required")
+        raise ControlUnavailable("slot undeclared")
+    try:
+        raw = read_secret(CONTROL_SLOT)
+    except subprocess.TimeoutExpired:
+        raise ControlUnavailable("vault timeout") from None
+    except subprocess.SubprocessError:
+        raise ControlUnavailable("vault read failed") from None
+    except ValueError:
+        raise ControlUnavailable("invalid vault response") from None
+    if not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw):
+        raise ControlUnavailable("invalid key format")
+    if raw.split(".")[0] == renter.split(".")[0]:
+        raise ControlUnavailable("same prefix as renter")
     return raw
 
 
@@ -148,9 +160,9 @@ def stage(env):
                             consumer_key_file=write("consumer_key", raw))
             try:
                 control = control_key(names, raw)
-            except (ValueError, subprocess.SubprocessError):
+            except ControlUnavailable as reason:
                 # Preserve all other startup checks. Gateway requires a positive control.
-                print("startup-consumers: Gateway control unavailable", flush=True)
+                print(f"startup-consumers: Gateway control unavailable ({reason})", flush=True)
             else:
                 document["gateway_control_file"] = write("gateway_control", control)
         write("consumers.json" if consumers else "fixture.json", json.dumps(document))

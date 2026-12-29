@@ -30,7 +30,7 @@ class PaymentHistoryTests(unittest.TestCase):
                 self.assertEqual(output.getvalue(), "")
 
     def test_journals_require_denial_and_matching_scoped_miss(self):
-        for kind in ("bank", "refund", "transfer"):
+        for kind in ("bank", "refund", "transfer", "capture"):
             suite = f"payment-{kind}-journal"
             expected = f"{kind}-journal-miss-verified\n"
             for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
@@ -90,7 +90,7 @@ class PaymentHistoryTests(unittest.TestCase):
     def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         consumers = {f"PLANE_PAYMENT_{role}_TOKEN": set() for role in (
-            "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
+            "CAPTURE_JOURNAL", "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
             "INVOICE", "LEASE", "HISTORY", "USAGE",
         )}
         for path in docs.glob("*.yaml"):
