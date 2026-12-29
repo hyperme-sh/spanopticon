@@ -85,3 +85,10 @@ check. The TEST guest acknowledges shared Compose access after any current
 rollout finishes. Keep this session open across all checks, including HTTP.
 A lost session invalidates the result. Deploy the Infra guest command
 `integration-lock` before enabling this runner.
+
+## Host payouts
+
+Both TEST schedules require payment-payouts to return payouts-read-verified.
+Payment checks that an anonymous request is denied and reads one page from
+Plane for the existing primary TEST organization. This does not simulate a
+signed-in host manager or create payouts. No payout data leaves the guest.
