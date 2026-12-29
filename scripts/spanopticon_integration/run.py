@@ -8,6 +8,7 @@ from pathlib import Path
 
 from scripts.ci_scheduler.contract import require_vpn_dispatch
 from scripts.test_vm_nightly import suites
+from scripts.test_vm_nightly.ssh_compose import integration_lock
 from scripts.test_vm_nightly.env_guard import refuse_unprovisioned
 
 LANE = "spanopticon-integration"
@@ -40,7 +41,7 @@ def main() -> int:
     refuse_unprovisioned(env)
     selected = (args.suite,) if args.suite else INTEGRATION_SUITES
     results = {}
-    with tempfile.TemporaryDirectory(prefix="spanopticon-integration-") as temporary:
+    with integration_lock(env), tempfile.TemporaryDirectory(prefix="spanopticon-integration-") as temporary:
         workspace = Path(temporary)
         return suites.run_selected(selected, env, workspace, results)
 

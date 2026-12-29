@@ -72,3 +72,9 @@ the declared TEST commitment. It does not initiate refunds or expose journal dat
 Both TEST schedules require payment-transfer-journal to report
 transfer-journal-miss-verified. Payment checks owner denial and the scoped
 miss for the existing non-lease commitment without initiating a transfer.
+
+The hourly suite opens an independent restricted SSH session before the first
+check. The TEST guest acknowledges shared Compose access after any current
+rollout finishes. Keep this session open across all checks, including HTTP.
+A lost session invalidates the result. Deploy the Infra guest command
+`integration-lock` before enabling this runner.
