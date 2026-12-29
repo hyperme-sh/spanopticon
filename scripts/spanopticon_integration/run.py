@@ -22,6 +22,7 @@ INTEGRATION_SUITES = (
     "payment-bank-journal",
     "payment-refund-journal",
     "payment-transfer-journal",
+    "payment-capture-journal",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
