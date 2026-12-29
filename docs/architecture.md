@@ -28,7 +28,8 @@ Before adding a service to a plane, record:
 Authoritative design (hyperme-sh/docs
 [v0-plus design paper](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)):
 
-- [D19 — data plane and control plane](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d19-data-plane-and-control-plane) (including remaining direct SQL connectors)
+- [D19 — data plane and control plane](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d19-data-plane-and-control-plane)
+- [D9 — Postgres connections and pooling](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d9-postgres-connections-pooling) (direct SQL connectors and PgBouncer)
 - [D20 — third-party and exceptional services](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d20-third-party-and-exceptional-services)
 - [D22 — verification persistence](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d22-verification-persistence)
 

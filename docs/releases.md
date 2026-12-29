@@ -22,7 +22,10 @@ is **undecided**. What this repository publishes today:
   than replacing service owners' semver publication.
 - **Deployment templates and integration scenarios** in git — consumed from
   checkout or the bundles above; TEST is a live Compose stack that refreshes
-  semver-tagged **service** images on a short cycle while integration suites run.
+  semver-tagged **service** images on a short cycle today. Queuing those refreshes
+  around integration runs is intended
+  ([D25](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d25-test-integration-environment))
+  but not yet implemented.
 
 Hypermesh service owners remain responsible for tagging and promoting their own
 images.
