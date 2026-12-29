@@ -9,10 +9,14 @@ process vocabulary here.
 
 # Spanopticon
 
-Spanopticon is **not** a Hypermesh service. It packages service images into
-Compose and Helm deployments, maintains coordinated release metadata, and hosts
-the cross-service verification lane. Service implementations stay in their own
-repositories.
+Spanopticon is **not** a Hypermesh service. It is Compose and Helm deployment
+and integration packaging: the runnable **control plane** (Auth, ACL, Edge,
+Keycloak, Plane, Portal, and similar) is core to a deployment, while services
+below the data plane (for example AI, AIuditor, Gateway, TURN) can be optional
+depending on the preset. See
+[D24 — Spanopticon is deployment integration](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d24-spanopticon-is-deployment-integration).
+This repository maintains coordinated release metadata and hosts cross-service
+verification scenarios. Service implementations stay in their own repositories.
 
 ## Contract-then-spec
 
@@ -28,9 +32,12 @@ in hyperme-sh/docs. Spanopticon's role in that sequence:
    that encodes the intended behavior against current `main`.
 3. **Implementation** — merge the service pull request(s) that implement the
    feature.
-4. **Spanopticon merge on green** — when the service change is on `main` and the
-   scenario passes CI, mark the draft spec ready and merge it. That merge is the
-   integration step in the canonical sequence, not a separate product sign-off.
+4. **Spanopticon spec merge** — merge the draft spec pull request once the
+   service change is on `main` and the scenario passes, following the standing
+   merge rules in
+   [FyberLabs/infra `AGENTS.md`](https://github.com/FyberLabs/infra/blob/main/AGENTS.md).
+   That merge is the integration step in the canonical sequence, not a separate
+   product sign-off.
 
 Infra, Docs, and optional marketing steps from the canonical table remain in
 their owning repositories.

@@ -6,12 +6,26 @@ next patch to GHCR and ACR after each merge to `main`, Infra resolves `latest`
 to the matching `vX.Y.Z` tag for TEST, and production uses an explicitly
 selected version with health checks in the owning workflow.
 
-**Spanopticon** is not versioned as a service. This repository holds deployment
-templates, bundle renderers, and integration scenarios that **reference**
-semver-tagged service images. TEST is a live Compose deployment that pulls those
-tags on a short refresh cycle while integration suites run; a coordinated
-Spanopticon "release line" beyond that consumption pattern is not defined here.
-Service owners remain responsible for tagging and promoting their images.
+**Spanopticon** is not a Hypermesh service; a future coordinated Spanopticon
+release pattern (bundling or tracking many service images as one product line)
+is **undecided**. What this repository publishes today:
+
+- **Feedback intake image** — each merge to `main` runs
+  [`.github/workflows/publish-intake.yml`](../.github/workflows/publish-intake.yml),
+  which allocates the next `v{VERSION}.{patch}` git tag from the repo-root
+  `VERSION` file and publishes `ghcr.io/hyperme-sh/spanopticon/intake` (and an
+  ACR mirror) at that tag plus `latest`.
+- **Enterprise Compose/Helm configuration packages** — pushes to `main` under
+  `profiles/enterprise/` (or an owner-authorized `workflow_dispatch`) run
+  [`.github/workflows/enterprise-config-bundles.yml`](../.github/workflows/enterprise-config-bundles.yml)
+  and publish OCI configuration bundles; they reference service image tags rather
+  than replacing service owners' semver publication.
+- **Deployment templates and integration scenarios** in git — consumed from
+  checkout or the bundles above; TEST is a live Compose stack that refreshes
+  semver-tagged **service** images on a short cycle while integration suites run.
+
+Hypermesh service owners remain responsible for tagging and promoting their own
+images.
 
 Use component semver tags in deployment configuration. Image digests are
 resolved at pull time. The inventory examples below are synthetic fixtures for

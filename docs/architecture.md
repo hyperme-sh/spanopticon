@@ -7,10 +7,12 @@ This page covers Spanopticon-local deployment concerns only.
 
 ## Service boundaries
 
-A service owns its API, persistence schema and migrations. Other services call its
-public API or consume versioned events; they do not query its private tables or
-import its application implementation. Shared libraries contain contracts rather
-than hidden application state.
+Each service owns its public API and publishes contracts for cross-repo callers.
+Shared persistence, SQL routing, and migration ownership are described in the
+design paper (not repeated here). Other services call public APIs or consume
+versioned events; they do not query another service's private tables or import
+its application implementation. Shared libraries hold contracts rather than
+hidden application state.
 
 Before adding a service to a plane, record:
 
@@ -23,28 +25,16 @@ Before adding a service to a plane, record:
 
 ## Persistence ownership
 
-**Data plane ([hyperme-sh/plane](https://github.com/hyperme-sh/plane)).** Plane
-owns the primary Hypermesh PostgreSQL database and tenant-scoped schema for
-hosts, devices, leases, tickets, catalog entries, and related outbox events.
-See [delivery shapes — three layers](https://github.com/hyperme-sh/docs/blob/main/architecture/delivery-shapes.md#three-layers)
-for how Control and Services use Plane instead of sharing private tables.
+Authoritative design (hyperme-sh/docs
+[v0-plus design paper](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)):
 
-**Control plane services** each own their process-local or service-scoped storage
-where the product requires it. In enterprise Compose, most control services reach
-shared state through Plane HTTP APIs; Plane's `DATABASE_URL` lives only in
-`plane.env`. Per-service connection settings, secrets, and optional dedicated
-stores are listed in
+- [D19 — data plane and control plane](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d19-data-plane-and-control-plane) (including remaining direct SQL connectors)
+- [D20 — third-party and exceptional services](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d20-third-party-and-exceptional-services)
+- [D22 — verification persistence](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d22-verification-persistence)
+
+Enterprise Compose and Helm **connection and secret requirements** per process
+are listed in
 [`profiles/enterprise/service-requirements/`](../profiles/enterprise/service-requirements/).
-
-**Intentional exceptions** (see hyperme-sh/docs for rationale): Keycloak is
-third-party and not wrapped; AIuditor is kept away from Plane's database
-profile; some services are still moving toward `pgbalancer` as the preferred SQL
-path—unfinished conversion is expected.
-
-**Verification** contact challenges should eventually record through the data
-plane's PostgreSQL. The packaged runtime in this repository still persists in
-SQLite; see [verification/README.md](../verification/README.md) for current
-behavior and operator modes.
 
 ## Plane configuration
 
@@ -60,6 +50,6 @@ deployment and operational acceptance.
 ## s3r.ch external interfaces
 
 Spanopticon supplies s3r.ch's out-of-network service interfaces through the edge
-and the appropriate backend owners. See [s3r.ch interfaces](s3rch-interfaces.md)
+and the owning services. See [s3r.ch interfaces](s3rch-interfaces.md)
 for contact lanes, Squad ACL graph sources, tenant storage, and Plane forum bot
 routing.
