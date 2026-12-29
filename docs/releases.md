@@ -1,9 +1,17 @@
 # Service releases and configuration
 
-Plane, Gateway and feedback intake publish on independent release lines. The
-intake runtime publishes its next patch to GHCR and ACR after each merge to
-main. Infra resolves `latest` to the matching `vX.Y.Z` tag for TEST and deploys it.
-Production uses the explicitly selected version and verifies service health.
+Each Hypermesh **service** publishes on its own release line. Plane, Gateway,
+and feedback intake are independent examples: the intake runtime publishes its
+next patch to GHCR and ACR after each merge to `main`, Infra resolves `latest`
+to the matching `vX.Y.Z` tag for TEST, and production uses an explicitly
+selected version with health checks in the owning workflow.
+
+**Spanopticon** is not versioned as a service. This repository holds deployment
+templates, bundle renderers, and integration scenarios that **reference**
+semver-tagged service images. TEST is a live Compose deployment that pulls those
+tags on a short refresh cycle while integration suites run; a coordinated
+Spanopticon "release line" beyond that consumption pattern is not defined here.
+Service owners remain responsible for tagging and promoting their images.
 
 Use component semver tags in deployment configuration. Image digests are
 resolved at pull time. The inventory examples below are synthetic fixtures for
@@ -40,10 +48,11 @@ See the synthetic [example bundles](../examples/releases/README.md).
 
 The initial coordinated line is **0.24.x**. Component owners retain their
 package versions and control their own publication. A component never calls,
-pins or imports its consumer's workflows or code. Spanopticon consumes the
-component's published version-tagged image in its own admission and qualification.
-Spanopticon maintains its release manifests here. The owner image pipeline
-publishes a version tag using its own repository format.
+pins or imports its consumer's workflows or code. Spanopticon deployment
+configuration and integration scenarios reference the component's published
+version-tagged image; they do not gate the component's publication. Spanopticon
+maintains coordinated bundle manifests here. The owner image pipeline publishes
+a version tag using its own repository format.
 
 Package-only components publish and verify their own distribution using their
 owner workflows. A coordinated bundle records package provenance alongside
@@ -99,10 +108,10 @@ exporters and environment verifiers retain issues #10 and #15.
 The shared `release/preparation-vectors.json` and `preparation_contract.py` cover
 both the Spanopticon and vendored publisher path. Registry responses and package
 wheels in those vectors are synthetic. `scripts/qualify_release_preparation.py`
-is reserved for the central scheduled batch: it freshly archives this checkout,
-checks its real dependency lock, and runs the consumer contract suite from the
-extracted archive. Infra #922 owns registration and fixture cleanup. This proves
-the template bundle consumer path, not every package owner or a live deployment.
+archives this checkout, checks its dependency lock, and runs the consumer contract
+suite from the extracted archive when invoked in CI or a scheduled batch. That
+proves the template bundle consumer path, not every package owner or a live
+deployment.
 The current source inventory is `release-inventory-2026-11-12.json`; listed
 exporter paths are an audit, not qualification or a fixed expected fleet count.
 The exact production release target remains an external owner decision.

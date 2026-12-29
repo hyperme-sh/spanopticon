@@ -93,8 +93,15 @@ bundle qualification under #20. It is not the running TEST configuration path.
 Production still requires its existing explicit promotion; supplying a tag here
 does not authorize it.
 
-Runtime and minimum-profile checks are registered in Infra's `spanopticon-runtime`
-nightly adapter (infra #922). PRs run unit/contract and Helm rendering checks only.
+Full cross-service integration runs in this repository's
+[`spanopticon-integration` workflow](../.github/workflows/spanopticon-integration.yml)
+and the TEST-VM / startup nightly workflows. **FyberLabs/infra** dispatches those
+lanes through the VPN scheduler; this repo exposes `workflow_dispatch` entry
+points only. Service and library repositories keep pull requests to unit and
+contract tests; Spanopticon is deployment and integration packaging, not a
+service, so that narrow PR rule does not apply here. Spanopticon PR CI still
+runs unit and contract checks, Helm rendering where relevant, and ephemeral
+Compose or enterprise smoke when paths change.
 
 ## Enterprise deployment configurations
 
