@@ -1,3 +1,4 @@
+from functools import partial
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -10,7 +11,7 @@ class HostTenantCase(IsolatedAsyncioTestCase):
         active, inactive = uuid4(), uuid4()
         client = AsyncMock()
 
-        def reply(path, *, json, headers, follow_redirects):
+        def reply(override, path, *, json, headers, follow_redirects):
             self.assertEqual(path, "/api/v1/internal/host-authority")
             self.assertFalse(follow_redirects)
             self.assertEqual(headers["X-Tenant-ID"], json["tenant_id"])
@@ -19,10 +20,10 @@ class HostTenantCase(IsolatedAsyncioTestCase):
             result.json.return_value = {**data, **override}
             return result
 
-        client.post.side_effect = reply
-        override = {}
+        client.post.side_effect = partial(reply, {})
         await check(client, active_tenant=active, inactive_tenant=inactive)
         self.assertEqual(client.post.await_count, 2)
         for override in ({"active": 1}, {"active": True}, {"request_id": "stale"}, {"tenant_id": "foreign"}):
+            client.post.side_effect = partial(reply, override)
             with self.assertRaises(AssertionError):
                 await check(client, active_tenant=active, inactive_tenant=inactive)
