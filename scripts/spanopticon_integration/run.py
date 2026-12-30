@@ -2,19 +2,31 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import tempfile
 from pathlib import Path
 
 from scripts.ci_scheduler.contract import require_vpn_dispatch
 from scripts.test_vm_nightly import suites
+from scripts.test_vm_nightly.ssh_compose import integration_lock
 from scripts.test_vm_nightly.env_guard import refuse_unprovisioned
 
 LANE = "spanopticon-integration"
 WORKFLOW_KEY = "spanopticon-integration"
 
 INTEGRATION_SUITES = (
+    "payment-history",
+    "payment-usage",
+    "payment-lease",
+    "payment-invoice",
+    "payment-obligations",
+    "payment-obligation-rails",
+    "payment-bank-journal",
+    "payment-refund-journal",
+    "payment-transfer-journal",
+    "payment-capture-journal",
+    "payment-usd-status",
+    "payment-payouts",
     "payment-accounting-http",
     "pricing-http",
     "hypermesh-web",
@@ -33,18 +45,9 @@ def main() -> int:
     refuse_unprovisioned(env)
     selected = (args.suite,) if args.suite else INTEGRATION_SUITES
     results = {}
-    with tempfile.TemporaryDirectory(prefix="spanopticon-integration-") as temporary:
+    with integration_lock(env), tempfile.TemporaryDirectory(prefix="spanopticon-integration-") as temporary:
         workspace = Path(temporary)
-        for name in selected:
-            try:
-                suites.run_suite(name, env, workspace)
-                results[name] = "ok"
-            except Exception as exc:
-                results[name] = type(exc).__name__
-                print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
-                return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+        return suites.run_selected(selected, env, workspace, results)
 
 
 if __name__ == "__main__":

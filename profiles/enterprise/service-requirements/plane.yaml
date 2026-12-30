@@ -16,6 +16,61 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_USD_STATUS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read USD lease payment status through Plane.
+    notes: Use a distinct credential shared only by Payment and Plane.
+  - name: PLANE_PAYMENT_PAYOUTS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read host payout summaries through Plane.
+    notes: Match Payment and Plane with a distinct credential for host payout reads only.
+  - name: PLANE_PAYMENT_CAPTURE_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease capture journal.
+    notes: Match Payment and Plane with a distinct credential for capture journal reads only.
+  - name: PLANE_PAYMENT_TRANSFER_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease transfer journal.
+    notes: Match Payment and Plane with a distinct credential for transfer journal reads only.
+  - name: PLANE_PAYMENT_REFUND_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease refund journal.
+    notes: Match Payment and Plane with a distinct credential for refund journal reads only.
+  - name: PLANE_PAYMENT_BANK_JOURNAL_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read a retained lease bank journal.
+    notes: Match Payment and Plane with a distinct credential for bank journal reads only.
+  - name: PLANE_PAYMENT_OBLIGATIONS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read allocated tenant obligations from Plane.
+    notes: Match Payment and Plane with a distinct credential for obligation reads only.
+  - name: PLANE_PAYMENT_INVOICE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read invoice entitlement from Plane.
+    notes: Match Payment and Plane with a distinct credential for invoice reads only.
+  - name: PLANE_PAYMENT_LEASE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read tenant-scoped lease payment evidence.
+    notes: Match Payment and Plane with a distinct credential for lease reads only.
+  - name: PLANE_PAYMENT_USAGE_TOKEN
+    delivery: environment
+    required: false
+    purpose: Record internal usage on eligible customer commitments.
+    notes: Match Payment and Plane in staged TEST. Use a distinct value from history and other roles.
+  - name: PLANE_PAYMENT_HISTORY_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authorize customer billing history reads in staged TEST.
+    notes: Match Payment and Plane in TEST. Use a distinct token. Never supply it to the scheduler.
   - name: PLANE_PAYMENT_PAYER_TOKEN
     delivery: environment
     required: true
@@ -25,7 +80,7 @@ requirements:
     delivery: environment
     required: true
     purpose: Authorize budget operations and settlement burns.
-    notes: Use a distinct value from every other Plane operation token. Only Plane receives this token today.
+    notes: Match the value on Payment and Plane. Use a distinct value from every other Plane operation token.
   - name: SPANOPTICON_CONFIG_DIR/plane.env
     delivery: env_file
     required: true
@@ -73,3 +128,7 @@ requirements:
     required: false
     purpose: When 1, Plane verifies scoped User authority on quota operations.
     notes: Enabled in compose.opensource.yaml and matching Helm values.
+  - name: AIUDITOR_REQUIRED_WRITER
+    delivery: environment
+    required: false
+    purpose: Set to private when using the operator AIuditor fragment.

@@ -56,7 +56,21 @@ def context():
         if url.endswith('/checkout-principal'):return 200,{'tenant_id':c.tenant,'renter_user_id':'person'}
         if url.endswith('/leases'):return 200,[{'id':c.targets['lease_id'],'tenant_id':c.tenant,'renter_user_id':'person','renter_organization_id':c.targets['organization_id'],'catalog_id':c.targets['catalog_id']}]
         if url.endswith('/key-scope-capabilities'):return 200,{'api_key_scope_version':1,'require_key_scope':True}
+        if url.endswith('/v1/chat/completions'):
+            expected = {c.key: (c.tenant, "declared-model"),
+                        "control.secret": (target.CONTROL_TENANT, "other-model")}
+            assert expected[credential] == (headers["X-Tenant-ID"], body["model"])
+            assert body["stream"] is False and body["max_tokens"] == 32
+            return 200, {"object": "chat.completion",
+                         "choices": [{"message": {"role": "assistant", "content": "4"}}],
+                         "usage": {"prompt_tokens": 8, "completion_tokens": 1, "total_tokens": 9}}
         if url.endswith('/v1/models'):
+            if credential == "control.secret":
+                if headers["X-Tenant-ID"] != target.CONTROL_TENANT:
+                    return 403, {}
+                return 200, {"object": "list", "data": [{"id": "other-model"}]}
+            if headers["X-Tenant-ID"] == target.CONTROL_TENANT:
+                return 403, {}
             assert credential==c.key
             return 200,{'object':'list','data':[{'id':'declared-model'}]}
         raise AssertionError('Unexpected protocol call')
@@ -64,11 +78,52 @@ def context():
     return c
 
 
-class StartupConsumerContracts(unittest.TestCase):
+class GatewayFixture(unittest.TestCase):
+    def gateway_context(self):
+        client = context()
+        control = tempfile.NamedTemporaryFile()
+        self.addCleanup(control.close)
+        control.write(b"control.secret")
+        control.flush()
+        client.fixture["gateway_control_file"] = control.name
+        return client
+
+
+class StartupConsumerContracts(GatewayFixture):
     def test_positive_protocol_vectors(self):
-        c=context()
+        c=self.gateway_context()
         for name in target.CASES[1:]:
             with self.subTest(name=name):getattr(c,name.replace('-','_'))()
+
+    def test_gateway_requires_real_output_and_consistent_usage_for_both_keys(self):
+        from unittest.mock import Mock
+
+        for key in ("fixture.secret", "control.secret"):
+            for defect in ("blank", "usage", "http"):
+                with self.subTest(key=key, defect=defect):
+                    client = self.gateway_context()
+                    original = client.request
+
+                    def broken(url, credential, body=None, headers=None):
+                        status, reply = original(url, credential, body, headers)
+                        if body and credential == key:
+                            if defect == "blank":
+                                reply["choices"][0]["message"]["content"] = " "
+                            elif defect == "usage":
+                                reply["usage"]["total_tokens"] = 0
+                            else:
+                                return 503, {}
+                        return status, reply
+
+                    client.request = broken
+                    with self.assertRaises(AssertionError):
+                        client.gateway_key_scope()
+
+        client = self.gateway_context()
+        client.request = Mock(wraps=client.request)
+        client.gateway_key_scope()
+        calls = [c.args[1] for c in client.request.call_args_list if c.kwargs.get("body")]
+        self.assertEqual(calls, [client.key, "control.secret"])
 
     def test_each_consumer_rejects_empty_or_wrong_positive_results(self):
         for name in target.CASES[1:]:
@@ -78,7 +133,7 @@ class StartupConsumerContracts(unittest.TestCase):
 
     def test_wrong_tenant_success_is_not_a_denial(self):
         for name in ('api_key_organization_isolation','marketplace_person_scope','plane_person_scope','gateway_key_scope'):
-            c=context();original=c.request
+            c=self.gateway_context();original=c.request
             def leak(url,credential,body=None,headers=None):
                 if headers and headers.get('X-Tenant-ID')==c.targets['foreign_tenant_id']:headers={'X-Tenant-ID':c.tenant}
                 return original(url,credential,body,headers)
@@ -182,3 +237,85 @@ class StartupConsumerContracts(unittest.TestCase):
         target.require_schedule(env)
         for key in env:
             with self.assertRaises(ValueError):target.require_schedule({**env,key:'wrong'})
+
+
+class StageDiagnostics(GatewayFixture):
+    def test_checkout_error_is_redacted_and_propagated(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import Mock
+
+        client = context()
+        client.get = Mock(side_effect=ValueError("private"))
+        output = StringIO()
+        with redirect_stderr(output), self.assertRaises(ValueError):
+            client.plane_person_scope()
+        self.assertEqual(output.getvalue(), "Startup consumer failed at plane-checkout\n")
+
+    def test_missing_or_shared_control_cannot_qualify(self):
+        client = self.gateway_context()
+        for key in (b"", client.key.encode(), client.broker.encode()):
+            Path(client.fixture["gateway_control_file"]).write_bytes(key)
+            with self.assertRaises(AssertionError):
+                client.gateway_key_scope()
+        del client.fixture["gateway_control_file"]
+        with self.assertRaises(AssertionError):
+            client.gateway_key_scope()
+
+    def test_both_live_tenants_require_isolated_models_and_exact_denial(self):
+        from unittest.mock import Mock
+        from contextlib import redirect_stderr
+        from io import StringIO
+
+        for ids, reverse, forward, stage in (
+            ([], 403, 403, "gateway-control-visible"),
+            (["declared-model", "other-model"], 403, 403, "gateway-renter-hidden"),
+            (["other-model"], 200, 403, "gateway-control-denial"),
+            (["other-model"], 403, 401, "gateway-renter-denial"),
+        ):
+            client = self.gateway_context()
+            client.get = Mock(side_effect=[
+                (200, {"api_key_scope_version": 1, "require_key_scope": True}),
+                (200, {"object": "list", "data": [{"id": "declared-model"}]}),
+                (403, {}),
+                (200, {"object": "list", "data": [{"id": model} for model in ids]}),
+                (reverse, {}), (forward, {}),
+            ])
+            output = StringIO()
+            with redirect_stderr(output), self.assertRaises(AssertionError):
+                client.gateway_key_scope()
+            self.assertEqual(output.getvalue().strip(), "Startup consumer failed at " + stage)
+            self.assertEqual([call.kwargs for call in client.get.call_args_list[-3:]], [
+                dict(token="control.secret", tenant=target.CONTROL_TENANT),
+                dict(token="control.secret", tenant=client.tenant),
+                dict(token=client.key, tenant=target.CONTROL_TENANT),
+            ])
+
+    def test_gateway_catalog_and_tenant_failures_are_independent(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import Mock, call
+
+        for visible, status, failures in (
+            ([], 403, ['gateway-selected-visible']),
+            (['declared-model'], 200, ['gateway-foreign-denial']),
+            (['declared-model', 'other-model'], 403, ['gateway-foreign-hidden']),
+            (['other-model'], 401, ['gateway-foreign-denial', 'gateway-foreign-hidden',
+                                    'gateway-selected-visible']),
+        ):
+            with self.subTest(visible=visible, status=status):
+                client = self.gateway_context()
+                client.get = Mock(side_effect=[
+                    (200, {'api_key_scope_version': 1, 'require_key_scope': True}),
+                    (200, {'object': 'list', 'data': [{'id': item} for item in visible]}),
+                    (status, {'detail': 'private'}),
+                    (200, {'object': 'list', 'data': [{'id': 'other-model'}]}),
+                    (403, {}), (403, {}),
+                ])
+                output = StringIO()
+                with redirect_stderr(output), self.assertRaises(AssertionError):
+                    client.gateway_key_scope()
+                self.assertEqual(client.get.call_args_list[2], call(
+                    'gateway', '/v1/models', token=client.key, tenant=client.targets['foreign_tenant_id']))
+                self.assertEqual(output.getvalue().splitlines(),
+                                 ['Startup consumer failed at ' + stage for stage in failures])

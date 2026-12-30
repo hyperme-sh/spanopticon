@@ -11,22 +11,31 @@ protocol unit vectors with in-memory responses; they do not contact services.
 All three scheduler workflows require the repository Actions variable
 `EXTERNAL_CI_ACTOR_ID` to match the numeric GitHub user ID of
 `infra-action-scheduler[bot]`. An empty value blocks dispatch authorization.
-Both startup jobs set `TMPDIR` to `runner.temp` in the fixture staging and
+Both startup jobs set `TMPDIR` to a job-private tmpfs directory in the fixture staging and
 execution steps. GitHub cannot resolve that context in job-level `env`.
 
+Both owner jobs prepare the Keycloak command before Azure login. The
+[Keycloak release](../keycloak/tooling_source.json) imports the startup
+contract from controlplane-identity v0.16.1. Stage the package initializer and
+startup module beside the job-local command and check its CLI imports with
+site packages disabled. When updating Keycloak, check the dependency against
+its pyproject.toml. An import failure stops the fetch step before owner writes.
+
 Before `python3 -m startup.consumer_nightly`, the workflow runs
-`python3 -m scripts.startup_nightly.stage_fixtures`, which materializes private
-bundles from the `test` GitHub Environment into
-`$TMPDIR/startup-owner-fixture` (`fixture.json`, `consumers.json`, and referenced
-credential files). The private fixture extends the existing owner fixture with four
+`python3 -m scripts.startup_nightly.stage_fixtures`, which reads Infra's TEST declaration
+from the environment variable STARTUP_TEST_FIXTURES. Azure OIDC grants
+read access to named startup secrets only. The version 2 observer exchanges
+its scoped client secret for a short-lived token. Each job stages only its
+own files in a private runner directory and removes them on exit.
+The private fixture extends the existing owner fixture with four
 HTTPS service roots (`marketplace`, `keys`, `plane`, `gateway`), one declared
 organization, a distinct negative tenant, existing listing/key/lease IDs, the key
 prefix, its active catalog ID and a foreign catalog ID. The declared mapping must
 include both an enabled and a disabled platform-admin scope, so cross-grant
 leakage cannot pass merely because every expected grant is enabled. A separate existing API
-key and a verified second broker login with the same email are required. Fixture
-bundles are supplied via environment secrets at run time; staging removes only
-run-owned files under the temp directory. There is no resource creation, lease purchase, provider
+key and a verified second broker login with the same email are required. Each job obtains fresh broker tokens with PKCE and OTP. Owner prep must
+create the active consumer records before the scheduled jobs run.
+There is no resource creation, lease purchase, provider
 provisioning, policy repair or shared-data reset in this harness.
 
 | Case | Assertion |
@@ -37,15 +46,70 @@ provisioning, policy repair or shared-data reset in this harness.
 | api-key-organization-isolation | The declared active renter key belongs to the selected tenant/organization, is absent from the other declared organization sessions and is refused under a foreign tenant header. |
 | marketplace-person-scope | The existing listing has the declared ID, tenant and reconciled seller person; a foreign tenant header is refused. |
 | plane-person-scope | Checkout resolves the reconciled renter; the existing lease matches person, organization and catalog, and foreign tenant selection is refused. |
-| gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. |
+| gateway-key-scope | Key-scope enforcement is enabled; the existing key sees its declared active catalog but not the foreign catalog, and cannot override its tenant. A separate active control key must see the foreign model, exclude the renter model and receive HTTP 403 on the renter tenant. The renter key must also receive HTTP 403 on the active control tenant. |
+
+After a valid model list, Gateway tenant denial runs even when the list is
+empty. The nightly reports a missing selected catalog, a visible foreign
+catalog and a failed tenant denial separately. Any of these fails the case.
+An empty list cannot qualify catalog isolation.
 
 Missing private inputs or owner readiness block dependent cases. Once the shared
 context is available, cases run independently, so one failure does not hide other
 outcomes. JUnit preserves passed, failed and blocked results separately. Diagnostic
 output never contains credentials, service bodies or private identity fields.
 
-These checks establish consumer identity and scope behavior. They do not perform
-model inference, qualify a physical host, publish a release or activate TEST.
-Strix Halo mapping remains deferred. The separate Infra `startup-portal-browser`
-case exercises the Portal UI through actual provider login and organization
-selection; the existing s3r.ch browser case covers saved SEA-key preservation.
+These checks establish consumer identity and scope behavior. They do not certify physical hardware, publish a release or activate TEST.
+Strix Halo mapping remains deferred.
+
+## Portal TEST browser
+
+The identity job reports the last fixed owner or phase on failure. Consumer
+staging checks target metadata before requesting broker or observer tokens.
+
+The independent `portal-keycloak-browser` job in `startup-nightly.yml` uses
+the same VPN scheduler authorization and restricted TEST runner as the startup
+lane. It needs Chromium system libraries on the runner. It installs Playwright
+and a headless browser in a temporary environment for this job.
+
+The independent Portal job uses the declared TEST operator subject and reads
+only the operator password and OTP seed from Key Vault via Azure OIDC.
+It keeps the startup-nightly-oidc-v1 checks in memory. No separate GitHub
+login fixture is needed.
+
+A fresh context visits Portal /login, checks the Keycloak S256 handoff and
+selects the hidden TEST provider with `kc_idp_hint=startup-nightly` while
+preserving Portal’s query. It follows the upstream redirect, submits the
+operator form and completes broker OTP. Both authorization returns must carry
+a code. The TEST Portal redirects the requested `/dashboard` to
+[`/dashboard/hypermesh`](https://github.com/hyperme-sh/controlplane-portal/blob/main/src/lib/hypermesh-navigation.ts).
+Wait for that page and verify the session matches the declared subject. Sign-out must
+clear the Portal session and a silent Keycloak request must return login_required.
+The log identifies the first failing stage without URLs, page contents or traces.
+A readiness or handoff failure does not establish a callback failure.
+
+## Disposable TEST records
+
+After scheduler authorization and owner mapping validation, staging reads
+the renter credential and its public target fields in one Key Vault response.
+Infra publishes each field under a `startup_` tag on that credential version.
+Explicit fixture targets must agree with any published metadata. Missing or
+inconsistent identifiers fail staging. The existing owner and Gateway checks
+still verify real records, scoped catalog visibility and foreign isolation.
+
+## Gateway control
+
+The scheduler stages the independent TEST control credential from
+`test-fixture-startup-gateway-control-key` in its private memory-backed
+directory. Identity-only runs never read this key. A missing control blocks
+Gateway qualification while preserving the other consumer checks. The
+existing inactive tenant remains a separate negative case. A successful
+catalog visibility check alone does not establish inference.
+
+
+After both scoped model lists and all isolation checks pass, the scheduled
+Gateway case sends one non-streaming chat request per tenant using that
+tenant's key and catalog. It uses the existing TEST delegation without
+creating a lease or making a purchase. Each response must have nonempty
+assistant text and positive prompt and completion counts consistent with
+the total. Failures identify the renter or control stage without logging
+prompts, replies or credentials.

@@ -38,6 +38,41 @@ class LocalLayout:
 
 
 class EnterpriseBundles(TestCase):
+    def test_aiuditor_requires_operator_settings(self):
+        service = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())["services"]["aiuditor"]
+        for name in ("API_KEY_EXCHANGE_JWT_SECRET", "HYPERMESH_SERVICE_URL"):
+            env = {"API_KEY_EXCHANGE_JWT_SECRET": "sample", "HYPERMESH_SERVICE_URL": "http://plane"}
+            for value in (None, " "):
+                if value is None:
+                    del env[name]
+                else:
+                    env[name] = value
+                result = subprocess.run([sys.executable, *service["entrypoint"][1:]],
+                                        env=env, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stderr.strip(), "Missing AIuditor settings: " + name)
+
+    def test_aiuditor_machine_authority(self):
+        model = yaml.safe_load((PRESETS / "compose.aiuditor.yaml").read_text())
+        service = model["services"]["aiuditor"]
+        self.assertEqual(service["environment"], {"AIUDITOR_ROLE": "operator", "AIUDITOR_DATABASE_AUTH": "compose"})
+        self.assertTrue(service["env_file"][0].endswith("/aiuditor.env"))
+        self.assertIn("AIUDITOR_IMAGE:?", service["image"])
+        self.assertFalse(service.get("ports"))
+        self.assertEqual(set(service["networks"]), {"aiuditor-db", "aiuditor-plane"})
+        self.assertIn("/ready", service["healthcheck"]["test"][-1])
+
+    def test_api_keys_proxy_uses_plane_without_database_or_host_ports(self):
+        model = yaml.safe_load((PRESETS / "compose.api-keys.yaml").read_text())
+        proxy = model["services"]["api-keys"]
+        self.assertEqual(proxy["depends_on"], ["plane"])
+        self.assertEqual(proxy["environment"], {
+            "API_KEYS_PLANE_PROXY_ONLY": "1", "PLANE_SERVICE_URL": "http://plane:8000",
+        })
+        self.assertFalse(proxy.get("ports") or proxy.get("secrets") or proxy.get("env_file"))
+        self.assertIn("/api/v1/health/", proxy["healthcheck"]["test"][-1])
+
+
     PUBLICATION_ENV = {
         "GITHUB_REPOSITORY": "hyperme-sh/spanopticon",
         "GITHUB_REF": "refs/heads/main",
@@ -67,8 +102,11 @@ class EnterpriseBundles(TestCase):
                         "render_compose_haproxy.py", "helm/files/haproxy-image",
                         "helm/files/render-haproxy.sh", "helm/templates/haproxy.yaml",
                     ]
+                    if profile == "s3rch":
+                        expected.extend(("compose.s3rch-peer.yaml", "helm/values.s3rch-peer.yaml"))
                     if profile == "spanopticon":
-                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml"))
+                        expected.extend(("compose.opensource.yaml", "helm/values.opensource.yaml", "compose.api-keys.yaml", "compose.aiuditor.yaml", "compose.pricing.yaml", "compose.coturn.yaml",
+                      "compose.ai.yaml", "compose.turn.yaml"))
                     expected.extend(("service-requirements/README.md", "service-requirements/manifest.yaml"))
                     index = yaml.safe_load(archive.extractfile("service-requirements/manifest.yaml"))
                     for service in index["services"]:
@@ -89,6 +127,18 @@ class EnterpriseBundles(TestCase):
                 client.corrupt_archive = True
                 with self.assertRaisesRegex(ValueError, "digest or size differs"):
                     bundle.resolve(profile, TAG, client)
+
+    def test_optional_internal_apis(self):
+        for name in ("ai", "turn"):
+            model = yaml.safe_load((PRESETS / f"compose.{name}.yaml").read_text())
+            service = model["services"][name]
+            self.assertEqual(service["profiles"], [name])
+            self.assertTrue(service["image"].startswith("${" + name.upper() + "_IMAGE:"))
+            self.assertNotIn("ports", service)
+            self.assertIn("/api/v1/health/", service["healthcheck"]["test"][-1])
+        service = yaml.safe_load((PRESETS / "compose.turn.yaml").read_text())["services"]["turn"]
+        self.assertEqual(service["secrets"], ["turn_auth_secret"])
+        self.assertIn("/run/secrets/turn_auth_secret", service["command"][0])
 
     def test_only_the_main_publication_workflow_can_publish(self):
         with self.assertRaisesRegex(ValueError, "Only the main"):
@@ -226,6 +276,36 @@ class EnterprisePresetRender(TestCase):
             if name == "plane":
                 self.assertTrue(container["image"].startswith("ghcr.io/hyperme-sh/hypermesh-plane/core:"))
         self.assertNotRegex(json.dumps([compose, helm]), self.FORBIDDEN + r"|verification|hyperme-web|imagePullSecrets")
+
+    def test_peer_opt_in_serves_one_tenant_from_one_durable_volume(self):
+        (self.config / "s3rch-peer.env").touch()
+        compose = json.loads(subprocess.check_output([
+            "docker", "compose", "-p", "s3rch", "-f", str(PRESETS / "compose.s3rch-peer.yaml"),
+            "config", "--format", "json"], env={**os.environ, "SPANOPTICON_CONFIG_DIR": str(self.config),
+                                                   "GUN_PEER_IMAGE": "ghcr.io/hyperme-sh/gun-peer:v1.0.0"}))
+        peer = compose["services"]["s3rch-peer"]
+        self.assertEqual(peer["image"], "ghcr.io/hyperme-sh/gun-peer:v1.0.0")
+        self.assertNotIn("build", peer)
+        self.assertEqual(peer["volumes"][0]["target"], "/data")
+        self.assertEqual(peer["volumes"][0]["type"], "volume")
+        self.assertFalse(peer.get("ports"))
+        proxy = json.loads(subprocess.check_output([
+            "python3", str(PRESETS / "render_compose_haproxy.py"), "--domain", "example.org",
+            "--cert-dir", str(self.config), "--subnet", "192.0.2.0/24"], input=json.dumps(compose).encode()))
+        self.assertIn("s3rch-peer.example.org s3rch-peer 8080", proxy["configs"]["haproxy_backends"]["content"])
+        manifests = list(yaml.safe_load_all(subprocess.check_output([
+            "helm", "template", "s3rch", str(PRESETS / "helm"), "-f", str(PRESETS / "helm/values.s3rch-peer.yaml"),
+            "--set", "services.s3rch-peer.image=ghcr.io/hyperme-sh/gun-peer:v1.0.0",
+            "--set", "haproxy.enabled=true,haproxy.domain=example.org,haproxy.tlsSecret=peer-tls"])))
+        resources = {item["metadata"]["name"]: item for item in manifests if item and item["kind"] == "Deployment"}
+        deployment = resources["s3rch-s3rch-peer"]["spec"]
+        self.assertEqual(deployment["replicas"], 1)
+        self.assertEqual(deployment["strategy"]["type"], "Recreate")
+        pod = deployment["template"]["spec"]
+        self.assertEqual(pod["containers"][0]["image"], peer["image"])
+        self.assertEqual(pod["volumes"][0]["persistentVolumeClaim"]["claimName"], "s3rch-peer-data")
+        self.assertEqual(pod["containers"][0]["volumeMounts"][0]["mountPath"], "/data")
+        self.assertIn("s3rch-peer.example.org s3rch-s3rch-peer.default.svc.cluster.local 8080", json.dumps(manifests))
 
     def test_base_presets_exclude_payment_crypto_and_non_postgres_dependencies(self):
         for preset, expected in (("s3rch", ()), ("hyperme", ("hyperme-web",)), ("spanopticon", ())):

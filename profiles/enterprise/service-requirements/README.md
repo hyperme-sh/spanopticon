@@ -13,6 +13,10 @@ guide.
 - `compose.opensource.yaml`
 - `compose.hyperme.yaml`
 - `compose.s3rch.yaml` (no services; static s3r.ch pairs with `compose.spanopticon.yaml`)
+- `compose.s3rch-peer.yaml` (tenant Gun peer and public snapshot)
+- `compose.api-keys.yaml` ([TEST API Keys proxy](api-keys.yaml))
+- `compose.aiuditor.yaml` ([machine identity authority](aiuditor.yaml))
+- `compose.pricing.yaml` and `compose.coturn.yaml` (optional site services)
 
 Each service entry points at a detail file (`<service>.yaml`) in this directory.
 Detail files document individual settings with:
@@ -79,6 +83,10 @@ Share `PLANE_PAYMENT_PAYER_TOKEN` and
 `PLANE_PAYMENT_BUDGET_TOKEN` between Payment and Plane. Each must differ from every other
 Plane operation token. Fyber Labs declares these settings in Infra `config/`
 and applies them through `scripts/sync-environment.py`.
+
+For [staged TEST billing history](../../../docs/features/payment-history.md),
+Infra generates `PLANE_PAYMENT_HISTORY_TOKEN` on the TEST VM and supplies the
+same distinct credential only to Plane and Payment. No production slot changes.
 
 If Plane runs elsewhere, set
 both values to its reachable API origin. For Helm, use the corresponding

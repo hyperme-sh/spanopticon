@@ -56,3 +56,35 @@ is `/health/ready`.
 
 Use the [Spanopticon Compose or Helm preset](profiles/enterprise/README.md#open-source-install)
 to install Portal with the public owner services and Plane Core's internal quota ledger.
+
+Lock cryptography 51.0.1 for both sample services because the operator includes settlement requirements.
+Refresh the operator, settlement and intake locks together when their shared FastAPI, Uvicorn or Psycopg pins change.
+
+## Scheduled TEST jobs
+
+See the [scheduler and nightly runbook](docs/runbooks/test-scheduler.md) and the
+[Keycloak and browser runbook](docs/runbooks/test-keycloak.md) for read-only checks of CI results.
+
+Infra dispatches hourly integration and both nightly workflows. The dedicated
+`spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows
+on main. Public PR checks stay on hosted runners. Each workload rechecks the
+scheduler actor and original 15-minute UTC window.
+
+Infra syncs a probe-only SSH identity, both host pins and both addresses to
+the main-only TEST environment. The router relays only to the TEST guest.
+The guest accepts fixed probes for Compose status, coturn inventory, Plane version,
+readiness, [billing history](docs/features/payment-history.md) and four Plane suites. Before checking Compose health, the TEST VM nightly
+logs the [Infra coturn inventory](https://github.com/FyberLabs/infra/pull/5359).
+`running_coturn_images` lists matching running Docker images, including relays
+outside Compose. `coturn_host_service_package` records the active host service's
+Debian package version or an explicit status. An empty list only means no
+matching container was running. A missing or malformed probe response fails
+the inventory check.
+The runner fetches the matching Plane Git release and checks that the deployed
+probe reports the same version. Keycloak tooling comes from the source revision
+verified against the published GHCR version in `keycloak/tooling_source.json`.
+Startup
+identity and consumer fixtures are separate from the VM probe transport.
+
+The TEST publisher keeps existing version tags. It fills a missing ACR version
+and updates both `latest` aliases from the checked build archived by this run.

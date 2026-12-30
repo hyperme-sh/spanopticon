@@ -22,6 +22,31 @@ def load_pin() -> dict:
     return json.loads(PIN.read_text())
 
 
+def release_revision(pin):
+    """Resolve the published OCI tag and verify its source before downloading tooling."""
+    tag = pin["tag"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("Keycloak release required")
+    image = "hyperme-sh/controlplane-keycloak"
+    with urlopen(f"https://ghcr.io/token?service=ghcr.io&scope=repository:{image}:pull", timeout=30) as response:
+        access = json.load(response)["token"]
+
+    def document(path):
+        request = Request(f"https://ghcr.io/v2/{image}/{path}")
+        request.add_unredirected_header("Authorization", "Bearer " + access)
+        request.add_header("Accept", "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json")
+        with urlopen(request, timeout=30) as response:
+            return json.load(response)
+
+    digest = document("manifests/" + tag)["config"]["digest"]
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+        raise ValueError("Invalid Keycloak image metadata")
+    revision = document("blobs/" + digest)["config"]["Labels"]["org.opencontainers.image.revision"]
+    if revision != pin["revision"] or not _GIT_SHA.fullmatch(revision):
+        raise ValueError("Keycloak release source mismatch")
+    return revision
+
+
 def fetch(token: str | None, output: Path) -> Path:
     pin = load_pin()
     output = output.resolve()
@@ -29,7 +54,7 @@ def fetch(token: str | None, output: Path) -> Path:
         shutil.rmtree(output)
     output.mkdir(parents=True, mode=0o700)
     repo = pin["repository"]
-    revision = pin["revision"]
+    revision = release_revision(pin)
     if not _REPO.fullmatch(repo) or not _GIT_SHA.fullmatch(revision):
         raise ValueError("pinned controlplane-keycloak source refused")
     owner, name = repo.split("/", 1)

@@ -104,8 +104,9 @@ credentials from the existing Secret.
 
 s3r.ch ships as **pure static hosting** with zero API routes in the site bundle.
 Browsers authenticate directly against Spanopticon **Auth** and Keycloak using
-PKCE and user tokens. Spanopticon is the only API and backend; adapters in the
-static site call Spanopticon over HTTPS.
+PKCE and user tokens. The static site has no API of its own; browsers call control
+plane routes on the Spanopticon deployment (Auth, Edge, ACL, and related
+services) over HTTPS. Adapters in the static bundle use those origins only.
 
 The **tenant overlay** for hosted and self-hosted Spanopticon installs remains the
 data-only product file in the s3r.ch repository:
@@ -116,8 +117,8 @@ validates that overlay at deploy time; removing the former stateful `s3rch-web`
 Compose/Helm contract does not remove this tenant binding.
 
 The **GunDB bootstrap peer** for the s3r.ch network is hosted under Spanopticon
-in the s3r.ch tenant. It is separate from static web hosting and from any
-browser-facing origin.
+in the s3r.ch tenant. Install the [optional peer overlay](#s3rch-peer)
+separately from static hosting.
 
 `compose.s3rch.yaml` and `helm/values.s3rch.yaml` are intentionally empty
 service lists. Pair them with the generic Spanopticon template and enable the
@@ -275,3 +276,141 @@ Extract the downloaded preset archive and run the matching Compose or Helm
 command above. The separate `bundle.json` records the exact configuration tag
 and the service image tags the files use. The bundle and service tags move
 independently. Each TEST service tracks its own `latest` tag.
+
+
+## s3r.ch peer
+
+Use the s3rch enterprise bundle. Keep one writer, volume and Worker
+credential per tenant and environment. Retain the existing s3r.ch Worker
+routes for `/gun` and `/feed-cache/snapshot.json`. Set their origin to the
+tenant HAProxy host for `s3rch-peer` and keep the WebSocket upgrade and
+browser Origin intact. The Worker must overwrite the private origin header
+on every request. Restrict the origin to Worker traffic.
+
+In the private `s3rch-peer.env` file under `SPANOPTICON_CONFIG_DIR`, set
+exactly one of these existing Worker credentials (32–256 printable ASCII
+characters without spaces). Keep them out of browser configuration.
+
+| Deployment | Peer setting | Header on origin requests |
+| --- | --- | --- |
+| Production | `S3RCH_PEER_ORIGIN` | `X-S3rch-Peer-Origin` |
+| TEST | `S3RCH_TEST_ORIGIN_ID` | `X-Azure-FDID` |
+
+The private [gun-peer service](https://github.com/hyperme-sh/gun-peer)
+owns the image and Worker. Set `GUN_PEER_IMAGE` to the full tagged image reference
+and provide registry pull access to `ghcr.io/hyperme-sh/gun-peer`. Install
+`worker.mjs` from that same service release as the Worker on the peer
+routes only. Set `PEER_ORIGIN_URL` to the HTTPS tenant HAProxy origin
+without a trailing slash. Bind the same private credential from the table
+as a Worker secret. Enable `nodejs_compat` with a compatibility date
+of 2025-09-01 or later. Add this Wrangler binding with a unique namespace
+ID per tenant and environment, replacing the example ID.
+
+```toml
+[[ratelimits]]
+name = "PEER_UPGRADES"
+namespace_id = "1001"
+simple = { limit = 12, period = 10 }
+```
+
+The Worker derives a pseudonymous visitor key from the Cloudflare managed
+client address and signs a short-lived upgrade header. Forward that header
+unchanged through HAProxy. Upgrades without this proof fail closed. Clients
+behind one public address share a budget. The peer also caps each visitor at
+eight sockets and keeps limits across reconnects. Connections with no
+accepted Gun frames for two minutes expire before new admission and on a
+30-second timer. WebSocket control frames do not refresh this timeout.
+
+For Compose, include `-f compose.s3rch-peer.yaml` in both the existing
+HAProxy renderer input and the final Compose command. Use `up -d`.
+The default backend hostname is `s3rch-peer.<domain>`. HAProxy forwards
+the original path and upgrades HTTP/1.1 to WebSocket. Preserve the named
+volume `s3rch-peer-data` on replacement. Allocate a quota on the volume
+and restrict network egress to DNS and the public AppView HTTPS endpoint.
+
+For Helm, use an existing ReadWriteOnce PVC
+`s3rch-peer-data` writable by group 1000 and a Secret `s3rch-peer-origin`
+with the same single setting. In the tenant release include
+`-f helm/values.s3rch-peer.yaml --set-string services.s3rch-peer.image="$GUN_PEER_IMAGE"`
+with the qualified version tag. Enable the chart's HAProxy as described
+above. The deployment uses one replica with Recreate and mounts the PVC
+at `/data`. Never mount this claim into the static site or another peer.
+
+The [public peer contract](../../docs/s3rch-interfaces.md#gundb-bootstrap-peer-network-placement)
+describes cache refresh and the client URLs. Dispatch the private gun-peer verification
+workflow to run `peer/smoke.sh` on a disposable CI runner with the locally built
+`GUN_PEER_IMAGE=gun-peer:ci`. The check reads the snapshot and writes a statement
+using the current forum ID format (192 lowercase hex characters for the P-384
+principal and 32 for entropy). After container replacement a fresh Gun client
+reads the same record.
+
+## Optional pricing and TURN Compose files
+
+The generic bundle ships two independent additions. Neither starts by default.
+
+- Include `compose.pricing.yaml`, set `PRICING_IMAGE` and provide
+  `PRICING_SERVICE_TOKEN` in the private `pricing.env` file. Connect Plane to
+  `pricing-plane` alongside its existing networks and set
+  `HYPERMESH_PRICING_URL=http://pricing:8080` for public pricing transparency.
+- Include `compose.coturn.yaml` with a protected `turnserver_config` in
+  `OWNER_COMPOSE_SECRETS`. Configure authenticated allocations, peer restrictions,
+  public address and relay bounds. Publish only the listener and relay ports
+  required by the site and mount any configured TLS files read-only.
+
+## Optional AI and TURN APIs
+
+Include `compose.ai.yaml` or `compose.turn.yaml` only with a site overlay
+that supplies issuer, tenant, service addresses and Plane integration. Both
+APIs listen internally on port 8000. Use AI_IMAGE and TURN_IMAGE for the
+respective builds. Neither file changes the default service set.
+
+The TURN API issues credentials. The separate coturn relay owns the UDP ports.
+Mount the same relay credential as `turn_auth_secret` under OWNER_COMPOSE_SECRETS
+for UID 65532. Never include its contents in the Compose model.
+
+Each file declares its own Compose profile, `ai` or `turn`. Compose still
+interpolates required variables for included files before profile selection.
+Omit unused files entirely. The AI v0.2.0 and TURN v0.1.1 images open
+PostgreSQL on startup. A site using Plane for database access needs compatible
+service builds before enabling either profile.
+
+For Plane-compatible builds, the site supplies a private service env file.
+AI uses PLANE_AI_TOKEN for accounting, PLANE_AI_PURCHASE_TOKEN for recording
+verified purchases and AI_MARKETPLACE_EVENTS_TOKEN for incoming Marketplace
+deliveries. Plane sends usage with AI_EVENTS_PRODUCER_TOKEN. TURN machine grants
+use API_KEYS_INTERNAL_TOKEN for product keys and EVENTS_URL and TURN_EVENTS_TOKEN
+for allocation delivery. Do not put these values in the bundle.
+
+The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
+a funded test model and a tenant-bound product key. They check same-request
+replay, history, tenant isolation and relay expiry. Scheduling follows service
+activation. No TEST operation runs from a profile render.
+
+### Optional TEST API Keys proxy
+
+For TEST only, include `compose.api-keys.yaml` with `compose.spanopticon.yaml`, enable the
+`plane` profile and supply `API_KEYS_IMAGE` with the API Keys service tag.
+Edge and Gateway can use `http://api-keys:8000` on the Compose network.
+The proxy forwards caller credentials to Plane, which owns key persistence.
+The health check measures proxy liveness only.
+
+### AIuditor
+
+Include the release fragment `compose.aiuditor.yaml` and set `AIUDITOR_IMAGE`.
+Attach Plane and Edge to `aiuditor-plane` and the database server to
+`aiuditor-db`. Supply the [AIuditor environment](service-requirements/aiuditor.yaml)
+under `SPANOPTICON_CONFIG_DIR`. Only AIuditor receives its PostgreSQL URL.
+Use a dedicated `aiuditor` database with a writable public schema for native
+startup migrations. The full operator API keeps machine identities, replay
+protection and revocations there. The `/ready` probe checks SQL connectivity
+and authorization.
+
+Set `API_KEY_EXCHANGE_JWT_SECRET` in `aiuditor.env` to the issuer's tenant
+session signing secret. The fragment checks this and `HYPERMESH_SERVICE_URL`
+before startup. Set `AIUDITOR_REQUIRED_WRITER=private` in `plane.env` to
+match the operator role for onboarding and certification.
+
+Share a dedicated `AIUDITOR_INTERNAL_TOKEN` between Plane and AIuditor.
+Set Plane's `AIUDITOR_SERVICE_URL` and Edge's `CPEDGE_AIUDITOR_SERVICE_URL`
+to `http://aiuditor:8000`. Use `HYPERMESH_SERVICE_URL=http://plane:8000`
+for the reverse HTTP connection. Verify fresh Host heartbeats after enrollment.

@@ -1,228 +1,179 @@
-"""Stage private startup nightly fixtures under $TMPDIR/startup-owner-fixture."""
-from __future__ import annotations
-
-import base64
-import gzip
-import io
+"""Resolve isolated, declared TEST inputs after workflow authorization."""
 import json
 import os
-import stat
-import tarfile
 from pathlib import Path
-from typing import Any
+import re
+import shutil
+import stat
+import subprocess
+from urllib.parse import urlencode
+from urllib.request import Request, ProxyHandler, build_opener
 
-_PRIVATE_MODE = stat.S_IRUSR | stat.S_IWUSR
-_DIR_MODE = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR
-_FIXTURE_PATH_KEYS = (
-    "broker_token_file",
-    "same_email_token_file",
-    "consumer_key_file",
-    "state_dir",
-)
-_BUNDLE_SUBDIRS = {"identity": "identity", "consumers": "consumers"}
-_ENV_PATH_KEYS = frozenset({
-    "STARTUP_IDENTITY_CONFIG_FILE",
-    "STARTUP_USER_TOKEN_FILE",
-    "STARTUP_AUTH_TOKEN_FILE",
-    "STARTUP_ACL_TOKEN_FILE",
-    "STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE",
-    "STARTUP_ENTRA_CLIENT_SECRET_FILE",
-})
+from scripts.ci_scheduler.startup_gate import require_startup_nightly
+from scripts.startup_nightly.login import login
+from startup.command import NoRedirect
+from startup.contract import validate
+from startup.consumer_nightly import validate_targets
+
+VAULT = "kv-fyber-eus2-cg47"
+ISSUER = "https://auth.test.hyperme.sh"
+BASE = {"user", "auth", "acl", "observer", "mapping_p384", "owner_password", "owner_otp"}
+CONTROL_SLOT = "test-fixture-startup-gateway-control-key"
+CONSUMERS = {"same_email_password", "same_email_otp", "consumer_key"}
 
 
-def _safe_relative_path(relative: str) -> str:
-    value = relative.strip().replace("\\", "/")
-    if not value or value.startswith("/") or ".." in Path(value).parts:
-        raise ValueError(f"path refused: {relative}")
+def read_secret(name):
+    result = subprocess.run(
+        ["az", "keyvault", "secret", "show", "--vault-name", VAULT, "--name", name,
+         "--query", "value", "--output", "json", "--only-show-errors"],
+        capture_output=True, timeout=30, check=True,
+    )
+    value = json.loads(result.stdout)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Missing TEST owner credential")
     return value
 
 
-def _decode_file_entry(value: Any) -> bytes:
-    if isinstance(value, str):
-        return value.encode()
-    if isinstance(value, dict) and isinstance(value.get("base64"), str):
-        return base64.b64decode(value["base64"], validate=True)
-    raise ValueError("file entry refused")
+def consumer_record(fixture, mapping):
+    # A single version supplies both the credential and its public owner IDs.
+    name = fixture["runtime"]["consumer_key"]
+    if name != "test-fixture-startup-consumer-key":
+        raise ValueError("Unexpected consumer credential")
+    result = subprocess.run(
+        ["az", "keyvault", "secret", "show", "--vault-name", VAULT, "--name", name,
+         "--query", "{key:value,metadata:tags}", "--output", "json", "--only-show-errors"],
+        capture_output=True, timeout=30, check=True,
+    )
+    record = json.loads(result.stdout)
+    raw = record["key"]
+    metadata = record["metadata"] or {}
+    if not isinstance(metadata, dict) or any(not k.startswith("startup_") for k in metadata):
+        raise ValueError("Invalid TEST target metadata")
+    fields = {k.removeprefix("startup_"): v for k, v in metadata.items()}
+    targets = validate_targets(fixture.get("targets", fields), mapping)
+    if fields and fields != targets:
+        raise ValueError("TEST consumer target drift")
+    if (not isinstance(raw, str) or not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw)
+            or raw.split(".")[0] != targets["key_prefix"]):
+        raise ValueError("Consumer credential mismatch")
+    return targets, raw
 
 
-def _parse_json_bundle(raw: bytes, *, consumers: bool) -> tuple[dict, dict[str, bytes]]:
-    data = json.loads(raw)
-    if isinstance(data, dict) and ("fixture" in data or "consumers" in data or "files" in data):
-        document_key = "consumers" if consumers else "fixture"
-        if document_key not in data:
-            raise ValueError(f"bundle missing {document_key}")
-        document = data[document_key]
-        files = {k: _decode_file_entry(v) for k, v in (data.get("files") or {}).items()}
-        return document, files
-    if not isinstance(data, dict):
-        raise ValueError("bundle document must be a JSON object")
-    return data, {}
+class ControlUnavailable(ValueError):
+    """Only fixed reason strings may reach the nightly log."""
 
 
-def _extract_tar_gz(raw: bytes) -> dict[str, bytes]:
-    extracted: dict[str, bytes] = {}
-    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gzipped:
-        with tarfile.open(fileobj=gzipped, mode="r:") as archive:
-            for member in archive.getmembers():
-                if not member.isfile():
-                    continue
-                name = member.name.replace("\\", "/").lstrip("./")
-                _safe_relative_path(name)
-                payload = archive.extractfile(member)
-                if payload is None:
-                    raise ValueError(f"archive member unreadable: {name}")
-                content = payload.read(2_000_000)
-                if len(content) >= 2_000_000:
-                    raise ValueError(f"archive member too large: {name}")
-                extracted[name] = content
-    return extracted
+def control_key(names, renter):
+    if names.get("gateway_control_key") != CONTROL_SLOT:
+        raise ControlUnavailable("slot undeclared")
+    try:
+        raw = read_secret(CONTROL_SLOT)
+    except subprocess.TimeoutExpired:
+        raise ControlUnavailable("vault timeout") from None
+    except subprocess.SubprocessError:
+        raise ControlUnavailable("vault read failed") from None
+    except ValueError:
+        raise ControlUnavailable("invalid vault response") from None
+    if not re.fullmatch(r"[a-f0-9]{16}\.[A-Za-z0-9_-]{43}", raw):
+        raise ControlUnavailable("invalid key format")
+    if raw.split(".")[0] == renter.split(".")[0]:
+        raise ControlUnavailable("same prefix as renter")
+    return raw
 
 
-def decode_bundle(payload: str, *, consumers: bool) -> tuple[dict, dict[str, bytes]]:
-    raw = base64.b64decode(payload.strip(), validate=True)
-    if raw[:2] == b"\x1f\x8b":
-        files = _extract_tar_gz(raw)
-        manifest = "consumers.json" if consumers else "fixture.json"
-        if manifest not in files:
-            raise ValueError(f"{manifest} missing from bundle archive")
-        document = json.loads(files.pop(manifest))
-        return document, files
-    return _parse_json_bundle(raw, consumers=consumers)
+def observe_token(secret):
+    body = urlencode({"client_id": "startup-nightly-reader", "client_secret": secret,
+                      "grant_type": "client_credentials"}).encode()
+    request = Request(ISSUER + "/realms/controlplane/protocol/openid-connect/token", data=body)
+    with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=20) as response:
+        return json.loads(response.read(32768))["access_token"]
 
 
-def materialize_files(root: Path, files: dict[str, bytes]) -> None:
-    for relative, content in files.items():
-        safe = _safe_relative_path(relative)
-        target = root / safe
-        target.parent.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
-        target.write_bytes(content)
-        target.chmod(_PRIVATE_MODE)
+def stage(env):
+    suite = env["NIGHTLY_SUITE"]
+    consumers = suite == "startup-consumers"
+    if suite not in {"startup-identity", "startup-consumers"}:
+        raise ValueError("Invalid suite")
+    require_startup_nightly(env, suite=suite)
+    fixture = json.loads(env["STARTUP_TEST_FIXTURES"])
+    if (env["STARTUP_KEY_VAULT"] != VAULT or env["KEYCLOAK_INTERNAL_URL"] != ISSUER
+            or fixture["environment"] != "test" or fixture["version"] != 1):
+        raise ValueError("Expected TEST topology")
+    names = fixture["runtime"]
+    expected = {k: "test-fixture-startup-" + k.replace("_", "-") for k in BASE | CONSUMERS}
+    if names not in (expected, dict(expected, gateway_control_key=CONTROL_SLOT)):
+        raise ValueError("Undeclared startup secrets")
+    origins = fixture["origins"]
+    if (set(fixture["consumers"]) != {"keys", "marketplace", "plane", "gateway"}
+            or origins != {k: "https://api.test.hyperme.sh" if k != "user" else "https://user.test.hyperme.sh"
+                           for k in ("user", "auth", "acl", *fixture["consumers"])}):
+        raise ValueError("Invalid TEST origins")
+    tmp = Path(env["TMPDIR"]).resolve(strict=True)
+    if (tmp.parent != Path("/dev/shm") or not tmp.name.startswith("span-startup.")
+            or tmp.stat().st_uid != os.geteuid() or stat.S_IMODE(tmp.stat().st_mode) != 0o700):
+        raise ValueError("Expected a private memory-backed job directory")
+    root = tmp / "startup-owner-fixture"
+    root.mkdir(mode=0o700)
 
+    def write(name, value):
+        # The existing owner commands require single-link regular files.
+        # Never persist credentials on the self-hosted runner's workspace disk.
+        path = root / name
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        try:
+            data = value.encode()
+            if os.write(fd, data) != len(data):
+                raise OSError("Incomplete in-memory fixture")
+        finally:
+            os.close(fd)
+        return str(path)
 
-def _resolve_under_root(root: Path, value: str) -> Path:
-    path = Path(value)
-    root_resolved = root.resolve()
-    if path.is_absolute():
-        resolved = path.resolve(strict=False)
-        if resolved != root_resolved and root_resolved not in resolved.parents:
-            raise ValueError(f"path outside staging root: {value}")
-        return resolved
-    return (root_resolved / _safe_relative_path(value)).resolve()
+    try:
+        mapping = validate(json.loads(read_secret(names["mapping_p384"])))
+        owner = fixture["identities"][0]
+        if (mapping["binding"]["version"] != 2 or mapping["owner"]["tenant_id"] != fixture["tenant_id"]
+                or mapping["binding"]["oidc"]["subject"] != owner["subject"]
+                or mapping["binding"]["oidc"]["broker_subject"] != owner["broker_subject"]):
+            raise ValueError("Unexpected TEST identity")
+        if consumers:
+            try:
+                targets, raw = consumer_record(fixture, mapping)
+            except (ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                print("startup-consumers: deployed targets unavailable or inconsistent", flush=True)
+                raise
+        config = {"STARTUP_IDENTITY_CONFIG_FILE": write("mapping.json", json.dumps(mapping))}
+        for key in ("user", "auth", "acl"):
+            config[f"STARTUP_{key.upper()}_URL"] = origins[key]
+            config[f"STARTUP_{key.upper()}_TOKEN_FILE"] = write(key, read_secret(names[key]))
+        config["STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE"] = write("observer", observe_token(read_secret(names["observer"])))
+        def broker(index, prefix):
+            return login(env["KEYCLOAK_INTERNAL_URL"], fixture["identities"][index],
+                         read_secret(names[prefix + "_password"]), read_secret(names[prefix + "_otp"]))
 
-
-def absolutize_document_paths(root: Path, document: dict) -> dict:
-    staged = json.loads(json.dumps(document))
-    for key in _FIXTURE_PATH_KEYS:
-        if key not in staged:
-            continue
-        staged[key] = str(_resolve_under_root(root, str(staged[key])))
-    environment = staged.get("environment")
-    if isinstance(environment, dict):
-        for key in _ENV_PATH_KEYS:
-            value = environment.get(key)
-            if isinstance(value, str) and value.strip():
-                environment[key] = str(_resolve_under_root(root, value))
-    return staged
-
-
-def collect_manifest_paths(document: dict) -> list[str]:
-    paths: list[str] = []
-    for key in _FIXTURE_PATH_KEYS:
-        if key in document:
-            paths.append(str(document[key]))
-    environment = document.get("environment") or {}
-    for key in _ENV_PATH_KEYS:
-        value = environment.get(key)
-        if isinstance(value, str) and value.strip():
-            paths.append(value)
-    return paths
-
-
-def required_file_paths(kind: str, document: dict) -> list[str]:
-    environment = document.get("environment") or {}
-    paths: list[str] = []
-    config_file = environment.get("STARTUP_IDENTITY_CONFIG_FILE")
-    if config_file:
-        paths.append(str(config_file))
-    if kind == "identity":
-        paths.append(str(document["broker_token_file"]))
-    else:
-        paths.extend([
-            str(document["broker_token_file"]),
-            str(document["same_email_token_file"]),
-            str(document["consumer_key_file"]),
-        ])
-    return paths
-
-
-def ensure_referenced_files(root: Path, kind: str, document: dict) -> None:
-    for reference in required_file_paths(kind, document):
-        target = _resolve_under_root(root, reference)
-        if not target.is_file():
-            raise ValueError(f"missing staged file: {reference}")
-    state_dir = document.get("state_dir")
-    if state_dir:
-        path = _resolve_under_root(root, str(state_dir))
-        path.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
-
-
-def _write_manifest(root: Path, name: str, document: dict) -> None:
-    target = root / name
-    target.write_bytes(json.dumps(document, sort_keys=True).encode())
-    target.chmod(_PRIVATE_MODE)
-
-
-def bundle_files_root(staging_root: Path, kind: str) -> Path:
-    if kind not in _BUNDLE_SUBDIRS:
-        raise ValueError("unknown bundle kind")
-    return staging_root / _BUNDLE_SUBDIRS[kind]
-
-
-def stage_bundle(
-    root: Path,
-    payload: str,
-    *,
-    manifest_name: str,
-    kind: str,
-) -> None:
-    bundle_root = bundle_files_root(root, kind)
-    bundle_root.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
-    document, files = decode_bundle(payload, consumers=(kind == "consumers"))
-    if manifest_name == "fixture.json":
-        files.pop("fixture.json", None)
-    else:
-        files.pop("consumers.json", None)
-    materialize_files(bundle_root, files)
-    ensure_referenced_files(bundle_root, kind, document)
-    document = absolutize_document_paths(bundle_root, document)
-    ensure_referenced_files(bundle_root, kind, document)
-    _write_manifest(root, manifest_name, document)
-
-
-def stage(env: dict | None = None) -> Path:
-    environment = os.environ if env is None else env
-    tmp = (environment.get("TMPDIR") or "").strip()
-    if not tmp:
-        raise ValueError("TMPDIR required for startup fixture staging")
-    identity_payload = environment.get("STARTUP_IDENTITY_FIXTURE_BUNDLE", "").strip()
-    consumers_payload = environment.get("STARTUP_CONSUMERS_FIXTURE_BUNDLE", "").strip()
-    if not identity_payload or not consumers_payload:
-        raise ValueError(
-            "Startup nightly refused: STARTUP_IDENTITY_FIXTURE_BUNDLE and "
-            "STARTUP_CONSUMERS_FIXTURE_BUNDLE must be provisioned on the "
-            "test GitHub Environment (Key Vault sync)."
-        )
-    root = Path(tmp).resolve(strict=True) / "startup-owner-fixture"
-    root.mkdir(mode=_DIR_MODE, parents=True, exist_ok=True)
-    stage_bundle(root, identity_payload, manifest_name="fixture.json", kind="identity")
-    stage_bundle(root, consumers_payload, manifest_name="consumers.json", kind="consumers")
-    return root
-
-
-def main() -> int:
-    stage()
-    return 0
+        document = {"owner": "hyperme-sh/spanopticon", "isolated": True, "environment": config,
+                    "foreign_organization_id": fixture["foreign_organization_id"],
+                    "state_dir": str(root / "state"), "broker_token_file": write("broker", broker(0, "owner"))}
+        if consumers:
+            document.update(consumer_urls={key: origins[key] for key in fixture["consumers"]},
+                            targets=targets,
+                            same_email_token_file=write("same_email", broker(1, "same_email")),
+                            consumer_key_file=write("consumer_key", raw))
+            try:
+                control = control_key(names, raw)
+            except ControlUnavailable as reason:
+                # Preserve all other startup checks. Gateway requires a positive control.
+                print(f"startup-consumers: Gateway control unavailable ({reason})", flush=True)
+            else:
+                document["gateway_control_file"] = write("gateway_control", control)
+        write("consumers.json" if consumers else "fixture.json", json.dumps(document))
+        return root
+    except BaseException:
+        shutil.rmtree(root)
+        raise
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        stage(os.environ)
+    except Exception:
+        raise SystemExit("Unable to resolve the declared TEST startup fixture") from None

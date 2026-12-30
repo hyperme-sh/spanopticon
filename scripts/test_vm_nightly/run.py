@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import argparse
-import json
+from contextlib import nullcontext
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -27,21 +28,24 @@ def main() -> int:
     refuse_unprovisioned(env)
     selected = (args.suite,) if args.suite else SUITE_NAMES
     results = {}
-    with tempfile.TemporaryDirectory(prefix="test-vm-nightly-") as temporary:
+    access = nullcontext() if args.skip_ssh else ssh_compose.integration_lock(env)
+    with access, tempfile.TemporaryDirectory(prefix="test-vm-nightly-") as temporary:
         workspace = Path(temporary)
         if not args.skip_ssh:
             ssh_compose.assert_plane_services_running(env)
+            if not args.suite:
+                for name, check in (
+                    ("existing-host-membership", ssh_compose.check_host_setup),
+                    ("host-registration-authority", ssh_compose.check_registration_authority),
+                ):
+                    try:
+                        check(env)
+                    except (ValueError, OSError, subprocess.SubprocessError):
+                        results[name] = "failed"
+                    else:
+                        results[name] = "ok"
             results["plane-test-compose"] = "ok"
-        for name in selected:
-            try:
-                suites.run_suite(name, env, workspace)
-                results[name] = "ok"
-            except Exception as exc:
-                results[name] = type(exc).__name__
-                print(json.dumps({"suite": name, "error": str(exc)}, sort_keys=True))
-                return 1
-    print(json.dumps({"status": "passed", "suites": results}, sort_keys=True))
-    return 0
+        return suites.run_selected(selected, env, workspace, results)
 
 
 if __name__ == "__main__":

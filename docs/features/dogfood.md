@@ -1,0 +1,84 @@
+# Hosted journey checks
+
+The lease journey takes a run-scoped adapter. Prepare reserves local tracking
+before signup. Cleanup reconciles only this run's resources, including an
+interrupted PaymentIntent, and must throw on failure. Adapters supply normalized
+usage units and an independently calculated expected amount in currency minor
+units. They keep prompts, responses, browser sessions and payment details out
+of reports. Each journey runs even if another failed.
+
+PR CI uses fixtures. Live Portal, catalog, Stripe Connect, Gateway and accounting
+adapters and the disposable Squad desktop are pending. The scheduled TEST VM
+workflow has not been switched to this runner. No production dispatch.
+
+The Squad adapter owns a disposable desktop and one browser page. It tracks
+the created delegation before submitting it so cleanup can reconcile a lost
+response. Only this run's delegation may be revoked. The journey checks the
+admitted forum, bot and delegation and waits for the activity suffix from
+the status control. The adapter must drive the actual matching Zenity dialog
+and fail on refusal. Fixture coverage does not exercise the desktop.
+
+## Model checkout
+
+The hosted lease adapter reports `model-checkout` before submitting an offer.
+It requires the USD model review action and selects only the certified match
+for the requested host. Hardware-only and quota pages fail this step before
+any lease request or payment. Cleanup still runs for the fresh renter.
+
+## Draft TEST runner contract
+
+The planned VPN-authorized nightly jobs need independent sessions. Each needs a
+temporary home. Squad also gets Xvfb and a private D-Bus session with English
+Zenity, python3-pyatspi and the Visor TEST extension with its native host at
+/opt/spanopticon/test-journeys/owner.py. No operator display is
+used. The runner maps the selected non-secret JSON variable to `JOURNEY_CONFIG`
+before starting the corresponding suite. Each required field is a nonempty string.
+
+* Lease maps `TEST_LEASE_JOURNEY` to `JOURNEY_CONFIG`. Supply `portal`, `plane`,
+  `payment`, `target.hostId`, `target.model`, `address.line1`, `address.city`,
+  `address.state` and `address.postal_code`. The quote total includes the
+  platform fee and sales tax in addition to the lease amount.
+* Squad maps `TEST_SQUAD_JOURNEY` to `JOURNEY_CONFIG`. Supply `api` for the
+  task endpoint origin. The session provider supplies the fresh actors.
+
+Validation runs before loading the provider and reports field names without values.
+
+The proposed runner modules /opt/spanopticon/test-journeys/{lease,squad}.mjs
+are **not provisioned**. Missing modules fail prepare or desktop before any
+write. Issue #317 tracks provisioning and scheduled execution.
+Their open(config) functions must return isolated sessions and unwind any
+partial setup on error. Do not pass credentials via workflow variables.
+
+* Lease needs fresh renter creation, session readback and retirement, scoped Plane and
+  Gateway clients, enrollment readback, run-owned checkout reconciliation,
+  and independent usage and charge records. See leaseRun in hosted-lease.mjs.
+  The lab model must support USD card checkout. A hardware-only reservation,
+  quota reservation or startup grant cannot satisfy this check.
+* Squad needs a fresh actor and extension-enabled persistent browser context in the private
+  profile, a fresh Visor identity, an active assignment, an
+  authenticated assignment grant, grant readback and interrupted approval reconciliation.
+  See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
+  approval. Reconcile by the fresh forum and agent on ambiguous responses.
+  The static site needs to expose enrollment for that same forum.
+
+## Owner account link
+
+The focused `--delegate` check and hosted desktop use the same Agent access
+button. Before approval, the browser must submit the issued Plane challenge
+with the roster owner's SEA key and a signature, receive a versioned link ID
+and show the success notice. Only the stage and HTTP status belong in logs.
+The focused check uses a temporary agent key. Visor enrollment, task admission
+and status still require the hosted session provider.
+
+For an account-link HTTP 403, the focused job reports a fixed reason when
+Plane recognizes the refusal. Check the issuer claims for `plane-browser`,
+the disposable owner's active membership and ban state for
+`plane-test-membership`, and the tenant selection for `plane-membership`.
+Unrecognized details stay private and appear as `unclassified`.
+
+## Lease response
+
+The paid lease checks the same chat completion and assistant role as the
+startup Gateway probe. It also requires the leased model and a nonblank
+response ID for the usage lookup. An echoed user message cannot count as
+inference. Only completions with consistent token totals reach accounting.

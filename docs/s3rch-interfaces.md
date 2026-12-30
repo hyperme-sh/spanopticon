@@ -153,8 +153,8 @@ CI lane to check imported clients, brokers, and mappers.
 ## Static client identity and browser-direct Spanopticon APIs
 
 [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920) makes `s3r.ch` a
-**pure static client** with zero API routes. Spanopticon is the only API and
-backend. The browser holds Gun SEA keys and session state locally; it does **not**
+**pure static client** with zero API routes. The browser calls the hosted control
+plane on the Spanopticon deployment (not an `s3r.ch` API). The browser holds Gun SEA keys and session state locally; it does **not**
 use a `s3r.ch`-hosted session manager, session cookie, tenant API key, or
 site signing key to call Hypermesh services.
 
@@ -188,12 +188,6 @@ browser. See
 [Decision 17](https://github.com/hyperme-sh/hypermesh-docs/blob/main/decisions/2026-11-27-v0-design-locks.md#17-squad-is-user-owned)
 and the [Squad design](https://github.com/hyperme-sh/hypermesh-docs/blob/main/design/squad-agent-workers.md).
 
-**Allowed browser origins:** production `https://s3r.ch` plus any additional
-static deploy origins operators register on the `s3rch-web` client `webOrigins`
-and redirect URI lists. Browsers call the Spanopticon **HTTPS origin** configured
-for the tenant (for example `https://edge.example.test` in fixtures), not
-same-origin `s3r.ch` API paths.
-
 **Direct service prefixes** (when the matching `CPEDGE_*_SERVICE_URL` upstream is
 enabled on edge): `/auth` and auth-service APIs, `/api/v1/acl/...`,
 `/api/v1/storage/...`, Plane hypermesh bot routes under `/api/v1/hypermesh/...`,
@@ -202,62 +196,239 @@ Requests omit cookies for cross-origin API calls, use bearer tokens from PKCE
 login, and should reject redirects. Forum ownership, grants, and agent
 delegations remain ACL checks independent of gateway scopes.
 
+## Static browser collections
+
+These are target contracts for [#242](https://github.com/hyperme-sh/spanopticon/issues/242).
+The [static client](https://github.com/FyberLabs/s3r.ch/issues/932) composes calls
+against the configured Spanopticon HTTPS origin. No site API, tenant key, cookie,
+or fallback to a same-origin path participates. Keep an unavailable collection
+disabled until its owner ships it.
+
+[Edge](https://github.com/hyperme-sh/controlplane-edge/issues/144) verifies the
+Keycloak access token (issuer, signature, validity, `typ=Bearer`, `azp` and
+audience `s3rch-web`, subject, `principal`, `currentKey`), binds
+`S3RCH_SPANOPTICON_TENANT_ID` and refuses caller tenant selection. Services
+verify the signed user and operation scope again. Send `Authorization: Bearer`,
+omit cookies and reject redirects. Permit OPTIONS preflight from
+`https://test.s3r.ch` in TEST or `https://s3r.ch` and `https://www.s3r.ch` in
+production for the operation's GET, HEAD, POST or PUT. Allow Authorization and
+Content-Type, plus X-Media-Owner for payload uploads and If-Match and
+If-None-Match for conditional record writes. Expose ETag on
+record and payload responses. Keep private results uncached.
+
+Return 401 for unauthenticated or expired tokens, 403 for scope, tenant or
+authority refusal, 400/413/415/422 for invalid input, 409/412 on conflict,
+429 for rate limits, and 503 when required authority is unavailable. On conflict
+read fresh state before signing again. Never turn an error into an empty graph,
+a missing vault or an implicit grant. Every SQL-backed operation uses a typed
+[Plane contract](https://github.com/hyperme-sh/plane/issues/28) inside the
+owning service. Private Plane journals stay inaccessible to browsers.
+
+### Squad forum composition
+
+The browser composes the [ACL graph operations](#acl-signed-graph-sources-squad)
+owned by [acl-service](https://github.com/hyperme-sh/acl-service/issues/335).
+The `/forums/*` names describe UI operations. There is no dedicated public
+Squad handler. Replace `NEXT_PUBLIC_FORUMS_URL` project and roster suffixes with
+the following calls at the configured ACL collection.
+
+| Operation | Request | Result and authority |
+| --- | --- | --- |
+| client-config | Read the static deployment's public URLs and signed-in session locally | Public service locations and the signed principal only |
+| roster, visor-roster, project, companion, contributors, room, meeting, authority | POST `/api/v1/acl/sociacl/statements/{scope}/snapshot` with `{evaluatedAt}` and `acl:statements:read` | Verify the returned `{fence,snapshot}`, resolve the requested forum and project only authorized rows into the view |
+| create (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/create` with `{evaluatedAt,forum,rows}` and `acl:statements:write` | Under an exclusive grant, submit the signed sequence-one owner rotation and matching ownership record for `{ok:true}` |
+| rotation (planned) | POST `/api/v1/acl/sociacl/statements/{scope}/rotate` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Submit the next signed owner rotation and required re-signed authority rows together for `{ok:true}` |
+| project update, statement, contributor, room and meeting changes | POST `/api/v1/acl/sociacl/statements/{scope}/append` with `{evaluatedAt,fence,rows}` and `acl:statements:write` | Admitted signed application rows return `{ok:true}` |
+| enrollment, agent changes and companion delegations | POST `/api/v1/acl/sociacl/delegations/{scope}/snapshot` or `/append` with the same envelopes and `acl:delegations:read` or `acl:delegations:write` | Verify the delegation audience, current owner, expiry and revocation at use time |
+
+Ordinary append only accepts statement rows in an existing scope. It cannot
+create a forum or admit an `owner-rotate` row. Keep creation and rotation disabled
+until [ACL #340](https://github.com/hyperme-sh/acl-service/issues/340) and
+[Plane #64](https://github.com/hyperme-sh/plane/issues/64) land and Edge routes
+the new operations. No client read derives permission from list
+membership alone. Bot actions retain the [existing Plane checks](#plane-forum-bot-routes-squad).
+See [Plane #57](https://github.com/hyperme-sh/plane/issues/57) for the private
+ACL handoff. A browser cannot substitute a record write for an authorized change.
+
+### Media objects
+
+Gun sync and local encrypted caches come first. The public collections split
+authority from recovery storage. Never send a browser bearer to a tenant's
+Blob, S3 or optional IPFS endpoint.
+
+- Route signed media commands to [ACL](https://github.com/hyperme-sh/acl-service/issues/335)
+  at `/api/v1/acl/sociacl/media`. POST `/catalog`, `/read-wrap`, `/groups/*`
+  and `/owner/*` with their operation-specific subject, signed command and
+  resource selectors. Reads require `acl:media:read` and return authorized
+  catalog entries or encrypted wraps. Writes also require `acl:media:write` and
+  return the admitted command result. Verify owner, current membership,
+  consent and withdrawal before releasing any bytes. [Plane #58](https://github.com/hyperme-sh/plane/issues/58)
+  owns media and group metadata.
+- Set `NEXT_PUBLIC_MEDIA_URL` to `/api/v1/storage` on the edge origin for
+  [Storage](https://github.com/hyperme-sh/controlplane-core/issues/175) calls.
+  Dispatch ACL commands separately before building the URL. POST
+  `/allocations/issue` with `{object,owner,ownershipDigest,request}` for the
+  allocation grant (`storage:allocations:issue`). PUT encrypted octets at
+  `/media/payloads/{object}/{kind}/{digest}` with `storage:media:payload:write`
+  and `X-Media-Owner` matching the signed principal for 201/204 and ETag.
+  GET the same path or `/media/payloads/{object}/ciphertext` with
+  `storage:media:payload:read` to retrieve octets.
+  POST `/media/observe` with `{object,references}` for the observed references
+  (`storage:media:observe`) or `/media/retire` with
+  `{object,owner,command,request}` for retirement status (`storage:media:retire`).
+- For private encrypted objects GET or HEAD `/objects/{sha256}` with
+  `storage:objects:read` or PUT with `storage:objects:write`.
+- For private indexes GET or PUT `/records/cache/{name}` or
+  `/records/recovery/{name}` with `storage:records:read` or
+  `storage:records:write`. For `/records/media/{name}` use
+  `storage:media:read` or `storage:media:write`. Read opaque bytes and
+  ETag. Create with `If-None-Match: *` or replace with `If-Match` and the
+  prior revision. Storage scopes the namespace to the authenticated owner.
+  See [Plane #59](https://github.com/hyperme-sh/plane/issues/59) for recovery metadata.
+
+### Signed vault
+
+Set `NEXT_PUBLIC_VAULT_URL` to [ACL's signed operation](https://github.com/hyperme-sh/acl-service/issues/337)
+at `POST /api/v1/acl/sociacl/vault`. Send JSON `{op,sig,bytes}` per
+[the client contract](https://github.com/FyberLabs/s3r.ch/blob/master/lib/vault-api-contract.ts).
+ACL checks the active owner's signature, authorized origin, owner, vault and
+object IDs, content digest, expected revision and validity window (at most
+60 seconds). Bytes are base64 ciphertext for writes and null for reads.
+
+| Action | Scope | HTTP 200 JSON |
+| --- | --- | --- |
+| read | `acl:vault:read` | `{bytes,revision}` or null if absent |
+| getObject | `acl:vault:read` | `{bytes}` or null if absent |
+| write | `acl:vault:write` | `{revision}` after conditional update |
+| putObject | `acl:vault:write` | `{ok:true}` after verified upload |
+
+Only ACL calls the protected Storage `/api/v1/storage/records/vault/{key}`
+with its service credential. A browser record scope never authorizes access
+to this namespace. Keys and plaintext stay with the owner.
+
+Use fresh vaults only. ACL stages immutable ciphertext, then asks
+[Plane](https://github.com/hyperme-sh/plane/blob/main/docs/features/acl-journals.md#fresh-vault-publication)
+to publish the pointer under the current authority and expected revision.
+A failed commit leaves any staged bytes unreachable through the signed API.
+An absent pointer returns null even if Storage has a record at an older address.
+
+The [fresh vault scenario](../scripts/test_vm_nightly/fresh-vault.mjs)
+requires a disposable enrolled owner with both scopes and a new vault ID.
+The browser fixture supplies `owner`, `origin`, `vaultId`, a `sign(bytes)`
+callback returning the compact signature, and an authenticated
+`post(path, body)` returning a Fetch Response. It checks immutable object
+retries and two competing replacements followed by a read of the winner.
+PR CI runs the scenario with a synthetic transport. Shared TEST activation
+requires a provisioned browser fixture.
+
+### Grant-key reads
+
+Replace the `NEXT_PUBLIC_GRANTS_URL` fetch with local derivation from the
+verified statement snapshot above (`acl:statements:read`). Given
+`{principal,issuedAt}`, resolve the signing epoch from complete authenticated
+history, check revocations and current read authority, and return
+`{status:"ready",key}` locally. Return `{status:"denied"}` for unauthorized
+or ambiguous keys and `{status:"unavailable"}` for incomplete or stale state.
+A historical key alone cannot authorize new content. Plane's
+`/api/v1/grants` manages privileges and never supplies SEA signing keys.
+
+### TURN allocation
+
+[TURN](https://github.com/hyperme-sh/turn/issues/14) accepts
+`POST /api/v1/turn/allocate` with `turn:allocate` and `{"ttlSec":300}`.
+The response `{iceServers,expiresAt}` is scoped to the signed-in subject
+and expires within five minutes or at access token expiry, whichever is earlier.
+
 ## Public-feed CORS and SSRF boundaries
 
-`s3r.ch` deletes same-origin feed proxies
-([s3r.ch #918](https://github.com/FyberLabs/s3r.ch/issues/918)):
+The [Edge decision](https://github.com/hyperme-sh/controlplane-edge/pull/149)
+keeps all four retired feed proxies off Spanopticon's public gateway.
+The static client can read published entries from the Gun peer at
+`/feed-cache/snapshot.json`. Build-time HTTPS endpoints are optional and
+must be cross-origin. They receive no browser authentication credentials.
 
-| Retired `s3r.ch` route | Purpose |
-| --- | --- |
-| `/api/ingest` | Third-party ingest proxy |
-| `/api/feed/media` | Public feed media fetch |
-| `/api/feed/conversation` | Feed conversation fetch |
-| `/api/live` | Live directory fetch |
+| Retired route | Optional public endpoint | When absent |
+| --- | --- | --- |
+| `/api/ingest` | `NEXT_PUBLIC_INGEST_URL` | Use direct public reads or a chosen pull relay where available. Disable unsupported submissions. |
+| `/api/feed/media` | `NEXT_PUBLIC_FEED_MEDIA_URL` | Link to originals. |
+| `/api/feed/conversation` | `NEXT_PUBLIC_CONVERSATION_URL` | Keep the published item without an expanded thread. |
+| `/api/live` | `NEXT_PUBLIC_LIVE_URL` | Mark live status unavailable. Let prior listings expire. |
 
-The static client prefers **direct browser fetches** where CORS allows, or the
-hosted **`/feed-cache/snapshot.json`** snapshot published by the GunDB bootstrap
-peer (below). Any unavoidable CORS/SSRF proxy must live on **Spanopticon's
-public gateway**, not beside static assets on `s3r.ch`.
+The **Public contact verification** workflow accepts the manual
+`public_lookups` option. This runs only the browser lookup job. It supplies
+an empty document at each s3r.ch origin in an isolated Chrome context and
+sends credential-free, bounded requests directly to the configured public
+providers. It contacts no deployed s3r.ch application and uses no real wallet.
+Normal PR checks do not call these providers.
 
-**Gap (this repository):** Spanopticon does not yet document or implement
-dedicated public-gateway paths that replace the four retired routes. Operators
-should not assume ingest/live/media/conversation proxies exist until edge
-configuration and contracts land in `controlplane-edge`; do not re-home them on
-`s3r.ch`.
+The [December 25 browser check](https://github.com/hyperme-sh/spanopticon/actions/runs/51859703415)
+returned readable ENS, Polygon UNS, Lens and MCP registry results for each
+origin. DNS resolution failed for Farcaster and RSS3. A missing indicator or
+unavailable catalog stays optional. No result grants authority. A successful
+job means the check ran, including providers that reported unavailable.
 
 ## Wallet-to-OAuth linking
 
-Linking a wallet (SIWE) to an OAuth broker identity is **auth-service** work on
-Spanopticon, not a `s3r.ch` server route, session file, or storage record.
-The static client calls Spanopticon `auth-service` (through edge when configured)
-for enrollment, challenge, and link state. ACL credential-source reads
-(`POST /api/v1/acl/sociacl/credential-source/read`) remain the authority check
-for issuing or refreshing linked SEA identity; see below.
-
-**Gap:** concrete auth-service HTTP paths and CORS rules for wallet link flows
-are not pinned in this repository; track them in `auth-service` and edge docs
-when the static client replaces
-[`/api/identity/*`](https://github.com/FyberLabs/s3r.ch/issues/914).
+Browser sign-in uses Keycloak with PKCE. [Auth](https://github.com/hyperme-sh/auth-service/pull/176)
+keeps pairing direct between devices. Do not configure `auth-service` as a
+pairing relay, wallet-to-OAuth link store, startup linked-login broker or
+keyring recovery service. A login cannot replace ACL device-transfer checks.
+First enrollment and subsequent verified credential projection remain
+separate. Only the authorized service subject may call
+`POST /api/v1/acl/sociacl/credential-source/read`.
 
 ## GunDB bootstrap peer (network placement)
 
-The hosted GunDB **bootstrap peer** (`scripts/seed-peer.ts` in `s3r.ch`) is
-network infrastructure for the `s3r.ch` principal, not part of the static web
-bundle. It runs under **Spanopticon in the `s3r.ch` tenant** (enterprise preset
-service `s3rch-web` holds Gun radisk data today; the seed peer migrates to
-Spanopticon-hosted paths per [s3r.ch #920](https://github.com/FyberLabs/s3r.ch/issues/920)).
-
-Public paths on the Spanopticon origin (target contract):
+[gun-peer](https://github.com/hyperme-sh/gun-peer) owns the service image
+and Worker. Spanopticon owns deployment and verification.
+The optional Spanopticon [s3rch-peer overlay](../profiles/enterprise/README.md#s3rch-peer)
+serves one s3r.ch tenant from the Worker behind the site's existing public
+origin. Use `https://s3r.ch` or `https://www.s3r.ch` for production and
+`https://test.s3r.ch` for TEST. Leave `NEXT_PUBLIC_SEED_PEER_URL` unset
+for same-origin Gun discovery.
 
 | Path | Role |
 | --- | --- |
-| `/gun` | Gun wire/WebSocket bootstrap peer for sync |
-| `/feed-cache/snapshot.json` | Published feed-cache snapshot for static clients |
+| `/gun` | Gun WebSocket bootstrap peer for sync. Use WSS and include the browser Origin. |
+| `/feed-cache/snapshot.json` | GET or HEAD the public feed snapshot. |
+| `/health/ready` | Internal HTTP readiness probe. |
 
-**Gap (this repository):** no Compose, Helm, or edge requirement in Spanopticon
-yet names `/gun` or `/feed-cache/snapshot.json` routing; provisioning and TLS
-remain operator / edge work once the peer is removed from the `s3r.ch` app
-container.
+The peer maintains Radisk files under `/data/radata`. Keep encrypted
+forum media available in Gun caches for offline use. Recovery copies use
+the tenant's Storage provider through the media interfaces above. The
+peer holds no tenant API key and executes no SQL.
+The Worker authenticates the tenant ingress. It does not identify individual
+users. The peer limits incoming writes to the s3rch collections and SEA
+user graphs. Application readers must still verify signed records. Every
+ten seconds the peer accepts up to 4 MiB and 1,024 frames per socket and
+8 MiB and 2,048 frames per Worker-authenticated address, and 32 MiB
+and 8,192 frames across all sockets. The peer retains up to 4,096 visitor
+budgets and reclaims disconnected entries after ten seconds.
+Each frame may carry up to 2,048 fields across all batched writes. Every
+field requires one finite, nonnegative Gun state timestamp in milliseconds
+no more than two seconds ahead of the peer clock.
+The single writer caps Radisk at 512 MiB and 8,192 files, counting staged writes and reconstructing
+usage on restart. Reserve additional space for the feed snapshot. When
+full the peer rejects writes while permitting reads.
+
+The peer pulls the public Bluesky AppView what's-hot feed at startup and
+every two hours. Only this fixed public source contributes to the snapshot.
+At most 20 posts are mapped into the site's FeedItem format and seeded
+into Gun under `s3rch/items`. The snapshot has `items`, `seededAt`,
+`sourcesOk`, `sourcesTried` and `error`. An empty or failed pull leaves
+the previous successful window intact. The peer restores
+`/data/snapshot.json` on replacement. Until the first successful pull,
+the snapshot contains no rows and `seededAt` is null. Incoming mesh writes
+are untrusted and never populate this public snapshot. The peer reserves
+`s3rch/meta` and all seeded `at://` items for local publication. The forum bot
+and Visor reporter can publish statements under `s3rch/items` using the
+canonical `stmt_p_<128 lowercase hex>_<32 lowercase hex>` identifier and
+matching Gun links. Readers still verify signatures and forum authority.
+
+[FyberLabs/s3r.ch#932](https://github.com/FyberLabs/s3r.ch/issues/932)
+retires the site seed workflow. There is no HTTP seed command, inbound
+seed secret or GitHub timer. Hosted public feed persistence beyond the
+tenant volume stays separate under [s3r.ch#340](https://github.com/FyberLabs/s3r.ch/issues/340).
 
 ## ACL signed graph sources (Squad)
 
@@ -440,3 +611,85 @@ the owner's SEA-signed delegation through ACL, including the bot binding and
 linked account. ACL commits only with a confirmed Plane decision for that
 delivery. If Plane refuses the update, finds an assignment conflict or cannot
 confirm the decision, the ACL write rolls back.
+
+### First browser enrollment
+
+PKCE authenticates the account. A user without SEA claims can enroll through
+Spanopticon Auth. POST `/auth/sea/challenge` with the access token and an
+empty object returns a challenge, account digest and nullable principal.
+The browser generates and retains its keys locally. It signs the UTF-8
+string `s3rch-sea-v1\n<account>\n<challenge>\n<principal>` with its SEA
+signing key. POST `/auth/sea/complete` accepts only challenge, principal
+and signature (base64url raw ECDSA). Auth verifies the authenticated subject
+and possession before consuming the challenge through
+[Plane #65](https://github.com/hyperme-sh/plane/pull/65). A different key
+cannot replace an existing identity. The TEST browser runs
+`scripts/test_vm_nightly/sea-first-login.mjs` for two independent fresh
+accounts. The signed-in UI and exact return path are also required.
+
+For a focused owner registration check, Infra supplies one disposable TEST
+actor on stdin to `scripts/test_vm_nightly/squad-owner.mjs` with Playwright
+installed. The scenario starts on `/feed/squad`, requires the exact PKCE
+callback and first enrollment, then checks that the fresh owner sees the empty
+Squad board with the matching signer unlocked. It verifies the same served
+revision before and after and logs only the revision, stages and HTTP statuses.
+Infra retires the actor on success or failure. This check creates no Squad.
+
+The separate `--create-and-read` case requires the client to create a Squad
+from that fresh session and expose **Refresh roster**. The browser must make
+a new snapshot request for the same scope. The check compares the returned
+owner rotation and ownership row with the signed creation records, checks
+snapshot time and fence, and requires the named Squad and its Owner entry in
+the Squad roster region. No identity, statement, signature or fence goes into
+the report. A 403 adds a fixed refusal stage when recognized. A repeated token
+exchange is marked without reading token contents. Use a disposable TEST grant and retire its scope through the owner
+fixture lifecycle. Enable only after the ACL and Edge creation contracts land.
+
+Production browser verification uses four separate, temporary Keycloak users.
+The owner supplies them over stdin to `scripts/test_vm_nightly/production-sea.mjs`.
+A fresh context checks each exact forum callback on the apex and www hosts,
+the S256 exchange, a previously empty account binding, matching signing proof
+and the final signed-in screen. The owner retires the accounts even on failure.
+The TEST driver retains its TEST endpoint.
+
+The VPN integration workflow admits the production owner only on one reviewed
+scheduler occurrence matching scripts/test_vm_nightly/production-occurrence.txt.
+The default disabled sentinel cannot match. Never dispatch it manually. The
+production environment requires a dedicated ephemeral Keycloak owner runner
+with the private mount and isolated browser described in FyberLabs/infra
+docs/s3rch-production-enrollment.md. Keep the gate disabled until owner review.
+
+### TEST VM parity spec
+
+The [contract sequence](https://github.com/hyperme-sh/docs/blob/main/architecture/delivery-shapes.md)
+uses scripts/test_vm_nightly/static-parity.mjs with two enrolled fixture principals,
+a private webhook sender, capture-only social transports and synthetic access.
+The Infra TEST PKCE job calls the headless driver for the fixed fixture-parity room.
+The parent provisions only the disposable enrolled member, requests a signed duplicate
+inside Events and clears the membership on exit. Browser tokens stay in the app. The driver logs fixed steps and known TEST operation names with HTTP status codes, excluding response bodies and query strings.
+No provider accounts, payment instruments or live posts belong in this suite.
+
+The signed-in TEST owner selects **Check sample attestation**. Edge binds the
+tenant for `POST /api/v1/oracles/v0/attest` with `oracles:attest`. The driver
+requires the mock public observation for `s3rch-test-sample`, compares its
+digest to the SHA-256 of that UTF-8 literal and waits for visible confirmation.
+The [Oracles contract](https://github.com/hyperme-sh/oracles/blob/main/docs/features/browser-attestation.md)
+keeps the observation stateless.
+
+The same static parity job opens a separate browser context for
+[issuer SIWE](https://github.com/hyperme-sh/controlplane-keycloak/issues/102).
+The user chooses **Sign in with your account** and then **Sign in with Ethereum**
+at the TEST issuer. The driver creates a disposable Ethereum account in memory.
+Its wallet accepts one personal signature for the issuer's two-minute sign-in
+message. No network provider, funded account or persistent wallet is needed.
+
+The browser completes normal SEA enrollment. The static client checks the
+refreshed token's principal and current key against the newly enrolled key.
+The driver requires a second successful sample observation in this wallet
+session. The initial enrollment token alone lacks the mapped API scope.
+
+The TEST-only Squad owner driver accepts `--delegate` to extend creation and
+roster readback with Agent access. In the same browser session the fresh
+owner approves a disposable public key, reads the signed grant back from
+the same journal and revokes it. Only fixed stage names and statuses are
+reported. Plane task execution and desktop qualification remain separate.

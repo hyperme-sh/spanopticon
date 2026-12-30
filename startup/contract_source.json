@@ -2,6 +2,9 @@
   "repository": "hyperme-sh/controlplane-identity",
   "revision": "8684a7df66e6f9124011b3340b5fb7410d12e946",
   "path": "src/controlplane_identity/startup.py",
-  "sha256": "c15f1e6a9aafc7ad3689325ec887be832edd72a2bf8e6de9b4e9199c6eef05c8",
-  "normalization": "none"
+  "sha256": "385c9fbfd80f81e3c81571bc7712f294cc1e22c658d55585b9f98ceeffdec8d3",
+  "normalization": "Share canonical point decoding. Use base revision parameters for version 1 and test_owner_revision parameters for version 2.",
+  "base_sha256": "c15f1e6a9aafc7ad3689325ec887be832edd72a2bf8e6de9b4e9199c6eef05c8",
+  "test_owner_revision": "3b91eea52844866158b2ac94d35acf684cecae45",
+  "test_owner_source_sha256": "a2ed119434d5d521020ffec56ee60fd03433ab958953d6b71b3f4ba615794884"
 }

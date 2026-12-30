@@ -1,5 +1,6 @@
 """Scheduled startup consumers using declared existing TEST records only."""
 import base64
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -19,6 +20,8 @@ from .command import Owners, endpoint
 from .contract import load, validate, fingerprint
 from .orchestrator import run, private_file
 from .nightly import exchange, load_fixture
+
+CONTROL_TENANT = "dc0c18ce-4f02-5cf7-9a0b-240d465d1ce9"
 
 CASES=('concurrent-restart','same-email-refusal','independent-grant-boundaries',
        'api-key-organization-isolation','marketplace-person-scope','plane-person-scope','gateway-key-scope')
@@ -53,6 +56,16 @@ def claims(token):
     # actual Auth route verifying this token, never from decoding here.
     part=token.split('.')[1]
     return json.loads(base64.urlsafe_b64decode(part+'='*(-len(part)%4)))
+
+
+@contextmanager
+def checked_stage(name):
+    try:
+        yield
+    except Exception:
+        # Never emit server messages, exception text or request data.
+        print(f"Startup consumer failed at {name}", file=sys.stderr)
+        raise
 
 
 class Context:
@@ -184,24 +197,96 @@ class Context:
         code,_=self.get('marketplace',path,tenant=self.targets['foreign_tenant_id']);assert code==403
 
     def plane_person_scope(self):
-        code,principal=self.get('plane','/api/v1/hypermesh/checkout-principal')
-        assert code==200 and principal=={'tenant_id':self.tenant,'renter_user_id':self.person['person_id']}
-        code,leases=self.get('plane','/api/v1/hypermesh/leases')
-        assert code==200 and isinstance(leases,list)
-        selected=[r for r in leases if r['id']==self.targets['lease_id']]
-        assert len(selected)==1 and selected[0]['renter_organization_id']==self.targets['organization_id']
-        assert selected[0]['catalog_id']==self.targets['catalog_id']
-        assert all(r['tenant_id']==self.tenant and r['renter_user_id']==self.person['person_id'] for r in leases)
-        code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
+        with checked_stage("plane-checkout"):
+            code,principal=self.get('plane','/api/v1/hypermesh/checkout-principal')
+            assert code==200 and principal=={'tenant_id':self.tenant,'renter_user_id':self.person['person_id']}
+        with checked_stage("plane-lease-list"):
+            code,leases=self.get('plane','/api/v1/hypermesh/leases')
+            assert code==200 and isinstance(leases,list)
+        with checked_stage("plane-selected-lease"):
+            selected=[r for r in leases if r['id']==self.targets['lease_id']]
+            assert len(selected)==1 and selected[0]['renter_organization_id']==self.targets['organization_id']
+            assert selected[0]['catalog_id']==self.targets['catalog_id']
+        with checked_stage("plane-renter-isolation"):
+            assert all(r['tenant_id']==self.tenant and r['renter_user_id']==self.person['person_id'] for r in leases)
+        with checked_stage("plane-foreign-denial"):
+            code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
+
+    def gateway_control_checks(self):
+        with checked_stage("gateway-control-credential"):
+            assert CONTROL_TENANT not in (self.tenant, self.targets["foreign_tenant_id"])
+            control = private_file(self.fixture["gateway_control_file"]).decode().strip()
+            assert control and control not in (self.key, self.broker, self.other)
+        with checked_stage("gateway-control-model-list"):
+            code, models = self.get("gateway", "/v1/models", token=control, tenant=CONTROL_TENANT)
+            assert code == 200 and models["object"] == "list" and isinstance(models["data"], list)
+            ids = {item["id"] for item in models["data"]}
+        with checked_stage("gateway-control-override"):
+            reverse, _ = self.get("gateway", "/v1/models", token=control, tenant=self.tenant)
+            forward, _ = self.get("gateway", "/v1/models", token=self.key, tenant=CONTROL_TENANT)
+        return control, {
+            "gateway-control-visible": self.targets["foreign_catalog_id"] in ids,
+            "gateway-renter-hidden": self.targets["catalog_id"] not in ids,
+            "gateway-control-denial": reverse == 403,
+            "gateway-renter-denial": forward == 403,
+        }
 
     def gateway_key_scope(self):
-        code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
-        assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
-        code,models=self.get('gateway','/v1/models',token=self.key)
-        assert code==200 and models['object']=='list'
-        ids=[m['id'] for m in models['data']]
-        assert self.targets['catalog_id'] in ids and self.targets['foreign_catalog_id'] not in ids
-        code,_=self.get('gateway','/v1/models',token=self.key,tenant=self.targets['foreign_tenant_id']);assert code==403
+        with checked_stage("gateway-capabilities"):
+            code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
+            assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
+        with checked_stage("gateway-model-list"):
+            code, models = self.get('gateway', '/v1/models', token=self.key)
+            assert code == 200 and models['object'] == 'list' and isinstance(models['data'], list)
+            ids = {model['id'] for model in models['data']}
+        # An empty catalog is a valid Gateway response. It must not suppress
+        # the tenant override check or qualify the active-catalog fixture.
+        with checked_stage("gateway-foreign-denial"):
+            code, _ = self.get('gateway', '/v1/models', token=self.key,
+                               tenant=self.targets['foreign_tenant_id'])
+        checks = {
+            "gateway-foreign-denial": code == 403,
+            "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
+            "gateway-selected-visible": self.targets['catalog_id'] in ids,
+        }
+        try:
+            control, control_checks = self.gateway_control_checks()
+            checks.update(control_checks)
+        except Exception:
+            # checked_stage already emitted a fixed stage name. Still report renter failures.
+            control_failed = True
+        else:
+            control_failed = False
+        for stage, passed in checks.items():
+            if not passed:
+                print(f"Startup consumer failed at {stage}", file=sys.stderr)
+        if control_failed or not all(checks.values()):
+            raise AssertionError("Gateway key scope verification failed")
+
+        # Never send a prompt until both independent listings and denials pass.
+        for role, tenant, key, catalog in (
+            ("renter", self.tenant, self.key, self.targets["catalog_id"]),
+            ("control", CONTROL_TENANT, control, self.targets["foreign_catalog_id"]),
+        ):
+            with checked_stage(f"gateway-{role}-inference"):
+                self.check_completion(tenant, key, catalog)
+
+    def check_completion(self, tenant, key, catalog):
+        code, reply = self.request(
+            self.urls["gateway"] + "/v1/chat/completions", key,
+            body={"model": catalog, "stream": False, "max_tokens": 32,
+                  "messages": [{"role": "user", "content": "What is two plus two?"}]},
+            headers={"X-Tenant-ID": tenant},
+        )
+        assert code == 200 and reply["object"] == "chat.completion"
+        message = reply["choices"][0]["message"]
+        assert message["role"] == "assistant"
+        assert isinstance(message["content"], str) and message["content"].strip()
+        usage = reply["usage"]
+        prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
+        assert type(prompt) is int and prompt > 0
+        assert type(completion) is int and completion > 0
+        assert usage["total_tokens"] == prompt + completion
 
 
 def execute_cases(context):
