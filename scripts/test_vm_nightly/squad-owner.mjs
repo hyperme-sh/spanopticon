@@ -68,6 +68,8 @@ export function assertOwnerReadback(owner, creation, read, result) {
 // Never log arbitrary error text, headers, credentials or request bodies.
 export function refusalStage(detail) {
   switch (detail) {
+    case "token tenant required": return "plane-token-tenant";
+    case "X-Tenant-ID must match token tenant": return "tenant-mismatch";
     case "Invalid or conflicting token tenant": return "edge-binding";
     case "Browser authority refused": return "acl-browser";
     case "Statement scope required": return "acl-scope";
@@ -87,11 +89,32 @@ export function refusalStage(detail) {
   }
 }
 
+// The revision header signals a Plane response. Absence alone cannot identify a proxy.
+export async function refusalEvidence(response) {
+  const headers = response.headers();
+  const stamp = headers["x-hypermesh-revision"] ? "revision-present" : "revision-absent";
+  let bytes;
+  try {
+    bytes = await response.body();
+  } catch {
+    return stamp + " body-unavailable";
+  }
+  if (!bytes.length) return stamp + " empty";
+  let body;
+  try {
+    body = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return stamp + (headers["content-type"]?.startsWith("text/html") ? " html" : " non-json");
+  }
+  if (typeof body?.detail === "string") return stamp + " detail " + refusalStage(body.detail);
+  if (typeof body?.error === "string") return stamp + " error " + refusalStage(body.error);
+  return stamp + " other-json";
+}
+
 async function requireSuccess(response) {
   if (response?.status() === 200) return;
   if (response?.status() === 403) {
-    const error = await response.json().catch(() => null);
-    stage += " " + refusalStage(error?.detail);
+    stage += " " + await refusalEvidence(response);
   }
   throw Error();
 }

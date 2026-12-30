@@ -75,6 +75,9 @@ Plane recognizes the refusal. Check the issuer claims for `plane-browser`,
 the disposable owner's active membership and ban state for
 `plane-test-membership`, and the tenant selection for `plane-membership`.
 Unrecognized details stay private and appear as `unclassified`.
+The driver distinguishes JSON `detail` and `error` responses, empty bodies,
+unavailable bodies and non-JSON replies. It reports only whether the Plane
+revision header is present. Its absence cannot identify the refusing service.
 
 ## Lease response
 
