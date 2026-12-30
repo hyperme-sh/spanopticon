@@ -34,7 +34,7 @@ def read_secret(name):
     return value
 
 
-def consumer_record(fixture, mapping):
+def consumer_fields(fixture):
     # A single version supplies both the credential and its public owner IDs.
     name = fixture["runtime"]["consumer_key"]
     if name != "test-fixture-startup-consumer-key":
@@ -50,6 +50,11 @@ def consumer_record(fixture, mapping):
     if not isinstance(metadata, dict) or any(not k.startswith("startup_") for k in metadata):
         raise ValueError("Invalid TEST target metadata")
     fields = {k.removeprefix("startup_"): v for k, v in metadata.items()}
+    return fields, raw
+
+
+def consumer_record(fixture, mapping):
+    fields, raw = consumer_fields(fixture)
     targets = validate_targets(fixture.get("targets", fields), mapping)
     if fields and fields != targets:
         raise ValueError("TEST consumer target drift")

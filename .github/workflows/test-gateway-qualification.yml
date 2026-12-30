@@ -1,0 +1,48 @@
+name: Qualify TEST Gateway catalogs
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: test-gateway-qualification
+
+jobs:
+  qualify:
+    if: github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
+    environment: test
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Allocate private memory for startup credentials
+        id: memory
+        run: |
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          echo "dir=$(mktemp -d /dev/shm/span-startup.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Check both catalogs and completions
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+        run: python3 -m scripts.startup_nightly.qualify_gateway
+      - name: Remove private session
+        if: always() && steps.memory.outputs.dir != ''
+        env:
+          PRIVATE_DIR: ${{ steps.memory.outputs.dir }}
+        run: rm -rf -- "$PRIVATE_DIR"
