@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { ownerRoster } from "./squad-owner.mjs";
+import { linkOwnerAccount, ownerRoster } from "./squad-owner.mjs";
 
 export function desktop(session) {
   const { context, actors } = session;
@@ -14,10 +14,9 @@ export function desktop(session) {
     await panel.getByText(notice, { exact: true }).waitFor();
   }
   return {
-    async linkOwner() {
+    async linkOwner(scope) {
       panel = this.page.getByRole("region", { name: "Agent access", exact: true });
-      await act("Link account", "Account linked.");
-      return true;
+      return linkOwnerAccount(this.page, panel, scope.owner, session.api);
     },
     async enrollVisor(scope) {
       const { agent, botId } = await session.prepareAgent(scope);
