@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { delegationId, assertDelegationChange, refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
+import { verifyAccountLink, delegationId, assertDelegationChange, refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
 
 test("only the TEST issuer and exact Squad callback can receive a fresh login", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -71,4 +71,16 @@ test("approval requires the fresh journal and revocation reads back that grant",
   assert.throws(() => change([grant], grant));
   assert.throws(() => change([], grant, undefined, "c".repeat(64)));
   assert.throws(() => change([], { ...grant, record: { ...grant.record, agent: "other" } }));
+});
+
+test("account link binds the same owner and challenge without disclosing them", () => {
+  const issued = { version: 1, challenge: "private" };
+  const sent = { ...issued, sea_pubkey: "owner", signature: "signed" };
+  const saved = { version: 1, link_id: "12345678-1234-4123-8123-123456789abc" };
+  verifyAccountLink("owner", issued, sent, saved);
+  for (const change of [{ challenge: "other" }, { sea_pubkey: "other" }, { signature: "" }, { version: 2 }]) {
+    assert.throws(() => verifyAccountLink("owner", issued, { ...sent, ...change }, saved),
+      { message: "Squad account link mismatch" });
+  }
+  assert.throws(() => verifyAccountLink("owner", issued, sent, { ...saved, link_id: "" }));
 });

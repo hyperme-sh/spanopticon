@@ -118,11 +118,44 @@ export function assertDelegationChange(owner, agent, grant, snapshot, append) {
   return row;
 }
 
+export function verifyAccountLink(owner, issued, sent, receipt) {
+  if (!owner || issued.version !== 1 || typeof issued.challenge !== "string" || !issued.challenge ||
+      sent.version !== 1 || sent.challenge !== issued.challenge || sent.sea_pubkey !== owner ||
+      typeof sent.signature !== "string" || !sent.signature || receipt.version !== 1 ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(receipt.link_id)) {
+    throw Error("Squad account link mismatch");
+  }
+}
+
+export async function linkOwnerAccount(page, panel, owner, api) {
+  const endpoint = api + "/api/v1/hypermesh/squad/account-link/";
+  const wait = path => page.waitForResponse(r =>
+    r.request().method() === "POST" && r.url() === endpoint + path);
+  stage = "Squad account link challenge";
+  const challenge = wait("challenge");
+  const submitted = wait("submit");
+  const responses = Promise.all([challenge, submitted]);
+  responses.catch(() => {});
+  await panel.getByRole("button", { name: "Link account", exact: true }).click();
+  const issued = await challenge;
+  stage += " HTTP " + issued.status();
+  await requireSuccess(issued);
+  stage = "Squad account link submission";
+  const [, saved] = await responses;
+  stage += " HTTP " + saved.status();
+  await requireSuccess(saved);
+  verifyAccountLink(owner, await issued.json(), saved.request().postDataJSON(), await saved.json());
+  await panel.getByText("Account linked.", { exact: true }).waitFor();
+  return true;
+}
+
 async function exerciseDelegation(page, owner, target) {
   const { publicKey } = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
   const { x, y } = publicKey.export({ format: "jwk" });
   const agent = x + "." + y;
   const panel = page.getByRole("region", { name: "Agent access" });
+  await linkOwnerAccount(page, panel, owner, new URL(target).origin);
+  console.log("Squad TEST signed owner account link passed");
   stage = "Squad agent controls";
   await panel.getByLabel("Agent SEA public key").fill(agent);
   const url = target.replace("/statements/", "/delegations/");

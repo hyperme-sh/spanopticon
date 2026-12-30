@@ -53,3 +53,12 @@ partial setup on error. Do not pass credentials via workflow variables.
   See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
   approval. Reconcile by the fresh forum and agent on ambiguous responses.
   The static site needs to expose enrollment for that same forum.
+
+## Owner account link
+
+The focused `--delegate` check and hosted desktop use the same Agent access
+button. Before approval, the browser must submit the issued Plane challenge
+with the roster owner's SEA key and a signature, receive a versioned link ID
+and show the success notice. Only the stage and HTTP status belong in logs.
+The focused check uses a temporary agent key. Visor enrollment, task admission
+and status still require the hosted session provider.
