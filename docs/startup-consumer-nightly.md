@@ -118,8 +118,10 @@ prompts, replies or credentials.
 
 After Plane #224 deploys, dispatch Infra's **Observe TEST startup host capacity**
 on main with `prepare_gateway=true` before minute 50 UTC. In the same hour,
-dispatch **Qualify TEST Gateway catalogs** on Spanopticon main. This separate
-manual check leaves the scheduled consumer suite unchanged.
+dispatch **Startup nightly** on Spanopticon main with `gateway_only=true`
+and leave `scheduler_occurrence` empty. This runs only the Gateway job in a
+separate concurrency group. The VPN scheduler supplies its occurrence as
+usual and all scheduled jobs still require scheduler authorization.
 
 The workflow reads only the existing renter and control keys. It allows six
 minutes for AGX64-1 and J4012-1 to appear and stops on a crossed catalog or
