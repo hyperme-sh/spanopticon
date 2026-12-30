@@ -224,7 +224,7 @@ class Context:
         with checked_stage("gateway-control-override"):
             reverse, _ = self.get("gateway", "/v1/models", token=control, tenant=self.tenant)
             forward, _ = self.get("gateway", "/v1/models", token=self.key, tenant=CONTROL_TENANT)
-        return {
+        return control, {
             "gateway-control-visible": self.targets["foreign_catalog_id"] in ids,
             "gateway-renter-hidden": self.targets["catalog_id"] not in ids,
             "gateway-control-denial": reverse == 403,
@@ -250,7 +250,8 @@ class Context:
             "gateway-selected-visible": self.targets['catalog_id'] in ids,
         }
         try:
-            checks.update(self.gateway_control_checks())
+            control, control_checks = self.gateway_control_checks()
+            checks.update(control_checks)
         except Exception:
             # checked_stage already emitted a fixed stage name. Still report renter failures.
             control_failed = True
@@ -261,6 +262,31 @@ class Context:
                 print(f"Startup consumer failed at {stage}", file=sys.stderr)
         if control_failed or not all(checks.values()):
             raise AssertionError("Gateway key scope verification failed")
+
+        # Never send a prompt until both independent listings and denials pass.
+        for role, tenant, key, catalog in (
+            ("renter", self.tenant, self.key, self.targets["catalog_id"]),
+            ("control", CONTROL_TENANT, control, self.targets["foreign_catalog_id"]),
+        ):
+            with checked_stage(f"gateway-{role}-inference"):
+                self.check_completion(tenant, key, catalog)
+
+    def check_completion(self, tenant, key, catalog):
+        code, reply = self.request(
+            self.urls["gateway"] + "/v1/chat/completions", key,
+            body={"model": catalog, "stream": False, "max_tokens": 32,
+                  "messages": [{"role": "user", "content": "What is two plus two?"}]},
+            headers={"X-Tenant-ID": tenant},
+        )
+        assert code == 200 and reply["object"] == "chat.completion"
+        message = reply["choices"][0]["message"]
+        assert message["role"] == "assistant"
+        assert isinstance(message["content"], str) and message["content"].strip()
+        usage = reply["usage"]
+        prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
+        assert type(prompt) is int and prompt > 0
+        assert type(completion) is int and completion > 0
+        assert usage["total_tokens"] == prompt + completion
 
 
 def execute_cases(context):

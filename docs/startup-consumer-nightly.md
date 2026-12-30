@@ -58,8 +58,7 @@ context is available, cases run independently, so one failure does not hide othe
 outcomes. JUnit preserves passed, failed and blocked results separately. Diagnostic
 output never contains credentials, service bodies or private identity fields.
 
-These checks establish consumer identity and scope behavior. They do not perform
-model inference, qualify a physical host, publish a release or activate TEST.
+These checks establish consumer identity and scope behavior. They do not certify physical hardware, publish a release or activate TEST.
 Strix Halo mapping remains deferred.
 
 ## Portal TEST browser
@@ -105,3 +104,12 @@ directory. Identity-only runs never read this key. A missing control blocks
 Gateway qualification while preserving the other consumer checks. The
 existing inactive tenant remains a separate negative case. A successful
 catalog visibility check alone does not establish inference.
+
+
+After both scoped model lists and all isolation checks pass, the scheduled
+Gateway case sends one non-streaming chat request per tenant using that
+tenant's key and catalog. It uses the existing TEST delegation without
+creating a lease or making a purchase. Each response must have nonempty
+assistant text and positive prompt and completion counts consistent with
+the total. Failures identify the renter or control stage without logging
+prompts, replies or credentials.

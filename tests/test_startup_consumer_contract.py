@@ -56,6 +56,14 @@ def context():
         if url.endswith('/checkout-principal'):return 200,{'tenant_id':c.tenant,'renter_user_id':'person'}
         if url.endswith('/leases'):return 200,[{'id':c.targets['lease_id'],'tenant_id':c.tenant,'renter_user_id':'person','renter_organization_id':c.targets['organization_id'],'catalog_id':c.targets['catalog_id']}]
         if url.endswith('/key-scope-capabilities'):return 200,{'api_key_scope_version':1,'require_key_scope':True}
+        if url.endswith('/v1/chat/completions'):
+            expected = {c.key: (c.tenant, "declared-model"),
+                        "control.secret": (target.CONTROL_TENANT, "other-model")}
+            assert expected[credential] == (headers["X-Tenant-ID"], body["model"])
+            assert body["stream"] is False and body["max_tokens"] == 32
+            return 200, {"object": "chat.completion",
+                         "choices": [{"message": {"role": "assistant", "content": "4"}}],
+                         "usage": {"prompt_tokens": 8, "completion_tokens": 1, "total_tokens": 9}}
         if url.endswith('/v1/models'):
             if credential == "control.secret":
                 if headers["X-Tenant-ID"] != target.CONTROL_TENANT:
@@ -86,6 +94,36 @@ class StartupConsumerContracts(GatewayFixture):
         c=self.gateway_context()
         for name in target.CASES[1:]:
             with self.subTest(name=name):getattr(c,name.replace('-','_'))()
+
+    def test_gateway_requires_real_output_and_consistent_usage_for_both_keys(self):
+        from unittest.mock import Mock
+
+        for key in ("fixture.secret", "control.secret"):
+            for defect in ("blank", "usage", "http"):
+                with self.subTest(key=key, defect=defect):
+                    client = self.gateway_context()
+                    original = client.request
+
+                    def broken(url, credential, body=None, headers=None):
+                        status, reply = original(url, credential, body, headers)
+                        if body and credential == key:
+                            if defect == "blank":
+                                reply["choices"][0]["message"]["content"] = " "
+                            elif defect == "usage":
+                                reply["usage"]["total_tokens"] = 0
+                            else:
+                                return 503, {}
+                        return status, reply
+
+                    client.request = broken
+                    with self.assertRaises(AssertionError):
+                        client.gateway_key_scope()
+
+        client = self.gateway_context()
+        client.request = Mock(wraps=client.request)
+        client.gateway_key_scope()
+        calls = [c.args[1] for c in client.request.call_args_list if c.kwargs.get("body")]
+        self.assertEqual(calls, [client.key, "control.secret"])
 
     def test_each_consumer_rejects_empty_or_wrong_positive_results(self):
         for name in target.CASES[1:]:
