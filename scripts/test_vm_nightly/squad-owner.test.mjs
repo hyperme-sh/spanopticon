@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { verifyAccountLink, delegationId, assertDelegationChange, refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
+import { refusalEvidence, verifyAccountLink, delegationId, assertDelegationChange, refusalStage, validAuthorization, enrollmentProgress, assertOwnerReadback } from "./squad-owner.mjs";
 
 test("only the TEST issuer and exact Squad callback can receive a fresh login", () => {
   const url = new URL("https://auth.test.hyperme.sh/realms/controlplane/protocol/openid-connect/auth");
@@ -90,4 +90,24 @@ test("account link binds the same owner and challenge without disclosing them", 
       { message: "Squad account link mismatch" });
   }
   assert.throws(() => verifyAccountLink("owner", issued, sent, { ...saved, link_id: "" }));
+});
+
+test("403 evidence separates Plane envelopes and unreadable bodies without disclosing values", async () => {
+  const inspect = (value, headers = {}) => refusalEvidence({
+    headers: () => headers,
+    body: async () => Buffer.from(value),
+  });
+  const stamp = { "x-hypermesh-revision": "private" };
+  assert.equal(await inspect('{"detail":"Active unbanned Squad membership required"}', stamp),
+    "revision-present detail plane-test-membership");
+  assert.equal(await inspect('{"error":"token tenant required"}', stamp),
+    "revision-present error plane-token-tenant");
+  assert.equal(await inspect('{"detail":"X-Tenant-ID must match token tenant"}'),
+    "revision-absent detail tenant-mismatch");
+  assert.equal(await inspect('{"error":"private"}'), "revision-absent error unclassified");
+  assert.equal(await inspect('{"other":"private"}'), "revision-absent other-json");
+  assert.equal(await inspect("private", { "content-type": "text/html" }), "revision-absent html");
+  assert.equal(await inspect("private"), "revision-absent non-json");
+  assert.equal(await inspect(""), "revision-absent empty");
+  assert.equal(await inspect(undefined), "revision-absent body-unavailable");
 });
