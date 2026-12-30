@@ -103,8 +103,10 @@ signed-in checkout, create an attempt or contact a provider.
 
 ### Obligation payout methods
 
-Payment requests explicit USD or USDC evidence from Plane. The guest checks
-the corresponding wallet and atom fields for each returned obligation.
-Only the existing obligations-read-verified receipt may reach either
-schedule. An empty tenant list proves the scoped request and denial paths
-only. PostgreSQL CI exercises populated USD and USDC rows and refunds.
+Payment asks Plane to identify the payout method for each obligation.
+For USD, the wallet and token amount must both be null. For USDC, the
+wallet must be present and the token amount must equal 10,000 atoms per
+net cent. The guest returns only `obligations-read-verified` on success.
+An empty list confirms that the tenant can read the list and that anonymous
+requests are denied. PostgreSQL CI covers populated USD and USDC rows and
+refunds.
