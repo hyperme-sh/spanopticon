@@ -68,6 +68,12 @@ requirements:
     required: true
     purpose: Resolve historical payers and attribute budgets created by UUID subjects.
     notes: Match the value on Payment and Plane. Use a distinct value from every other Plane operation token.
+  - name: PLANE_PAYMENT_BUDGET_TOKEN
+    delivery: environment
+    required: false
+    required_when: {PLANE_STARTUP_MODE: staged}
+    purpose: Authenticate budget reads, writes and budget writer readiness.
+    notes: Match the Plane budget token when Payment runs the Plane-backed budget service; the explicit payment_service.plane_budgets command also requires it. Keep distinct from all other operation credentials. Default database-backed Payment omits this setting; Fyber Labs production rejects supplying it to Payment.
   - name: SPANOPTICON_CONFIG_DIR/payment.env
     delivery: env_file
     required: true
