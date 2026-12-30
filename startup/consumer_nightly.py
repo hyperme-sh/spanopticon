@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 from .command import Owners, endpoint
 from .contract import load, validate, fingerprint
 from .orchestrator import run, private_file
-from .nightly import exchange, load_fixture
+from .nightly import exchange, fixture_environment, load_fixture
 
 CONTROL_TENANT = "dc0c18ce-4f02-5cf7-9a0b-240d465d1ce9"
 
@@ -320,7 +320,7 @@ def main():
     try:
         require_schedule(os.environ);fixture=load_fixture('consumers', args.fixture, os.environ)
         if fixture.get('owner')!='hyperme-sh/spanopticon' or fixture.get('isolated') is not True:raise ValueError('Isolated fixture required')
-        env={**os.environ,**fixture['environment']};config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
+        env=fixture_environment(os.environ, fixture);config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
         results=execute_cases(Context(config,env,fixture))
     except Exception:pass
     report(args.output,results)

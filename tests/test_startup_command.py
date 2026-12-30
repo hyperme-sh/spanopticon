@@ -131,3 +131,36 @@ class CommandTests(unittest.TestCase):
             self.assertNotIn('STARTUP_IDENTITY_CONFIG_FILE', os.environ)
         self.assertNotEqual(states[0],states[1])
         self.assertTrue(all(not path.exists() for path in states))
+
+    def test_scheduled_owner_refusals_never_retry_over_http(self):
+        from unittest.mock import Mock
+        from scripts.startup_nightly import owner_transport
+        from startup.nightly import fixture_environment
+
+        mapping = str(self.root / "private/mapping.json")
+        staged = dict(self.env, STARTUP_IDENTITY_CONFIG_FILE=mapping)
+        workflow = {name: staged.pop(name) for name in ("STARTUP_KEYCLOAK_TOOL", "KEYCLOAK_INTERNAL_URL")}
+        workflow.update(CI_SCHEDULER_LANE=owner_transport.LANE, TMPDIR=str(self.root),
+                        TEST_SSH_KEY="fixture", STACKS_TEST_SSH_TARGET="guest",
+                        STACKS_TEST_JUMP_HOST="jump", STACKS_TEST_KNOWN_HOSTS="pins")
+        config = {"binding": {"version": 2, "oidc": {"broker_subject": "person"}},
+                  "owner": {"tenant_id": "tenant"}}
+        for step, value in (("user", "a"), ("auth", "b"), ("acl", "c")):
+            Path(staged[f"STARTUP_{step.upper()}_TOKEN_FILE"]).write_text(value * 64)
+        for suite in ("startup-identity", "startup-consumers"):
+            env = fixture_environment(dict(workflow, NIGHTLY_SUITE=suite), {"environment": staged})
+            opener, execute = Mock(), Mock()
+            with patch.object(owner_transport, "require_vpn_dispatch") as guard:
+                owners = Owners(env, mapping, opener=opener, execute=execute)
+                guard.assert_called_once_with(env, lane=owner_transport.LANE,
+                                              workflow_key=owner_transport.WORKFLOW_KEY)
+            for step in ("user", "auth", "acl"):
+                with self.subTest(suite=suite, owner=step), patch(
+                    "startup.command.fingerprint", return_value="d" * 64
+                ), patch.object(owner_transport, "remote_probe", side_effect=TimeoutError) as probe:
+                    with self.assertRaises(TimeoutError):
+                        owners(step, config, {})
+                    self.assertEqual(probe.call_count, 1)
+                    self.assertEqual(probe.call_args.args[1], "startup-" + step)
+            opener.open.assert_not_called()
+            execute.assert_not_called()

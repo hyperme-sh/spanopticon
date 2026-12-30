@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from scripts.startup_nightly import stage_fixtures as stage
+from startup.nightly import LANE, fixture_environment
 
 
 class FixtureTests(unittest.TestCase):
@@ -95,6 +96,19 @@ class FixtureTests(unittest.TestCase):
         validate.return_value = {"binding": {"version": 2, "oidc": self.fixture["identities"][0]},
                                  "owner": {"tenant_id": "tenant"}}
         root = self.resolve()
+        document = json.loads((root / "fixture.json").read_text())
+        env = dict(self.env, CI_SCHEDULER_LANE=LANE)
+        self.assertEqual(fixture_environment(env, document), {**env, **document["environment"]})
+        for field in ("CI_SCHEDULER_LANE", "NIGHTLY_SUITE", "TEST_SSH_KEY", "STACKS_TEST_SSH_TARGET",
+                      "STARTUP_OWNER_TRANSPORT", "STARTUP_KEYCLOAK_TOOL"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                fixture_environment(env, {"environment": {**document["environment"], field: "other"}})
+        for value in (None, "", "   "):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                fixture_environment(env, {"environment": {**document["environment"], "STARTUP_AUTH_URL": value}})
+        del document["environment"]["STARTUP_USER_TOKEN_FILE"]
+        with self.assertRaises(ValueError):
+            fixture_environment(env, document)
         self.assertTrue((root / "fixture.json").is_file())
         self.assertEqual({c.args[0] for c in read.call_args_list},
                          {self.fixture["runtime"][key] for key in stage.BASE})

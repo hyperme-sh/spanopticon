@@ -7,6 +7,10 @@ are pinned on both hops. The SSH identity stays in the job's private tmpfs.
 Each User, Auth or ACL step sends its mapping fingerprint and a short-lived
 proof of that owner's credential on stdin. No credential is sent to a public
 reconcile URL. A refusal stops the step without retrying through Edge.
+Both scheduled suites accept only the mapping file, three owner URLs, three
+owner token files and Keycloak observer token file from staging. The workflow
+controls scheduler identity, suite, SSH settings and tool selection. Missing
+or additional fixture environment fields stop execution before owner calls.
 
 [Startup identity](../../startup/nightly.py) exercises ordered retry and
 repeat reconciliation against staged User, Auth and ACL, then verifies

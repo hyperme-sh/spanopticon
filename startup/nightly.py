@@ -8,7 +8,7 @@ import uuid
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
-from scripts.ci_scheduler.startup_gate import require_startup_nightly
+from scripts.ci_scheduler.startup_gate import LANE, require_startup_nightly
 from urllib.error import HTTPError
 from urllib.request import Request,build_opener
 import xml.etree.ElementTree as ET
@@ -18,6 +18,23 @@ from .orchestrator import private_directory, private_file, read_private_descript
 
 CASES=('interrupted-boot-retry','repeated-boot','bound-sea-identity','declared-organization-sessions','cross-organization-denial')
 FIXTURE_FILES = {'identity': 'fixture.json', 'consumers': 'consumers.json'}
+
+
+OWNER_FIELDS = {
+    "STARTUP_IDENTITY_CONFIG_FILE", "STARTUP_KEYCLOAK_ADMIN_TOKEN_FILE",
+    "STARTUP_USER_URL", "STARTUP_AUTH_URL", "STARTUP_ACL_URL",
+    "STARTUP_USER_TOKEN_FILE", "STARTUP_AUTH_TOKEN_FILE", "STARTUP_ACL_TOKEN_FILE",
+}
+
+
+def fixture_environment(environment, fixture):
+    """Keep the admitted dispatch and private transport under workflow control."""
+    staged = fixture["environment"]
+    if environment.get("CI_SCHEDULER_LANE") == LANE:
+        if (not isinstance(staged, dict) or staged.keys() != OWNER_FIELDS
+                or any(not isinstance(value, str) or not value.strip() for value in staged.values())):
+            raise ValueError("Expected the scheduled startup owner fields")
+    return {**environment, **staged}
 
 
 def load_fixture(kind, supplied, environment):
@@ -117,7 +134,7 @@ def main():
         fixture=load_fixture('identity', args.fixture, os.environ)
         if fixture.get('owner')!='hyperme-sh/spanopticon' or fixture.get('isolated') is not True:
             raise ValueError('Declared isolated fixture required')
-        env={**os.environ,**fixture['environment']}
+        env=fixture_environment(os.environ, fixture)
         phase = "identity-mapping"
         config=load(env['STARTUP_IDENTITY_CONFIG_FILE'])
         phase = "broker-input"
