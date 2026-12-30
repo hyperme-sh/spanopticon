@@ -76,6 +76,13 @@ export function refusalStage(detail) {
     case "Statement source refused": return "acl-binding";
     case "No statement source binding": return "acl-source";
     case "Statement source rejected": return "acl-admission";
+    case "Squad browser authority refused": return "plane-browser";
+    case "Active unbanned Squad membership required": return "plane-test-membership";
+    case "Active subject-bound organization membership required": return "plane-membership";
+    case "Self-use membership is blocked by an active ban": return "plane-ban";
+    case "Squad owner differs": return "plane-owner";
+    case "Account-link challenge binding differs": return "plane-challenge";
+    case "Account-link signature differs": return "plane-signature";
     default: return "unclassified";
   }
 }
