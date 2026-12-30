@@ -113,3 +113,17 @@ creating a lease or making a purchase. Each response must have nonempty
 assistant text and positive prompt and completion counts consistent with
 the total. Failures identify the renter or control stage without logging
 prompts, replies or credentials.
+
+### On-demand TEST Gateway qualification
+
+After Plane #224 deploys, dispatch Infra's **Observe TEST startup host capacity**
+on main with `prepare_gateway=true` before minute 50 UTC. In the same hour,
+dispatch **Qualify TEST Gateway catalogs** on Spanopticon main. This separate
+manual check leaves the scheduled consumer suite unchanged.
+
+The workflow reads only the existing renter and control keys. It allows six
+minutes for AGX64-1 and J4012-1 to appear and stops on a crossed catalog or
+unexpected response. Both listings and tenant denials must pass before either
+inference request. If a catalog stays pending, inspect Infra inventory for
+occupancy, holds or missing certification. Leave paid work in place and try
+again when both devices are free. Plane handles hourly expiry independently.

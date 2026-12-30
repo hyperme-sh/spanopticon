@@ -68,7 +68,87 @@ def checked_stage(name):
         raise
 
 
-class Context:
+class GatewayChecks:
+    def get(self,owner,path,*,token=None,tenant=None):
+        return self.request(self.urls[owner]+path,token or self.token,headers={'X-Tenant-ID':tenant or self.tenant})
+
+    def gateway_control_checks(self):
+        with checked_stage("gateway-control-credential"):
+            assert CONTROL_TENANT not in (self.tenant, self.targets["foreign_tenant_id"])
+            control = self.control_credential()
+        with checked_stage("gateway-control-model-list"):
+            code, models = self.get("gateway", "/v1/models", token=control, tenant=CONTROL_TENANT)
+            assert code == 200 and models["object"] == "list" and isinstance(models["data"], list)
+            ids = {item["id"] for item in models["data"]}
+        with checked_stage("gateway-control-override"):
+            reverse, _ = self.get("gateway", "/v1/models", token=control, tenant=self.tenant)
+            forward, _ = self.get("gateway", "/v1/models", token=self.key, tenant=CONTROL_TENANT)
+        return control, {
+            "gateway-control-visible": self.targets["foreign_catalog_id"] in ids,
+            "gateway-renter-hidden": self.targets["catalog_id"] not in ids,
+            "gateway-control-denial": reverse == 403,
+            "gateway-renter-denial": forward == 403,
+        }
+
+    def gateway_key_scope(self):
+        with checked_stage("gateway-capabilities"):
+            code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
+            assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
+        with checked_stage("gateway-model-list"):
+            code, models = self.get('gateway', '/v1/models', token=self.key)
+            assert code == 200 and models['object'] == 'list' and isinstance(models['data'], list)
+            ids = {model['id'] for model in models['data']}
+        # An empty catalog is a valid Gateway response. It must not suppress
+        # the tenant override check or qualify the active-catalog fixture.
+        with checked_stage("gateway-foreign-denial"):
+            code, _ = self.get('gateway', '/v1/models', token=self.key,
+                               tenant=self.targets['foreign_tenant_id'])
+        checks = {
+            "gateway-foreign-denial": code == 403,
+            "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
+            "gateway-selected-visible": self.targets['catalog_id'] in ids,
+        }
+        try:
+            control, control_checks = self.gateway_control_checks()
+            checks.update(control_checks)
+        except Exception:
+            # checked_stage already emitted a fixed stage name. Still report renter failures.
+            control_failed = True
+        else:
+            control_failed = False
+        for stage, passed in checks.items():
+            if not passed:
+                print(f"Startup consumer failed at {stage}", file=sys.stderr)
+        if control_failed or not all(checks.values()):
+            raise AssertionError("Gateway key scope verification failed")
+
+        # Never send a prompt until both independent listings and denials pass.
+        for role, tenant, key, catalog in (
+            ("renter", self.tenant, self.key, self.targets["catalog_id"]),
+            ("control", CONTROL_TENANT, control, self.targets["foreign_catalog_id"]),
+        ):
+            with checked_stage(f"gateway-{role}-inference"):
+                self.check_completion(tenant, key, catalog)
+
+    def check_completion(self, tenant, key, catalog):
+        code, reply = self.request(
+            self.urls["gateway"] + "/v1/chat/completions", key,
+            body={"model": catalog, "stream": False, "max_tokens": 32,
+                  "messages": [{"role": "user", "content": "What is two plus two?"}]},
+            headers={"X-Tenant-ID": tenant},
+        )
+        assert code == 200 and reply["object"] == "chat.completion"
+        message = reply["choices"][0]["message"]
+        assert message["role"] == "assistant"
+        assert isinstance(message["content"], str) and message["content"].strip()
+        usage = reply["usage"]
+        prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
+        assert type(prompt) is int and prompt > 0
+        assert type(completion) is int and completion > 0
+        assert usage["total_tokens"] == prompt + completion
+
+
+class Context(GatewayChecks):
     def __init__(self,config,env,fixture,request=exchange,owners=None):
         self.config=validate(config);self.env=env;self.fixture=fixture;self.request=request
         self.execute=subprocess.run
@@ -96,9 +176,6 @@ class Context:
             assert code==200 and session.get('access_token')
             self.sessions[org['organization_id']]=(org['tenant_id'],session['access_token'])
         self.tenant,self.token=self.sessions[self.targets['organization_id']]
-
-    def get(self,owner,path,*,token=None,tenant=None):
-        return self.request(self.urls[owner]+path,token or self.token,headers={'X-Tenant-ID':tenant or self.tenant})
 
     def concurrent_restart(self):
         barrier=threading.Barrier(2,timeout=30)
@@ -212,81 +289,10 @@ class Context:
         with checked_stage("plane-foreign-denial"):
             code,_=self.get('plane','/api/v1/hypermesh/leases',tenant=self.targets['foreign_tenant_id']);assert code==403
 
-    def gateway_control_checks(self):
-        with checked_stage("gateway-control-credential"):
-            assert CONTROL_TENANT not in (self.tenant, self.targets["foreign_tenant_id"])
-            control = private_file(self.fixture["gateway_control_file"]).decode().strip()
-            assert control and control not in (self.key, self.broker, self.other)
-        with checked_stage("gateway-control-model-list"):
-            code, models = self.get("gateway", "/v1/models", token=control, tenant=CONTROL_TENANT)
-            assert code == 200 and models["object"] == "list" and isinstance(models["data"], list)
-            ids = {item["id"] for item in models["data"]}
-        with checked_stage("gateway-control-override"):
-            reverse, _ = self.get("gateway", "/v1/models", token=control, tenant=self.tenant)
-            forward, _ = self.get("gateway", "/v1/models", token=self.key, tenant=CONTROL_TENANT)
-        return control, {
-            "gateway-control-visible": self.targets["foreign_catalog_id"] in ids,
-            "gateway-renter-hidden": self.targets["catalog_id"] not in ids,
-            "gateway-control-denial": reverse == 403,
-            "gateway-renter-denial": forward == 403,
-        }
-
-    def gateway_key_scope(self):
-        with checked_stage("gateway-capabilities"):
-            code,cap=self.get('gateway','/api/v1/hypermesh-gateway/key-scope-capabilities',token=self.key)
-            assert code==200 and cap=={'api_key_scope_version':1,'require_key_scope':True}
-        with checked_stage("gateway-model-list"):
-            code, models = self.get('gateway', '/v1/models', token=self.key)
-            assert code == 200 and models['object'] == 'list' and isinstance(models['data'], list)
-            ids = {model['id'] for model in models['data']}
-        # An empty catalog is a valid Gateway response. It must not suppress
-        # the tenant override check or qualify the active-catalog fixture.
-        with checked_stage("gateway-foreign-denial"):
-            code, _ = self.get('gateway', '/v1/models', token=self.key,
-                               tenant=self.targets['foreign_tenant_id'])
-        checks = {
-            "gateway-foreign-denial": code == 403,
-            "gateway-foreign-hidden": self.targets['foreign_catalog_id'] not in ids,
-            "gateway-selected-visible": self.targets['catalog_id'] in ids,
-        }
-        try:
-            control, control_checks = self.gateway_control_checks()
-            checks.update(control_checks)
-        except Exception:
-            # checked_stage already emitted a fixed stage name. Still report renter failures.
-            control_failed = True
-        else:
-            control_failed = False
-        for stage, passed in checks.items():
-            if not passed:
-                print(f"Startup consumer failed at {stage}", file=sys.stderr)
-        if control_failed or not all(checks.values()):
-            raise AssertionError("Gateway key scope verification failed")
-
-        # Never send a prompt until both independent listings and denials pass.
-        for role, tenant, key, catalog in (
-            ("renter", self.tenant, self.key, self.targets["catalog_id"]),
-            ("control", CONTROL_TENANT, control, self.targets["foreign_catalog_id"]),
-        ):
-            with checked_stage(f"gateway-{role}-inference"):
-                self.check_completion(tenant, key, catalog)
-
-    def check_completion(self, tenant, key, catalog):
-        code, reply = self.request(
-            self.urls["gateway"] + "/v1/chat/completions", key,
-            body={"model": catalog, "stream": False, "max_tokens": 32,
-                  "messages": [{"role": "user", "content": "What is two plus two?"}]},
-            headers={"X-Tenant-ID": tenant},
-        )
-        assert code == 200 and reply["object"] == "chat.completion"
-        message = reply["choices"][0]["message"]
-        assert message["role"] == "assistant"
-        assert isinstance(message["content"], str) and message["content"].strip()
-        usage = reply["usage"]
-        prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
-        assert type(prompt) is int and prompt > 0
-        assert type(completion) is int and completion > 0
-        assert usage["total_tokens"] == prompt + completion
+    def control_credential(self):
+        control = private_file(self.fixture["gateway_control_file"]).decode().strip()
+        assert control and control not in (self.key, self.broker, self.other)
+        return control
 
 
 def execute_cases(context):
