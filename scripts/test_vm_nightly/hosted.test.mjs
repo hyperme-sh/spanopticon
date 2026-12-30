@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leaseRun, admit, trackModelOffer, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
+import { admit, trackModelOffer, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
 import { execute, journeyConfig } from "./hosted.mjs";
 
 test("read the ended renter payment before fetching independent records", async () => {
