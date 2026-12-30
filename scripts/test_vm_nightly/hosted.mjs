@@ -26,7 +26,7 @@ export function journeyConfig(suite, raw) {
 export async function execute(suite, provision, report) {
   if (!["lease", "squad"].includes(suite)) throw Error();
   const journey = suite === "lease"
-    ? step => leaseJourney({ prepare: async () => leaseRun(await provision()) }, step)
+    ? step => leaseJourney({ prepare: async () => leaseRun(await provision(), step) }, step)
     : step => squadJourney({ prepareDesktop: async () => desktop(await provision()) }, step);
   return runJourneys({ [suite]: journey }, report);
 }

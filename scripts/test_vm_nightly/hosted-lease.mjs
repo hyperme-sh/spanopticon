@@ -36,15 +36,28 @@ async function submit(page, button, url) {
   return response.json();
 }
 
-export async function checkout(page, config, model, track) {
-  const { portal, plane, payment, address } = config;
+export async function selectModelHost(page, config, model) {
+  const { portal, plane, payment } = config;
   requireResult(portal === "https://portal.test.hyperme.sh" &&
     [plane, payment].every(origin => /^https:\/\/[a-z0-9-]+\.test\.hyperme\.sh$/.test(origin)) &&
     /^[a-f0-9-]{36}$/.test(model.hostId) && /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(model.model));
   const path = portal + "/dashboard/hypermesh/renter/checkout/" + model.model;
   await page.goto(path);
   requireResult(page.url().split("?")[0].replace(/\/$/, "") === path);
-  await page.locator('input[type=radio][value="' + model.hostId + '"]').check();
+  const review = page.getByRole("button", { name: "Review USD lease", exact: true });
+  const hardware = page.getByText("USD checkout is currently available for hardware reservations.");
+  const quota = page.getByRole("button", { name: "Reserve lease", exact: true });
+  await review.or(hardware).or(quota).first().waitFor();
+  requireResult(await review.isVisible() && !await hardware.isVisible() && !await quota.isVisible());
+  const host = page.locator('tr[data-certified-match="true"] input[name="hm-renter-host"][value="' +
+    model.hostId + '"]');
+  await host.check();
+  requireResult(await host.isChecked());
+}
+
+export async function checkout(page, config, model, track, step) {
+  const { plane, payment, address } = config;
+  await step("model-checkout", () => selectModelHost(page, config, model));
   const offer = await submit(page, "Review USD lease", plane + "/api/v1/hypermesh/leases");
   requireResult(offer.id && offer.device_id === model.hostId && offer.catalog_id === model.model &&
     offer.reserved_hours === 1 && offer.billing_record_id);
@@ -95,7 +108,7 @@ export async function gatewayResponse(request, lease) {
 }
 
 // The owner keeps run-scoped cleanup handles, including interrupted checkouts.
-export function leaseRun(owner) {
+export function leaseRun(owner, step) {
   const path = "/api/v1/hypermesh/";
   const read = id => owner.plane("GET", path + "leases/" + encodeURIComponent(id));
   return {
@@ -118,7 +131,7 @@ export function leaseRun(owner) {
       return entry;
     },
     confirmPaymentIntent: (_, model) => checkout(owner.page, owner.config, model,
-      offer => owner.trackOffer(offer)),
+      offer => owner.trackOffer(offer), step),
     active: lease => waitForLease(read, lease, "active", 30),
     infer: lease => gatewayResponse((...args) => owner.gateway(...args), lease),
     async end(lease) {
