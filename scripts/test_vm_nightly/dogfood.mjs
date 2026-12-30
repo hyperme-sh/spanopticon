@@ -24,6 +24,7 @@ export async function leaseJourney(adapter, step) {
       checkJourney(entry.admitted === true && entry.enrolled === true && entry.hostId && entry.model);
       return entry;
     });
+    await step("model-checkout", () => run.selectModelHost(model));
     const lease = await step("card-payment", async () => {
       const paid = await run.confirmPaymentIntent(renter, model);
       checkJourney(paid.id && paid.paymentIntent && paid.currency &&
