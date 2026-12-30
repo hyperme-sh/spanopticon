@@ -30,7 +30,7 @@ start_issuer() {
   issuer_id=$(docker run -d -p "0.0.0.0:${issuer_port}:8080" \
     --mount "type=volume,src=$realm_volume,dst=/opt/keycloak/data" \
     --mount "type=bind,src=$issuer_cfg/realm.json,dst=/opt/keycloak/data/import/minimum.json,readonly" \
-    quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 start-dev --import-realm)
+    quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165 start-dev --import-realm)
   host_gateway=${DOCKER_HOST_GATEWAY:-172.17.0.1}
   eval "$(python3 scripts/ephemeral_ci_http.py bootstrap-keycloak \
     --docker-endpoint "127.0.0.1:${issuer_port}" \
