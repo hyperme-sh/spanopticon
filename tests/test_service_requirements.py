@@ -80,3 +80,15 @@ class ServiceRequirementsTests(TestCase):
         self.assertIn("distinct", payment[budget]["notes"])
         self.assertIn("plane_budgets", payment[budget]["notes"])
         self.assertIn("HTTPS", payment["HYPERMESH_PLANE_URL"]["notes"])
+
+    def test_user_host_tenant_connection(self):
+        docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
+        for service in ("plane", "user"):
+            items = yaml.safe_load((docs / f"{service}.yaml").read_text())["requirements"]
+            settings = {item["name"]: item for item in items}
+            token = settings["PLANE_USER_HOST_TENANT_TOKEN"]
+            self.assertEqual(token["delivery"], "environment")
+            self.assertFalse(token["required"])
+            self.assertIn("distinct", token["notes"])
+            if service == "user":
+                self.assertIn("HTTPS", settings["HYPERMESH_PLANE_URL"]["notes"])

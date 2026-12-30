@@ -71,6 +71,11 @@ requirements:
     required: false
     purpose: Authorize customer billing history reads in staged TEST.
     notes: Match Payment and Plane in TEST. Use a distinct token. Never supply it to the scheduler.
+  - name: PLANE_USER_HOST_TENANT_TOKEN
+    delivery: environment
+    required: false
+    purpose: Required for User to read host tenant status from Plane.
+    notes: Share only between User and Plane. Use a distinct value from the host caller credential and other operation tokens.
   - name: PLANE_PAYMENT_PAYER_TOKEN
     delivery: environment
     required: true
