@@ -84,6 +84,7 @@ export async function checkout(page, config, model, track) {
   }).click();
   await panel.getByRole("status").filter({ hasText: /^Paid$/ }).waitFor();
   return { ...model, id: offer.id, paymentIntent: quote.payment_intent_id,
+    billingId: offer.billing_record_id, renterId: offer.renter_user_id, tenantId: offer.tenant_id,
     currency: quote.currency, expectedMinor };
 }
 
@@ -164,7 +165,16 @@ export function leaseRun(owner) {
     currentCertification: entry => owner.currentCertification(entry),
     gatewayAdmission: lease => owner.gatewayAdmission(lease),
     hostExecution: (leaseId, requestId) => owner.hostExecution(leaseId, requestId),
-    records: (lease, response) => owner.records(lease, response),
+    async records(lease, response) {
+      const row = await owner.plane("GET", path + "leases/" + encodeURIComponent(lease.id) + "/payment");
+      requireResult(lease.billingId && lease.renterId && lease.tenantId &&
+        row.billing_record_id === lease.billingId && row.renter_user_id === lease.renterId &&
+        row.tenant_id === lease.tenantId && row.id === lease.id && row.device_id === lease.hostId &&
+        row.catalog_id === lease.model && row.kind === "p2_loaded_model" && row.self_use === false &&
+        row.reserved_hours === 1 && row.status === "ended" && row.payment_currency === "usd" &&
+        row.payment_status === "paid");
+      return owner.records(lease, response);
+    },
     cleanupLease: () => owner.cleanupLease(),
     cleanupRenter: () => owner.cleanupRenter(),
   };
