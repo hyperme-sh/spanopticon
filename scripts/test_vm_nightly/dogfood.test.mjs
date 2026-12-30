@@ -7,6 +7,7 @@ async function fixture(overrides = {}) {
   const run = {
     signInFreshRenter: () => "renter",
     findModel: () => ({ admitted: true, enrolled: true, hostId: "lab", model: "small" }),
+    selectModelHost: () => {},
     confirmPaymentIntent: (_, model) => ({ ...model, id: "lease", paymentIntent: "intent", currency: "usd" }),
     active: () => true,
     infer: () => ({ requestId: "request", model: "small", text: "reply", units: 7 }),
@@ -46,6 +47,8 @@ test("reconcile one inference against the same lease and intent", async () => {
 
 test("partial creation and cleanup failures are reported independently", async () => {
   const fail = () => { throw Error("confidential"); };
+  assert.deepEqual(await fixture({ selectModelHost: fail, confirmPaymentIntent: fail }),
+    { passed: false, failures: ["model-checkout"] });
   assert.deepEqual(await fixture({ confirmPaymentIntent: fail, cleanupLease: fail }),
     { passed: false, failures: ["card-payment", "lease-cleanup"] });
   assert.deepEqual((await fixture({ active: () => false })).failures, ["lease-active"]);

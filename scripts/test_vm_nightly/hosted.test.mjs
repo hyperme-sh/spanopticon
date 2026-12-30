@@ -120,3 +120,31 @@ test("configuration diagnostics name only the missing fields", () => {
   assert.deepEqual(journeyConfig("lease", JSON.stringify(config)), config);
   assert.deepEqual(journeyConfig("squad", '{"api":"test"}'), { api: "test" });
 });
+
+import { selectModelHost } from "./hosted-lease.mjs";
+
+test("model checkout never substitutes quota or hardware for a USD model", async () => {
+  const config = { portal: "https://portal.test.hyperme.sh", plane: "https://api.test.hyperme.sh",
+    payment: "https://payment.test.hyperme.sh" };
+  const model = { model: "small", hostId: "ab123456-1234-1234-1234-123456789abc" };
+  for (const mode of ["card", "quota", "hardware", "mixed"]) {
+    let selected = false;
+    const option = visible => ({
+      or() { return this; }, first() { return this; }, waitFor() {}, isVisible: () => visible,
+    });
+    const page = {
+      goto(url) { this.url = () => url; },
+      getByRole: (_, { name }) => option(name === "Review USD lease"
+        ? ["card", "mixed"].includes(mode) : mode === "quota"),
+      getByText: () => option(["hardware", "mixed"].includes(mode)),
+      locator(selector) {
+        assert.ok(selector.includes(model.hostId) && selector.includes('data-certified-match="true"'));
+        return { check() { selected = true; }, isChecked: () => selected };
+      },
+    };
+    const selection = selectModelHost(page, config, model);
+    if (mode === "card") await selection;
+    else await assert.rejects(selection, /contract mismatch/);
+    assert.equal(selected, mode === "card");
+  }
+});

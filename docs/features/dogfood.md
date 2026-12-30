@@ -18,6 +18,13 @@ admitted forum, bot and delegation and waits for the activity suffix from
 the status control. The adapter must drive the actual matching Zenity dialog
 and fail on refusal. Fixture coverage does not exercise the desktop.
 
+## Model checkout
+
+The hosted lease adapter reports `model-checkout` before submitting an offer.
+It requires the USD model review action and selects only the certified match
+for the requested host. Hardware-only and quota pages fail this step before
+any lease request or payment. Cleanup still runs for the fresh renter.
+
 ## Draft TEST runner contract
 
 The planned VPN-authorized nightly jobs need independent sessions. Each needs a
