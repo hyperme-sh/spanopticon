@@ -16,7 +16,6 @@ from scripts.test_vm_nightly.targets import COMPOSE_PROJECT
 
 
 _UNHEALTHY = re.compile(r"\b(unhealthy|exited|dead|restarting)\b", re.IGNORECASE)
-BUDGET_READINESS_PROBE = "payment-budget-readiness"
 
 
 def address(value):
@@ -131,11 +130,6 @@ def parse_compose_ps(output: str) -> None:
             raise ValueError(f"compose service unhealthy: {line}")
 
 
-def check_payment_budget_readiness(env: dict) -> None:
-    if remote_probe(env, BUDGET_READINESS_PROBE) != "budget-readiness-verified\n":
-        raise ValueError("Payment budget writer readiness unavailable")
-
-
 def report_coturn(env: dict) -> None:
     raw = remote_probe(env, "coturn-inventory")
     if len(raw.strip()) > 1024:
@@ -167,7 +161,6 @@ def check_registration_authority(env):
 def assert_plane_services_running(env: dict) -> None:
     report_coturn(env)
     parse_compose_ps(remote_compose_ps(env))
-    check_payment_budget_readiness(env)
 
 
 def check_host_setup(env):

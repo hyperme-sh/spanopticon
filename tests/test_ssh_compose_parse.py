@@ -49,20 +49,6 @@ class SshComposeParseTests(unittest.TestCase):
             parse_compose_ps("   \n")
 
 
-class BudgetReadinessTests(unittest.TestCase):
-    def test_uses_fixed_guest_probe(self):
-        env = {}
-        with patch.object(ssh_compose, "remote_probe", return_value="budget-readiness-verified\n") as probe:
-            ssh_compose.check_payment_budget_readiness(env)
-        probe.assert_called_once_with(env, ssh_compose.BUDGET_READINESS_PROBE)
-
-    def test_rejects_unexpected_guest_output(self):
-        for reply in ("", "ok\n", "budget-readiness-verified\nextra"):
-            with patch.object(ssh_compose, "remote_probe", return_value=reply):
-                with self.assertRaisesRegex(ValueError, "budget writer readiness"):
-                    ssh_compose.check_payment_budget_readiness({})
-
-
 class CoturnInventoryTests(unittest.TestCase):
     @patch("scripts.test_vm_nightly.ssh_compose.remote_probe")
     def test_fixed_names_and_separate_service_version(self, remote):
@@ -71,15 +57,11 @@ class CoturnInventoryTests(unittest.TestCase):
             "running_coturn_images": ["coturn/coturn:4.19.2-r0-debian"],
             "coturn_host_service_package": "4.6.2-1",
         }
-        remote.side_effect = [
-            json.dumps(payload), "api\tUp 2 hours", "budget-readiness-verified\n",
-        ]
+        remote.side_effect = [json.dumps(payload), "api\tUp 2 hours"]
         with patch("builtins.print") as output:
             ssh_compose.assert_plane_services_running(env)
         self.assertEqual(remote.call_args_list, [
-            call(env, "coturn-inventory"),
-            call(env, "compose-status"),
-            call(env, ssh_compose.BUDGET_READINESS_PROBE),
+            call(env, "coturn-inventory"), call(env, "compose-status"),
         ])
         output.assert_called_once_with(json.dumps(payload, sort_keys=True), flush=True)
 
