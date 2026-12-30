@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { linkOwnerAccount, ownerRoster } from "./squad-owner.mjs";
+import { changeGrant, delegationId, linkOwnerAccount, ownerRoster } from "./squad-owner.mjs";
 
 export function desktop(session) {
   const { context, actors } = session;
@@ -9,6 +9,8 @@ export function desktop(session) {
   let closed;
   let panel;
   let pending;
+  let grant;
+  let assignment;
   async function act(button, notice) {
     await panel.getByRole("button", { name: button, exact: true }).click();
     await panel.getByText(notice, { exact: true }).waitFor();
@@ -22,17 +24,14 @@ export function desktop(session) {
       const { agent, botId } = await session.prepareAgent(scope);
       await panel.getByLabel("Agent SEA public key", { exact: true }).fill(agent);
       await panel.getByLabel("Bot ID", { exact: true }).fill(botId);
-      if ((await session.activeGrants(scope, agent)).length) throw Error();
       pending = { agent, botId };
-      await act("Approve agent", "Agent approved.");
-      const grants = await session.activeGrants(scope, agent);
-      if (grants.length !== 1 || !grants[0].id) throw Error();
-      pending.delegationId = grants[0].id;
+      grant = await changeGrant(this.page, panel, scope.owner, agent, scope.grantUrl);
+      pending.delegationId = delegationId(grant.record);
       await act("Bind bot", "Bot binding saved.");
       return pending;
     },
     async delegate(scope, agent, prompt = "Reply with the word ready. Do not modify files.") {
-      const assignment = await session.assignment(scope, agent);
+      assignment = await session.assignment(scope, agent);
       await panel.getByText("Delegate a local task", { exact: true }).click();
       for (const [label, value] of Object.entries({
         "Device ID": assignment.device, "Assignment ID": assignment.id,
@@ -52,16 +51,26 @@ export function desktop(session) {
         { exact: true }).waitFor();
       return task;
     },
+    async controlTask(scope, agent, task, action) {
+      const pause = action === "pause";
+      const target = session.api + "/api/v1/hypermesh/bots/" + agent.botId + "/forum/control";
+      const [response] = await Promise.all([
+        this.page.waitForResponse(r => r.url() === target && r.request().method() === "POST"),
+        panel.getByRole("button", { name: pause ? "Pause assignment" : "Resume assignment", exact: true }).click(),
+      ]);
+      if (!response.ok()) throw Error();
+      const receipt = taskReceipt(scope, agent, assignment,
+        response.request().postDataJSON(), await response.json(), action);
+      if (receipt.taskId !== task.taskId || receipt.sourceTaskId !== task.sourceTaskId) throw Error();
+      const desired = pause ? "paused" : "running";
+      await panel.getByText("Activity " + task.taskId.slice(-12) + " · Requested " + desired,
+        { exact: true }).waitFor();
+    },
     async revokeCreatedDelegation(scope) {
       if (!pending) return;
-      const grants = await session.activeGrants(scope, pending.agent);
-      if (!grants.length && !pending.delegationId) {
-        return session.reconcileApproval(scope, pending.agent);
-      }
-      if (grants.length !== 1 || (pending.delegationId && grants[0].id !== pending.delegationId) ||
-          await panel.getByLabel("Agent SEA public key").inputValue() !== pending.agent) throw Error();
-      await act("Revoke agent", "Agent access revoked.");
-      if ((await session.activeGrants(scope, pending.agent)).length) throw Error();
+      if (!grant) return session.reconcileApproval(scope, pending.agent);
+      if (await panel.getByLabel("Agent SEA public key").inputValue() !== pending.agent) throw Error();
+      await changeGrant(this.page, panel, scope.owner, pending.agent, scope.grantUrl, grant);
     },
     conductorExecution: (...args) => session.conductorExecution(...args),
     modelResult: (...args) => session.modelResult(...args),
@@ -118,8 +127,11 @@ export function desktop(session) {
   };
 }
 
-export function taskReceipt(scope, agent, assignment, sent, result) {
-  if (result.version !== 1 || result.desired !== "running" || result.bot_id !== agent.botId ||
+export function taskReceipt(scope, agent, assignment, sent, result, action) {
+  const desired = action === "pause" ? "paused" : "running";
+  if (sent.version !== 1 || sent.assignment_id !== assignment.id || sent.session_id !== assignment.session ||
+      sent.action !== action || (action === undefined && (sent.kind !== "local" || sent.principal !== agent.agent)) ||
+      result.version !== 1 || result.desired !== desired || result.bot_id !== agent.botId ||
       result.tenant_id !== assignment.tenant || result.assignment_id !== assignment.id ||
       result.session_id !== assignment.session || result.forum?.id !== scope.forum ||
       result.forum.principal !== agent.agent || result.forum.kind !== "local" ||

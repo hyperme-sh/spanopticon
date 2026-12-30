@@ -179,6 +179,30 @@ export async function linkOwnerAccount(page, panel, owner, api) {
   return true;
 }
 
+export async function changeGrant(page, panel, owner, agent, url, grant) {
+  const action = grant ? "Revoke agent" : "Approve agent";
+  const wait = endpoint => page.waitForResponse(r => r.request().method() === "POST" && r.url() === endpoint);
+  stage = action + " snapshot";
+  const read = wait(url);
+  const write = wait(url.replace(/snapshot$/, "append"));
+  // Observe both requests before clicking, including a fast append.
+  const results = Promise.all([read, write]);
+  results.catch(() => {});
+  await panel.getByRole("button", { name: action, exact: true }).click();
+  const snapshot = await read;
+  stage += " HTTP " + snapshot.status();
+  await requireSuccess(snapshot);
+  stage = action + " append";
+  const [, append] = await results;
+  stage += " HTTP " + append.status();
+  await requireSuccess(append);
+  if ((await append.json()).ok !== true) throw Error();
+  const row = assertDelegationChange(owner, agent, grant, await snapshot.json(), append.request().postDataJSON());
+  await panel.getByText(action === "Approve agent" ? "Agent approved." : "Agent access revoked.",
+    { exact: true }).waitFor();
+  return row;
+}
+
 async function exerciseDelegation(page, owner, target) {
   const { publicKey } = generateKeyPairSync("ec", { namedCurve: "secp384r1" });
   const { x, y } = publicKey.export({ format: "jwk" });
@@ -189,28 +213,8 @@ async function exerciseDelegation(page, owner, target) {
   stage = "Squad agent controls";
   await panel.getByLabel("Agent SEA public key").fill(agent);
   const url = target.replace("/statements/", "/delegations/");
-  const wait = endpoint => page.waitForResponse(r => r.request().method() === "POST" && r.url() === endpoint);
-  let grant;
-  for (const action of ["Approve agent", "Revoke agent"]) {
-    stage = action + " snapshot";
-    const read = wait(url);
-    const write = wait(url.replace(/snapshot$/, "append"));
-    // Observe both requests before clicking, including a fast append.
-    const results = Promise.all([read, write]);
-    results.catch(() => {});
-    await panel.getByRole("button", { name: action, exact: true }).click();
-    const snapshot = await read;
-    stage += " HTTP " + snapshot.status();
-    await requireSuccess(snapshot);
-    stage = action + " append";
-    const [, append] = await results;
-    stage += " HTTP " + append.status();
-    await requireSuccess(append);
-    if ((await append.json()).ok !== true) throw Error();
-    grant = assertDelegationChange(owner, agent, grant, await snapshot.json(), append.request().postDataJSON());
-    await panel.getByText(action === "Approve agent" ? "Agent approved." : "Agent access revoked.",
-      { exact: true }).waitFor();
-  }
+  const grant = await changeGrant(page, panel, owner, agent, url);
+  await changeGrant(page, panel, owner, agent, url, grant);
   console.log("Squad TEST delegation approval, signed grant readback and revocation passed");
 }
 
@@ -244,7 +248,7 @@ async function createAndRead(page, owner) {
   await page.getByRole("heading", { name: label, exact: true }).waitFor();
   if (process.argv[2] === "--delegate") await exerciseDelegation(page, owner, target);
   console.log("Squad TEST creation and owner roster passed create=200 snapshot=200");
-  return { owner, forum: creation.forum, label };
+  return { owner, forum: creation.forum, label, grantUrl: target.replace("/statements/", "/delegations/") };
 }
 
 const createSquad = ["--create-and-read", "--delegate"].includes(process.argv[2]);

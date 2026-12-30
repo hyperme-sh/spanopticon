@@ -69,12 +69,22 @@ test("static Squad receipts must belong to this agent, forum and Visor assignmen
   const result = { version: 1, desired: "running", task_id: "task", tenant_id: "tenant",
     assignment_id: "assignment", bot_id: "bot", session_id: "session",
     forum: { id: "forum", principal: "agent", kind: "local", source_task_id: "source" } };
-  const read = overrides => taskReceipt({ forum: "forum" },
+  const read = (overrides, action, sent) => taskReceipt({ forum: "forum" },
     { agent: "agent", botId: "bot", delegationId: "grant" },
     { tenant: "tenant", id: "assignment", session: "session" },
-    { delegation_id: "grant", forum_id: "forum", source_task_id: "source" },
-    { ...result, ...overrides });
+    { version: 1, assignment_id: "assignment", session_id: "session",
+      ...(action ? { action } : { kind: "local", principal: "agent" }),
+      delegation_id: "grant", forum_id: "forum", source_task_id: "source", ...sent },
+    { ...result, ...overrides }, action);
   assert.equal(read({}).taskId, "task");
+  assert.equal(read({ desired: "paused" }, "pause").taskId, "task");
+  assert.equal(read({}, "resume").taskId, "task");
+  assert.throws(() => read({}, "pause"));
+  assert.throws(() => read({}, "resume", { action: "pause" }));
+  for (const patch of [{ assignment_id: "other" }, { session_id: "other" }, { delegation_id: "other" },
+    { source_task_id: "other" }, { principal: "other" }, { kind: "remote-agent" }]) {
+    assert.throws(() => read({}, undefined, patch));
+  }
   for (const change of [{ session_id: "other" }, { bot_id: "other" }, { tenant_id: "other" },
     { assignment_id: "other" }, { forum: { ...result.forum, id: "other" } },
     { forum: { ...result.forum, source_task_id: "other" } }]) assert.throws(() => read(change));
