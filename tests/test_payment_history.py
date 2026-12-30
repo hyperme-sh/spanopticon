@@ -82,12 +82,11 @@ class PaymentHistoryTests(unittest.TestCase):
         name = "payment-obligation-rails"
         for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
             self.assertEqual(schedule.count(name), 1)
-        for suffix, expected in (("empty", "empty"), ("usd-only", "usd-rows-only"),
-                                 ("usdc-only", "usdc-rows-only"), ("both", "usd-and-usdc-rows")):
-            with patch.object(suites, "remote_probe", return_value=f"obligations-{suffix}\n") as check:
-                self.assertEqual(suites.run_suite(name, {}, Path(".")), "denial-both-reads-" + expected)
-                check.assert_called_once_with({}, name)
-        for invalid in ("obligations-read-verified\n", "obligations-both\nprivate", "obligations-both"):
+        with patch.object(suites, "remote_probe", return_value="obligations-both\n") as check:
+            self.assertEqual(suites.run_suite(name, {}, Path(".")), "denial-both-reads-usd-and-usdc-rows")
+            check.assert_called_once_with({}, name)
+        for invalid in ("obligations-empty\n", "obligations-usd-only\n", "obligations-usdc-only\n",
+                        "obligations-read-verified\n", "obligations-both\nprivate", "obligations-both"):
             with patch.object(suites, "remote_probe", return_value=invalid), redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(suites.run_selected([name], {}, Path("."), {}), 1)
             self.assertNotIn("private", output.getvalue())
