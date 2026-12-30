@@ -27,6 +27,7 @@ class HostSetup(unittest.TestCase):
             with self.subTest(first=first, second=second), redirect_stdout(output), \
                     patch("sys.argv", ["nightly"]), patch.dict(run.os.environ, {}, clear=True), \
                     patch.object(run, "refuse_unprovisioned"), \
+                    patch.object(ssh_compose, "integration_lock") as access, \
                     patch.object(ssh_compose, "assert_plane_services_running"), \
                     patch.object(ssh_compose, "check_host_setup") as membership, \
                     patch.object(ssh_compose, "check_registration_authority") as authority, \
@@ -36,6 +37,7 @@ class HostSetup(unittest.TestCase):
                 if second:
                     authority.side_effect = ValueError("private")
                 self.assertEqual(run.main(), 1)
+                access.assert_called_once()
                 membership.assert_called_once()
                 authority.assert_called_once()
                 self.assertEqual(suite.call_count, len(run.SUITE_NAMES))
@@ -51,11 +53,13 @@ class HostSetup(unittest.TestCase):
         for args in ([], ["--suite", run.SUITE_NAMES[0]], ["--skip-ssh"]):
             with self.subTest(args=args), patch("sys.argv", ["nightly", *args]), \
                     patch.dict(run.os.environ, {}, clear=True), patch.object(run, "refuse_unprovisioned"), \
+                    patch.object(ssh_compose, "integration_lock") as access, \
                     patch.object(ssh_compose, "assert_plane_services_running"), \
                     patch.object(ssh_compose, "check_host_setup") as membership, \
                     patch.object(ssh_compose, "check_registration_authority") as authority, \
                     patch.object(run.suites, "run_selected", return_value=1) as selected:
                 result = run.main()
+                self.assertEqual(access.call_count, int("--skip-ssh" not in args))
                 self.assertEqual(result, 1)
                 selected.assert_called_once()
                 results = selected.call_args.args[-1]

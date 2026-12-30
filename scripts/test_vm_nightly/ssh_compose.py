@@ -1,7 +1,9 @@
 """Run docker compose health probes on the stacks TEST plane VM over SSH."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import re
+import select
 import ipaddress
 import json
 import os
@@ -23,13 +25,8 @@ def address(value):
     return str(ipaddress.IPv4Address(host))
 
 
-def remote_probe(env, name, *, startup_input=None):
-    """Both hops use pinned keys. The router relays only to the TEST guest."""
-    options = {"stdin": subprocess.DEVNULL}
-    if startup_input is not None:
-        if name not in ("startup-user", "startup-auth", "startup-acl") or len(startup_input.encode()) > 256:
-            raise ValueError("Invalid startup transport")
-        options = {"input": startup_input, "stderr": subprocess.PIPE}
+@contextmanager
+def ssh_workspace(env, name):
     target = address(env["STACKS_TEST_SSH_TARGET"])
     jump = address(env["STACKS_TEST_JUMP_HOST"])
     with tempfile.TemporaryDirectory(dir=env.get("RUNNER_TEMP")) as tmp:
@@ -58,6 +55,41 @@ Host span-test
     ProxyCommand /usr/bin/ssh -F ./config span-router relay
 """)
         command = ["/usr/bin/ssh", "-F", "./config", "span-test", name]
+        yield root, command
+
+
+@contextmanager
+def integration_lock(env):
+    """Keep stdin open for the entire hourly suite. EOF releases the guest flock."""
+    with ssh_workspace(env, "integration-lock") as (root, command):
+        with subprocess.Popen(command, cwd=root, env={"PATH": os.defpath},
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as session:
+            try:
+                if not select.select([session.stdout], [], [], 1900)[0]:
+                    raise TimeoutError("TEST Compose access timed out")
+                if session.stdout.readline(64) != b"integration-ready\n":
+                    raise RuntimeError("TEST Compose lock unavailable")
+                print("TEST shared Compose lock acquired", flush=True)
+                yield
+                if session.poll() is not None:
+                    raise RuntimeError("TEST Compose lock lost")
+                session.stdin.close()
+                if session.wait(timeout=15):
+                    raise RuntimeError("TEST Compose lock session failed")
+                print("TEST shared Compose lock released", flush=True)
+            finally:
+                if session.poll() is None:
+                    session.kill()
+
+
+def remote_probe(env, name, *, startup_input=None):
+    """Both hops use pinned keys. The router relays only to the TEST guest."""
+    options = {"stdin": subprocess.DEVNULL}
+    if startup_input is not None:
+        if name not in ("startup-user", "startup-auth", "startup-acl") or len(startup_input.encode()) > 256:
+            raise ValueError("Invalid startup transport")
+        options = {"input": startup_input, "stderr": subprocess.PIPE}
+    with ssh_workspace(env, name) as (root, command):
         if name == "pricing-http":
             try:
                 first = subprocess.run(

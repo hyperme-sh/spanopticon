@@ -78,3 +78,10 @@ miss for the existing non-lease commitment without initiating a transfer.
 Both TEST schedules require payment-capture-journal to return
 capture-journal-miss-verified for anonymous denial and an authenticated
 non-lease miss. The check uses the existing commitment and makes no charge.
+
+## Shared TEST Compose access
+The hourly and nightly suites each open an independent restricted SSH session before the first
+check. The TEST guest acknowledges shared Compose access after any current
+rollout finishes. Keep this session open across all checks, including HTTP.
+A lost session invalidates the result. Deploy the Infra guest command
+`integration-lock` before enabling this runner.
