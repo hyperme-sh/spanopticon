@@ -36,7 +36,7 @@ fi
 start_issuer() {
   issuer_id=$(docker run -d "${admin_env[@]}" -p "$1:8080" --mount "type=volume,src=$realm_volume,dst=/opt/keycloak/data" \
     --mount "type=bind,src=$cfg/realm.json,dst=/opt/keycloak/data/import/check.json,readonly" \
-    quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 start-dev --import-realm)
+    quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165 start-dev --import-realm)
   issuer_endpoint=$(docker port "$issuer_id" 8080/tcp)
   issuer="http://$issuer_endpoint/realms/minimum"
   curl -fsS --retry 45 --retry-all-errors --retry-delay 2 "$issuer/.well-known/openid-configuration" -o "$root/discovery.json"
