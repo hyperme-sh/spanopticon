@@ -100,3 +100,11 @@ billing authority. Both schedules require the payment-usd-status probe
 to report usd-status-miss-verified after anonymous denial and a scoped
 lookup of the existing non-lease commitment. This does not exercise a
 signed-in checkout, create an attempt or contact a provider.
+
+### Obligation payout methods
+
+Payment requests explicit USD or USDC evidence from Plane. The guest checks
+the corresponding wallet and atom fields for each returned obligation.
+Only the existing obligations-read-verified receipt may reach either
+schedule. An empty tenant list proves the scoped request and denial paths
+only. PostgreSQL CI exercises populated USD and USDC rows and refunds.
