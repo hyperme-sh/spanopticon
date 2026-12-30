@@ -20,6 +20,10 @@ and fail on refusal. Fixture coverage does not exercise the desktop.
 
 ## Model checkout
 
+The renter accepts Plane marketplace states `selling` and `n/a` (default).
+Both require the selected enrolled lab host to be online and certified for
+the requested model. Paused, draining and off hosts remain unavailable.
+
 The hosted lease adapter reports `model-checkout` before submitting an offer.
 It requires the USD model review action and selects only the certified match
 for the requested host. Hardware-only and quota pages fail this step before

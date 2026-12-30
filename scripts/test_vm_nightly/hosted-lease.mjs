@@ -8,7 +8,7 @@ export function admit(catalog, hosts, target) {
   const entry = catalog.find(row => row.id === target.model);
   const host = hosts.find(row => row.device_id === target.hostId);
   requireResult(entry?.certified === true && host?.online === true &&
-    host.certified === true && host.sell_state === "selling" &&
+    host.certified === true && ["selling", "n/a"].includes(host.sell_state) &&
     host.certified_catalog_ids.includes(entry.id));
   return { model: entry.id, hostId: host.device_id, admitted: true, enrolled: true };
 }

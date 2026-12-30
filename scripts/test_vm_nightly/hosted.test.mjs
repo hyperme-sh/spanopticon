@@ -3,15 +3,20 @@ import assert from "node:assert/strict";
 import { admit, trackModelOffer, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
 import { execute, journeyConfig } from "./hosted.mjs";
 
-test("require the certified model on the selected selling lab host", () => {
+test("require the certified model on the selected placement-eligible lab host", () => {
   const target = { hostId: "lab", model: "llama" };
-  const hosts = [{ device_id: "lab", certified: true, online: true, sell_state: "selling",
-    certified_catalog_ids: ["llama"] }];
+  const lab = { device_id: "lab", certified: true, online: true, certified_catalog_ids: ["llama"] };
   const catalog = [{ id: "llama", certified: true }];
-  assert.equal(admit(catalog, hosts, target).model, "llama");
-  for (const change of [{ device_id: "other" }, { online: false }, { certified: false },
-    { sell_state: "paused" }, { certified_catalog_ids: ["other"] }]) {
-    assert.throws(() => admit(catalog, [{ ...hosts[0], ...change }], target));
+  for (const sell_state of ["selling", "n/a"]) {
+    const host = { ...lab, sell_state };
+    assert.equal(admit(catalog, [host], target).model, "llama");
+    for (const change of [{ device_id: "other" }, { online: false }, { certified: false },
+      { certified_catalog_ids: ["other"] }]) {
+      assert.throws(() => admit(catalog, [{ ...host, ...change }], target));
+    }
+  }
+  for (const sell_state of ["paused", "draining", "off", "unknown", undefined]) {
+    assert.throws(() => admit(catalog, [{ ...lab, sell_state }], target));
   }
 });
 
