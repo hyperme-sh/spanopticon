@@ -49,6 +49,13 @@ test("the fresh owner and both created records must survive a separate roster re
 test("Squad refusals expose only predefined stages", () => {
   assert.equal(refusalStage("Invalid or conflicting token tenant"), "edge-binding");
   assert.equal(refusalStage("Statement source rejected"), "acl-admission");
+  assert.equal(refusalStage("Squad browser authority refused"), "plane-browser");
+  assert.equal(refusalStage("Active unbanned Squad membership required"), "plane-test-membership");
+  assert.equal(refusalStage("Active subject-bound organization membership required"), "plane-membership");
+  assert.equal(refusalStage("Self-use membership is blocked by an active ban"), "plane-ban");
+  assert.equal(refusalStage("Squad owner differs"), "plane-owner");
+  assert.equal(refusalStage("Account-link challenge binding differs"), "plane-challenge");
+  assert.equal(refusalStage("Account-link signature differs"), "plane-signature");
   assert.equal(refusalStage("private data"), "unclassified");
   assert.equal(refusalStage(null), "unclassified");
 });

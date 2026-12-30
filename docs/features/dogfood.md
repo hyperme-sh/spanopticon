@@ -69,3 +69,9 @@ with the roster owner's SEA key and a signature, receive a versioned link ID
 and show the success notice. Only the stage and HTTP status belong in logs.
 The focused check uses a temporary agent key. Visor enrollment, task admission
 and status still require the hosted session provider.
+
+For an account-link HTTP 403, the focused job reports a fixed reason when
+Plane recognizes the refusal. Check the issuer claims for `plane-browser`,
+the disposable owner's active membership and ban state for
+`plane-test-membership`, and the tenant selection for `plane-membership`.
+Unrecognized details stay private and appear as `unclassified`.
