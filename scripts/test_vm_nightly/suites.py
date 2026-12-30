@@ -113,6 +113,12 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
         status = "denial-and-journal-miss"
         print(json.dumps({"suite": suite, "coverage": status}))
         return status
+    if suite == "payment-usd-status":
+        if remote_probe(env, suite) != "usd-status-miss-verified\n":
+            raise ValueError("Unexpected TEST USD status result")
+        status = "denial-and-usd-status-miss"
+        print(json.dumps({"suite": suite, "coverage": status}))
+        return status
     if suite == "payment-payouts":
         if remote_probe(env, suite) != "payouts-read-verified\n":
             raise ValueError("Unexpected TEST payout result")

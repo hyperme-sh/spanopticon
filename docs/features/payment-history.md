@@ -92,3 +92,11 @@ Both TEST schedules require payment-payouts to return payouts-read-verified.
 Payment checks that an anonymous request is denied and reads one page from
 Plane for the existing primary TEST organization. This does not simulate a
 signed-in host manager or create payouts. No payout data leaves the guest.
+
+## USD lease status
+
+Set USER_AUTHORITY_URL on Payment to the HTTPS User origin for current
+billing authority. Both schedules require the payment-usd-status probe
+to report usd-status-miss-verified after anonymous denial and a scoped
+lookup of the existing non-lease commitment. This does not exercise a
+signed-in checkout, create an attempt or contact a provider.

@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_USD_STATUS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read USD lease payment status through Plane.
+    notes: Use a distinct credential shared only by Payment and Plane.
   - name: PLANE_PAYMENT_PAYOUTS_TOKEN
     delivery: environment
     required: false
