@@ -20,6 +20,7 @@ INTEGRATION_SUITES = (
     "payment-lease",
     "payment-invoice",
     "payment-obligations",
+    "payment-obligation-rails",
     "payment-bank-journal",
     "payment-refund-journal",
     "payment-transfer-journal",
