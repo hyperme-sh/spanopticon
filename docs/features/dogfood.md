@@ -59,6 +59,9 @@ partial setup on error. Do not pass credentials via workflow variables.
 * Lease needs fresh renter creation, session readback and retirement, scoped Plane and
   Gateway clients, enrollment readback, run-owned checkout reconciliation,
   and independent usage and charge records. See leaseRun in hosted-lease.mjs.
+  After completion the renter reads GET /api/v1/hypermesh/leases/{id}/payment.
+  The ended USD model lease must still show paid for the original tenant,
+  renter, host, catalog and billing record before usage and charge comparison.
   The lab model must support USD card checkout. A hardware-only reservation,
   quota reservation or startup grant cannot satisfy this check.
 * Squad needs a fresh actor and extension-enabled persistent browser context in the private

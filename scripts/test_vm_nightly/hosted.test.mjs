@@ -3,6 +3,28 @@ import assert from "node:assert/strict";
 import { admit, trackModelOffer, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
 import { execute, journeyConfig } from "./hosted.mjs";
 
+test("read the ended renter payment before fetching independent records", async () => {
+  const lease = { id: "lease", model: "sample", hostId: "lab", tenantId: "tenant",
+    renterId: "buyer", billingId: "bill" };
+  const payment = { id: "lease", catalog_id: "sample", device_id: "lab", tenant_id: "tenant",
+    renter_user_id: "buyer", billing_record_id: "bill", status: "ended", self_use: false,
+    kind: "p2_loaded_model", reserved_hours: 1, payment_currency: "usd", payment_status: "paid" };
+  let reads = 0;
+  const run = patch => leaseRun({
+    plane(method, path) {
+      assert.equal(method, "GET");
+      assert.equal(path, "/api/v1/hypermesh/leases/lease/payment");
+      return { ...payment, ...patch };
+    },
+    records: (item, reply) => { reads++; return [item, reply]; },
+  }).records(lease, "reply");
+  assert.deepEqual(await run({}), [lease, "reply"]);
+  for (const key of Object.keys(payment)) {
+    await assert.rejects(run({ [key]: null }), /contract mismatch/);
+  }
+  assert.equal(reads, 1);
+});
+
 test("require the certified model on the selected placement-eligible lab host", () => {
   const target = { hostId: "lab", model: "llama" };
   const lab = { device_id: "lab", certified: true, online: true, certified_catalog_ids: ["llama"] };
