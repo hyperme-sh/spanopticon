@@ -29,6 +29,18 @@ class PaymentHistoryTests(unittest.TestCase):
                     suites.payment_history({})
                 self.assertEqual(output.getvalue(), "")
 
+    def test_payouts_require_browser_denial_and_scoped_read(self):
+        name = "payment-payouts"
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count(name), 1)
+        with patch.object(suites, "remote_probe", return_value="payouts-read-verified\n") as probe:
+            self.assertEqual(suites.run_suite(name, {}, Path(".")), "browser-denial-and-scoped-list")
+            probe.assert_called_once_with({}, name)
+            for invalid in ("ok\n", "payouts-read-verified\nprivate"):
+                probe.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "Unexpected TEST payout result"):
+                    suites.run_suite(name, {}, Path("."))
+
     def test_journals_require_denial_and_matching_scoped_miss(self):
         for kind in ("bank", "refund", "transfer", "capture"):
             suite = f"payment-{kind}-journal"
@@ -90,7 +102,7 @@ class PaymentHistoryTests(unittest.TestCase):
     def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         consumers = {f"PLANE_PAYMENT_{role}_TOKEN": set() for role in (
-            "CAPTURE_JOURNAL", "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
+            "PAYOUTS", "CAPTURE_JOURNAL", "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
             "INVOICE", "LEASE", "HISTORY", "USAGE",
         )}
         for path in docs.glob("*.yaml"):

@@ -16,6 +16,11 @@ helm:
   secret: plane-secrets
   accounting_config_map: true
 requirements:
+  - name: PLANE_PAYMENT_PAYOUTS_TOKEN
+    delivery: environment
+    required: false
+    purpose: Read host payout summaries through Plane.
+    notes: Match Payment and Plane with a distinct credential for host payout reads only.
   - name: PLANE_PAYMENT_CAPTURE_JOURNAL_TOKEN
     delivery: environment
     required: false
