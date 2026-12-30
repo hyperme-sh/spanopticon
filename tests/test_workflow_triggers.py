@@ -28,6 +28,12 @@ class WorkflowTriggerTests(unittest.TestCase):
                         continue
                     self.assertEqual(job["runs-on"]["group"], "spanopticon-test-vm")
                     self.assertEqual(job["runs-on"]["labels"], "debrunner")
+                    if workflow == "startup-nightly.yml" and name == "gateway-only":
+                        self.assertEqual(job["environment"], "test")
+                        self.assertEqual(job["permissions"], {"contents": "read", "id-token": "write"})
+                        self.assertIn("python3 -m scripts.startup_nightly.qualify_gateway",
+                                      [step.get("run") for step in job["steps"]])
+                        continue
                     if name != "authorize":
                         self.assertEqual(job["needs"], "authorize")
                         self.assertEqual(job["environment"], "test")
@@ -46,3 +52,19 @@ class WorkflowTriggerTests(unittest.TestCase):
                 self.assertEqual(len(steps), 2)
                 for step in steps:
                     self.assertEqual(step["env"]["TMPDIR"], "${{ steps.memory.outputs.dir }}")
+
+    def test_gateway_dispatch_is_separate_from_scheduler(self):
+        path = ROOT / ".github/workflows/startup-nightly.yml"
+        workflow = yaml.safe_load(path.read_text())
+        inputs = workflow[True]["workflow_dispatch"]["inputs"]
+        self.assertIs(inputs["gateway_only"]["default"], False)
+        self.assertFalse(inputs["scheduler_occurrence"]["required"])
+        jobs = workflow["jobs"]
+        self.assertIn("!inputs.gateway_only", jobs["authorize"]["if"])
+        self.assertIn("inputs.gateway_only &&", jobs["gateway-only"]["if"])
+        reject = jobs["gateway-only"]["steps"][0]
+        self.assertEqual(reject["if"], "inputs.scheduler_occurrence != ''")
+        self.assertEqual(reject["run"], "exit 1")
+        self.assertIn("github.ref == 'refs/heads/main'", jobs["gateway-only"]["if"])
+        self.assertIn("github.repository == 'hyperme-sh/spanopticon'", jobs["gateway-only"]["if"])
+        self.assertIn("inputs.gateway_only && 'test-gateway-qualification'", workflow["concurrency"]["group"])

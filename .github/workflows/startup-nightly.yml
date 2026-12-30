@@ -1,20 +1,24 @@
 name: Startup nightly
 
-run-name: external:${{ inputs.scheduler_occurrence }}
+run-name: external:${{ inputs.scheduler_occurrence }}${{ inputs.gateway_only && 'gateway-only' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       scheduler_occurrence:
         type: string
-        required: true
+        required: false
+      gateway_only:
+        description: Qualify prepared TEST Gateway leases only (leave scheduler_occurrence empty)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: spanopticon-startup-nightly
-  cancel-in-progress: true
+  group: ${{ inputs.gateway_only && 'test-gateway-qualification' || 'spanopticon-startup-nightly' }}
+  cancel-in-progress: ${{ !inputs.gateway_only }}
 
 env:
   PYTHONPATH: ${{ github.workspace }}
@@ -27,7 +31,7 @@ jobs:
   authorize:
     if: >-
       github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch'
+      github.event_name == 'workflow_dispatch' && !inputs.gateway_only
     runs-on:
       group: spanopticon-test-vm
       labels: debrunner
@@ -260,3 +264,47 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci_scheduler.report_failure
+
+  gateway-only:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.gateway_only &&
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on:
+      group: spanopticon-test-vm
+      labels: debrunner
+    environment: test
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Reject mixed dispatch inputs
+        if: inputs.scheduler_occurrence != ''
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Allocate private memory for startup credentials
+        id: memory
+        run: |
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          echo "dir=$(mktemp -d /dev/shm/span-startup.XXXXXXXX)" >> "$GITHUB_OUTPUT"
+      - name: Sign in with the dedicated TEST fixture reader
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Check both catalogs and completions
+        env:
+          AZURE_CONFIG_DIR: ${{ steps.memory.outputs.dir }}/azure
+          STARTUP_TEST_FIXTURES: ${{ vars.STARTUP_TEST_FIXTURES }}
+          STARTUP_KEY_VAULT: ${{ vars.STARTUP_KEY_VAULT }}
+        run: python3 -m scripts.startup_nightly.qualify_gateway
+      - name: Remove private session
+        if: always() && steps.memory.outputs.dir != ''
+        env:
+          PRIVATE_DIR: ${{ steps.memory.outputs.dir }}
+        run: rm -rf -- "$PRIVATE_DIR"
