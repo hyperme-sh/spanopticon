@@ -100,3 +100,13 @@ billing authority. Both schedules require the payment-usd-status probe
 to report usd-status-miss-verified after anonymous denial and a scoped
 lookup of the existing non-lease commitment. This does not exercise a
 signed-in checkout, create an attempt or contact a provider.
+
+### Obligation payout methods
+
+Payment asks Plane to identify the payout method for each obligation.
+For USD, the wallet and token amount must both be null. For USDC, the
+wallet must be present and the token amount must equal 10,000 atoms per
+net cent. The guest returns only `obligations-read-verified` on success.
+An empty list confirms that the tenant can read the list and that anonymous
+requests are denied. PostgreSQL CI covers populated USD and USDC rows and
+refunds.

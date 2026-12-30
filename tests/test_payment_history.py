@@ -78,6 +78,18 @@ class PaymentHistoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "^Unexpected TEST obligations result$"):
                     suites.run_suite("payment-obligations", {}, Path("."))
 
+    def test_obligation_rail_data_stays_on_the_guest(self):
+        name = "payment-obligations"
+        for rail in ("usd", "usdc"):
+            raw = json.dumps({"payout_rail": rail, "host_pubkey": "private"})
+            with patch.object(suites, "remote_probe", return_value=raw), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(suites.run_selected([name], {}, Path("."), {}), 1)
+            self.assertNotIn("private", output.getvalue())
+            self.assertEqual(json.loads(output.getvalue())["suite"], name)
+        with patch.object(suites, "remote_probe", return_value="obligations-read-verified\n"), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(suites.run_selected([name], {}, Path("."), {}), 0)
+        self.assertEqual(json.loads(output.getvalue().splitlines()[-1])["suites"][name], "denial-and-tenant-list")
+
     def test_internal_invoice_requires_denial_and_ineligible(self):
         for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
             self.assertEqual(schedule.count("payment-invoice"), 1)
