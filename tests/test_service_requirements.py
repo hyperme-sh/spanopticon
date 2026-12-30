@@ -38,6 +38,8 @@ class ServiceRequirementsTests(TestCase):
                          {"ACCOUNTING_URL", "ACCOUNTING_TOKEN"})
         self.assertEqual(required_for("verification", role="worker", VERIFICATION_DELIVERY_MODE="operator"),
                          {"VERIFICATION_ADAPTER_SOCKET"})
+        self.assertEqual(required_for("payment", PLANE_STARTUP_MODE="staged"),
+                         {"PLANE_PAYMENT_BUDGET_TOKEN"})
 
     def test_plane_owns_database_and_clients_use_http(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
@@ -63,12 +65,18 @@ class ServiceRequirementsTests(TestCase):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         payer = "PLANE_PAYMENT_PAYER_TOKEN"
         budget = "PLANE_PAYMENT_BUDGET_TOKEN"
-        for service in ("plane", "payment"):
-            rows = yaml.safe_load((docs / f"{service}.yaml").read_text())["requirements"]
-            settings = {item["name"]: item for item in rows}
-            for name in (payer, budget):
-                self.assertEqual(settings[name]["delivery"], "environment")
-                self.assertTrue(settings[name]["required"])
-                self.assertIn("distinct", settings[name]["notes"])
-            if service == "payment":
-                self.assertIn("HTTPS", settings["HYPERMESH_PLANE_URL"]["notes"])
+        plane = {item["name"]: item for item in yaml.safe_load((docs / "plane.yaml").read_text())["requirements"]}
+        payment = {item["name"]: item for item in yaml.safe_load((docs / "payment.yaml").read_text())["requirements"]}
+        for name in (payer, budget):
+            self.assertEqual(plane[name]["delivery"], "environment")
+            self.assertTrue(plane[name]["required"])
+            self.assertIn("distinct", plane[name]["notes"])
+        self.assertEqual(payment[payer]["delivery"], "environment")
+        self.assertTrue(payment[payer]["required"])
+        self.assertIn("distinct", payment[payer]["notes"])
+        self.assertFalse(payment[budget]["required"])
+        self.assertEqual(payment[budget]["required_when"], {"PLANE_STARTUP_MODE": "staged"})
+        self.assertEqual(payment[budget]["delivery"], "environment")
+        self.assertIn("distinct", payment[budget]["notes"])
+        self.assertIn("plane_budgets", payment[budget]["notes"])
+        self.assertIn("HTTPS", payment["HYPERMESH_PLANE_URL"]["notes"])

@@ -79,8 +79,12 @@ HYPERMESH_PLANE_URL=https://plane.example.org
 PLANE_SERVICE_URL=https://plane.example.org
 ```
 
-Share `PLANE_PAYMENT_PAYER_TOKEN` and
-`PLANE_PAYMENT_BUDGET_TOKEN` between Payment and Plane. Each must differ from every other
+Share `PLANE_PAYMENT_PAYER_TOKEN` between Payment and Plane. Share
+`PLANE_PAYMENT_BUDGET_TOKEN` between Plane and Payment only when Payment runs the
+Plane-backed budget service (`PLANE_STARTUP_MODE=staged` or the
+`payment_service.plane_budgets` image command). Plane always requires the budget
+token. The default database-backed Payment service and Fyber Labs production do
+not receive the budget token on Payment. Each token must differ from every other
 Plane operation token. Fyber Labs declares these settings in Infra `config/`
 and applies them through `scripts/sync-environment.py`.
 

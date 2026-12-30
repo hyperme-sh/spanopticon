@@ -80,7 +80,7 @@ requirements:
     delivery: environment
     required: true
     purpose: Authorize budget operations and settlement burns.
-    notes: Match the value on Payment and Plane. Use a distinct value from every other Plane operation token.
+    notes: Match the value on Payment when Payment runs the Plane-backed budget service (PLANE_STARTUP_MODE=staged or payment_service.plane_budgets). Required on Plane always. Default database-backed Payment and Fyber Labs production do not receive this token on Payment. Use a distinct value from every other Plane operation token.
   - name: SPANOPTICON_CONFIG_DIR/plane.env
     delivery: env_file
     required: true
