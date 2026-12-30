@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { admit, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
+import { admit, trackModelOffer, checkQuote, gatewayResponse, waitForLease } from "./hosted-lease.mjs";
 import { execute, journeyConfig } from "./hosted.mjs";
 
 test("require the certified model on the selected selling lab host", () => {
@@ -157,4 +157,27 @@ test("model checkout never substitutes quota or hardware for a USD model", async
     else await assert.rejects(selection, /contract mismatch/);
     assert.equal(selected, mode === "card");
   }
+});
+
+test("track the selected offer for cleanup before checking its card terms", async () => {
+  const model = { hostId: "lab", model: "sample" };
+  const offer = { id: "lease", device_id: "lab", catalog_id: "sample", reserved_hours: 1,
+    kind: "p2_loaded_model", self_use: false, billing_record_id: "bill", status: "offered",
+    payment_currency: "usd", payment_status: "pending" };
+  const seen = [];
+  const check = patch => trackModelOffer({ ...offer, ...patch }, model, row => seen.push(row.id));
+  await check({});
+  assert.deepEqual(seen, ["lease"]);
+  for (const patch of [{ kind: "p1_hardware" }, { self_use: true }, { reserved_hours: 2 },
+    { billing_record_id: null }, { status: "ended" }, { payment_currency: "usdc" },
+    { payment_status: "expired" }]) {
+    seen.length = 0;
+    await assert.rejects(check(patch));
+    assert.deepEqual(seen, ["lease"]);
+  }
+  seen.length = 0;
+  for (const patch of [{ id: "" }, { device_id: "other" }, { catalog_id: "other" }]) {
+    await assert.rejects(check(patch));
+  }
+  assert.deepEqual(seen, []);
 });

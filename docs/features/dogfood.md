@@ -24,6 +24,9 @@ The hosted lease adapter reports `model-checkout` before submitting an offer.
 It requires the USD model review action and selects only the certified match
 for the requested host. Hardware-only and quota pages fail this step before
 any lease request or payment. Cleanup still runs for the fresh renter.
+After Plane returns the selected host and model, the adapter tracks the offer
+for cleanup before checking the terms. Only a one-hour loaded model offer
+with pending USD billing and no self-use can proceed to card review.
 
 ## Draft TEST runner contract
 

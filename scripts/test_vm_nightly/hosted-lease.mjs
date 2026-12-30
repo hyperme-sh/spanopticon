@@ -55,12 +55,19 @@ export async function selectModelHost(page, config, model) {
   requireResult(await host.isChecked());
 }
 
+export async function trackModelOffer(offer, model, track) {
+  requireResult(offer.id && offer.device_id === model.hostId && offer.catalog_id === model.model);
+  // Keep the run-owned cleanup handle even if the payment terms are wrong.
+  await track(offer);
+  requireResult(offer.kind === "p2_loaded_model" && offer.self_use === false &&
+    offer.reserved_hours === 1 && offer.billing_record_id && offer.status === "offered" &&
+    offer.payment_currency === "usd" && offer.payment_status === "pending");
+}
+
 export async function checkout(page, config, model, track) {
   const { plane, payment, address } = config;
   const offer = await submit(page, "Review USD lease", plane + "/api/v1/hypermesh/leases");
-  requireResult(offer.id && offer.device_id === model.hostId && offer.catalog_id === model.model &&
-    offer.reserved_hours === 1 && offer.billing_record_id);
-  await track(offer);
+  await trackModelOffer(offer, model, track);
   const panel = page.getByRole("region", { name: "Lease payment", exact: true });
   for (const name of ["line1", "city", "state", "postal_code"]) {
     await panel.locator('input[name="' + name + '"]').fill(address[name]);
