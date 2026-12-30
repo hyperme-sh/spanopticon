@@ -127,7 +127,8 @@ profiles or Helm flags your deployment needs.
 For shared sign-in, provision Auth and User against the same Plane HTTP API as
 other Hypermesh products. In `auth.env` and `user.env`, set
 `HYPERMESH_PLANE_URL` and `PLANE_SERVICE_URL` to the Plane origin reachable
-from those containers. For a shared Compose network, use `http://plane:8000`.
+from those containers. Use a trusted HTTPS origin for User, including on a
+shared Compose network.
 See [Plane connection](service-requirements/README.md#plane-connection).
 
 Use the [s3r.ch configuration guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)

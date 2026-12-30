@@ -21,12 +21,17 @@ requirements:
     delivery: environment
     required: true
     purpose: Base URL for the Plane HTTP API on the service network.
-    notes: Use http://plane:8000 when Plane runs in the same Compose project.
+    notes: Use a trusted HTTPS origin without a path prefix, including in Compose.
   - name: PLANE_SERVICE_URL
     delivery: environment
     required: true
     purpose: Plane endpoint for service calls.
     notes: Set this to the same URL as HYPERMESH_PLANE_URL.
+  - name: PLANE_USER_HOST_TENANT_TOKEN
+    delivery: environment
+    required: false
+    purpose: Required for User to read host tenant status from Plane.
+    notes: Share only between User and Plane. Use a distinct value from the host caller credential and other operation tokens.
   - name: KEYCLOAK_ISSUER
     delivery: environment
     required: true

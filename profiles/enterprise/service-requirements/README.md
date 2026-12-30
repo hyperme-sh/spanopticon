@@ -60,14 +60,30 @@ is separate from per-service `*.env` files.
 ## Plane connection
 
 Plane owns the only Hypermesh PostgreSQL database. Supply `DATABASE_URL` only
-in `plane.env`. Auth, User, ACL and Storage can use Compose service discovery.
+in `plane.env`. Auth, ACL and Storage can use Compose service discovery.
 Set both variables below in each enabled client's environment file
-(`auth.env`, `user.env`, `acl.env` and `storage.env`).
+(`auth.env`, `acl.env` and `storage.env`).
 
 ```dotenv
 HYPERMESH_PLANE_URL=http://plane:8000
 PLANE_SERVICE_URL=http://plane:8000
 ```
+
+In `user.env`, set both variables to the same trusted HTTPS origin, even
+on a shared Compose network. Use the host and optional port only. The
+listener must forward `POST /api/v1/hypermesh/internal/user/host-tenant`
+to Plane for host tenant status. Plain HTTP makes this lookup return 503.
+
+```dotenv
+HYPERMESH_PLANE_URL=https://plane.example.org
+PLANE_SERVICE_URL=https://plane.example.org
+```
+
+For this lookup, supply the same dedicated `PLANE_USER_HOST_TENANT_TOKEN`
+in `user.env` and `plane.env`. Keep it separate from the caller credential
+that User reads from `HOST_IDENTITY_OWNER_TOKEN_FILE`. With scoped authority
+enabled, Plane reports a tenant active only when the tenant is active and
+its assigned network is enabled.
 
 In `payment.env`, set both URLs to the same trusted HTTPS origin serving
 `/api/v1/hypermesh/internal/payments/`. Use the origin alone without a path
