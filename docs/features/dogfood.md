@@ -75,3 +75,10 @@ Plane recognizes the refusal. Check the issuer claims for `plane-browser`,
 the disposable owner's active membership and ban state for
 `plane-test-membership`, and the tenant selection for `plane-membership`.
 Unrecognized details stay private and appear as `unclassified`.
+
+## Lease response
+
+The paid lease checks the same chat completion and assistant role as the
+startup Gateway probe. It also requires the leased model and a nonblank
+response ID for the usage lookup. An echoed user message cannot count as
+inference. Only completions with consistent token totals reach accounting.

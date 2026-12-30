@@ -29,14 +29,24 @@ test("refuse a live, misbound or incorrectly priced card quote", () => {
   }
 });
 
-test("reject substituted placement, exhausted polling and inconsistent token totals", async () => {
+test("reject substituted placement and exhausted polling", async () => {
   const lease = { id: "l", hostId: "lab", model: "a" };
   const row = { id: "l", device_id: "lab", catalog_id: "a", status: "starting" };
   assert.equal(await waitForLease(() => row, lease, "active", 1), false);
   await assert.rejects(waitForLease(() => ({ ...row, device_id: "other" }), lease, "active", 1));
-  const call = async method => method === "GET" ? { data: [{ id: "a" }] } :
-    { usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 4 } };
-  await assert.rejects(gatewayResponse(call, lease));
+});
+
+test("only a model assistant completion with consistent usage reaches accounting", async () => {
+  const reply = { object: "chat.completion", id: "request", model: "a",
+    choices: [{ message: { role: "assistant", content: "four" } }],
+    usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  const infer = patch => gatewayResponse(async method => method === "GET"
+    ? { data: [{ id: "a" }] } : { ...reply, ...patch }, { model: "a" });
+  assert.deepEqual(await infer({}), { requestId: "request", model: "a", text: "four", units: 3 });
+  for (const patch of [{ object: "error" }, { model: "b" }, { id: " " },
+    { choices: [{ message: { role: "user", content: "echo" } }] },
+    { choices: [{ message: { role: "assistant", content: " " } }] },
+    { usage: { ...reply.usage, total_tokens: 4 } }]) await assert.rejects(infer(patch));
 });
 
 test("unavailable runner owners fail separately without leaking errors", async () => {

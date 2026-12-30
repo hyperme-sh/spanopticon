@@ -98,11 +98,15 @@ export async function gatewayResponse(request, lease) {
     model: lease.model, messages: [{ role: "user", content: "What is two plus two?" }],
     max_tokens: 32, stream: false,
   });
+  const message = reply.choices?.[0]?.message;
+  requireResult(reply.object === "chat.completion" && reply.model === lease.model &&
+    typeof reply.id === "string" && reply.id.trim() && message?.role === "assistant" &&
+    typeof message.content === "string" && message.content.trim());
   const usage = reply.usage;
   requireResult(Number.isSafeInteger(usage.prompt_tokens) && usage.prompt_tokens > 0 &&
     Number.isSafeInteger(usage.completion_tokens) && usage.completion_tokens > 0 &&
     usage.total_tokens === usage.prompt_tokens + usage.completion_tokens);
-  return { requestId: reply.id, model: reply.model, text: reply.choices[0].message.content,
+  return { requestId: reply.id, model: reply.model, text: message.content,
     units: usage.total_tokens };
 }
 
