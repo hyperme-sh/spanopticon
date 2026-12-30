@@ -97,6 +97,8 @@ export async function squadJourney(adapter, step) {
           admitted.botId === agent.botId);
         return admitted;
       });
+      await step("pause", () => run.controlTask(scope, agent, task, "pause"));
+      await step("resume", () => run.controlTask(scope, agent, task, "resume"));
       await step("owner-session", () => run.openOwnerSession(scope, agent, task));
       await step("status", async () => {
         const panel = run.page.getByRole("region", { name: "Delegated task", exact: true });
@@ -106,8 +108,9 @@ export async function squadJourney(adapter, step) {
         await run.approveDialog(activity);
         const result = panel.getByRole("status");
         await result.getByText(activity, { exact: true }).waitFor();
-        checkJourney(/^Status (queued|delivered|completed|cancelled|failed|unknown) · Requested (running|paused|stopped) · Activity /.test(
-          (await result.innerText()).trim()));
+        const summary = (await result.innerText()).trim();
+        checkJourney(["queued", "delivered", "completed"].some(status =>
+          summary === "Status " + status + " · Requested running · Activity " + activity));
       });
     } finally {
       await step("agent-revocation", () => run.revokeCreatedDelegation(scope));

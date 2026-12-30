@@ -57,7 +57,7 @@ test("partial creation and cleanup failures are reported independently", async (
 });
 
 test("Squad uses the task returned by admission and revokes even after a refused prompt", async () => {
-  for (const approved of [true, false]) {
+  for (const scenario of ["ok", "denied", "wrong-task", "stale", "failed", "pause-refused"]) {
     const calls = [];
     const activity = "0123456789ab";
     const page = {
@@ -65,7 +65,9 @@ test("Squad uses the task returned by admission and revokes even after a refused
       click: () => calls.push("read"),
       getByText: text => { assert.equal(text, activity); return page; },
       waitFor() {},
-      innerText: () => "Status queued · Requested running · Activity " + activity,
+      innerText: () => "Status " + (scenario === "failed" ? "failed" : "queued") +
+        " · Requested " + (scenario === "stale" ? "paused" : "running") +
+        " · Activity " + (scenario === "wrong-task" ? "aaaaaaaaaaaa" : activity),
     };
     const run = {
       page,
@@ -74,10 +76,15 @@ test("Squad uses the task returned by admission and revokes even after a refused
       enrollVisor: () => ({ agent: "visor", delegationId: "grant", botId: "bot" }),
       delegate: (scope, agent) => ({ ...scope, ...agent, taskId: "task-" + activity,
         sourceTaskId: "source", assignmentId: "assignment" }),
+      controlTask(scope, agent, task, action) {
+        calls.push(action);
+        assert.equal(task.taskId, "task-" + activity);
+        if (scenario === "pause-refused") throw Error("refused");
+      },
       openOwnerSession() {},
       approveDialog(id) {
         assert.equal(id, activity);
-        if (!approved) throw Error("denied");
+        if (scenario === "denied") throw Error("denied");
       },
       revokeCreatedDelegation: () => calls.push("revoke"),
       close: () => calls.push("close"),
@@ -85,8 +92,9 @@ test("Squad uses the task returned by admission and revokes even after a refused
     const passed = await runJourneys({
       squad: step => squadJourney({ prepareDesktop: () => run }, step),
     }, () => {});
-    assert.equal(passed, approved);
-    assert.deepEqual(calls, ["read", "revoke", "close"]);
+    assert.equal(passed, scenario === "ok");
+    assert.deepEqual(calls, scenario === "pause-refused" ? ["pause", "revoke", "close"] :
+      ["pause", "resume", "read", "revoke", "close"]);
   }
 });
 

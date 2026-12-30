@@ -63,7 +63,7 @@ partial setup on error. Do not pass credentials via workflow variables.
   quota reservation or startup grant cannot satisfy this check.
 * Squad needs a fresh actor and extension-enabled persistent browser context in the private
   profile, a fresh Visor identity, an active assignment, an
-  authenticated assignment grant, grant readback and interrupted approval reconciliation.
+  authenticated assignment grant and interrupted approval reconciliation.
   See desktop in hosted-squad.mjs. prepareAgent must register cleanup before
   approval. Reconcile by the fresh forum and agent on ambiguous responses.
   The static site needs to expose enrollment for that same forum.
@@ -92,3 +92,14 @@ The paid lease checks the same chat completion and assistant role as the
 startup Gateway probe. It also requires the leased model and a nonblank
 response ID for the usage lookup. An echoed user message cannot count as
 inference. Only completions with consistent token totals reach accounting.
+
+## Static Squad controls
+
+The desktop and focused browser share the ACL approval and revocation steps.
+The desktop obtains the delegation ID from the signed append and checks the
+same grant on revocation. It pauses and resumes the disposable assignment
+from the task form, checking the Plane receipts against the original task,
+session and assignment. The approved Visor status read must then show the
+same activity, running intent and queued, delivered or completed status.
+The provider must still supply the owner-bound execution device, agent and
+assignment. A temporary ACL key alone cannot qualify a Visor task.
