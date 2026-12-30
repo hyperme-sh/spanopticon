@@ -125,6 +125,18 @@ def run_suite(name: str, env: dict, workspace: Path) -> str:
         status = "browser-denial-and-scoped-list"
         print(json.dumps({"suite": suite, "coverage": status}))
         return status
+    if suite == "payment-obligation-rails":
+        outcomes = {
+            "obligations-empty\n": "denial-both-reads-empty",
+            "obligations-usd-only\n": "denial-both-reads-usd-rows-only",
+            "obligations-usdc-only\n": "denial-both-reads-usdc-rows-only",
+            "obligations-both\n": "denial-both-reads-usd-and-usdc-rows",
+        }
+        status = outcomes.get(remote_probe(env, suite))
+        if status is None:
+            raise ValueError("Unexpected TEST payout method result")
+        print(json.dumps({"suite": suite, "coverage": status}))
+        return status
     if suite == "payment-obligations":
         if remote_probe(env, suite) != "obligations-read-verified\n":
             raise ValueError("Unexpected TEST obligations result")

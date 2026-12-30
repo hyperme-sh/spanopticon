@@ -110,3 +110,11 @@ net cent. The guest returns only `obligations-read-verified` on success.
 An empty list confirms that the tenant can read the list and that anonymous
 requests are denied. PostgreSQL CI covers populated USD and USDC rows and
 refunds.
+
+### Separate USD and USDC reads
+
+The payment-obligation-rails check requests each payout method separately.
+Each request must reject anonymous access and return a tenant list to the
+owner. The result distinguishes two empty lists, USD rows only, USDC rows
+only and rows for both methods. It never prints payment details or creates
+obligations. The combined payment-obligations check still runs independently.

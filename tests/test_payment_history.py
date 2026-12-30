@@ -78,6 +78,20 @@ class PaymentHistoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "^Unexpected TEST obligations result$"):
                     suites.run_suite("payment-obligations", {}, Path("."))
 
+    def test_separate_obligation_reads_report_actual_coverage(self):
+        name = "payment-obligation-rails"
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count(name), 1)
+        for suffix, expected in (("empty", "empty"), ("usd-only", "usd-rows-only"),
+                                 ("usdc-only", "usdc-rows-only"), ("both", "usd-and-usdc-rows")):
+            with patch.object(suites, "remote_probe", return_value=f"obligations-{suffix}\n") as check:
+                self.assertEqual(suites.run_suite(name, {}, Path(".")), "denial-both-reads-" + expected)
+                check.assert_called_once_with({}, name)
+        for invalid in ("obligations-read-verified\n", "obligations-both\nprivate", "obligations-both"):
+            with patch.object(suites, "remote_probe", return_value=invalid), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(suites.run_selected([name], {}, Path("."), {}), 1)
+            self.assertNotIn("private", output.getvalue())
+
     def test_obligation_rail_data_stays_on_the_guest(self):
         name = "payment-obligations"
         for rail in ("usd", "usdc"):
