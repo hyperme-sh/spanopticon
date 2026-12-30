@@ -29,6 +29,18 @@ class PaymentHistoryTests(unittest.TestCase):
                     suites.payment_history({})
                 self.assertEqual(output.getvalue(), "")
 
+    def test_usd_status_requires_denial_and_scoped_miss(self):
+        name = "payment-usd-status"
+        for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
+            self.assertEqual(schedule.count(name), 1)
+        with patch.object(suites, "remote_probe", return_value="usd-status-miss-verified\n") as probe:
+            self.assertEqual(suites.run_suite(name, {}, Path(".")), "denial-and-usd-status-miss")
+            probe.assert_called_once_with({}, name)
+            for invalid in ("ok\n", "usd-status-miss-verified\nprivate"):
+                probe.return_value = invalid
+                with self.assertRaisesRegex(ValueError, "Unexpected TEST USD status result"):
+                    suites.run_suite(name, {}, Path("."))
+
     def test_payouts_require_browser_denial_and_scoped_read(self):
         name = "payment-payouts"
         for schedule in (INTEGRATION_SUITES, suites.SUITE_NAMES):
@@ -102,7 +114,7 @@ class PaymentHistoryTests(unittest.TestCase):
     def test_only_payment_and_plane_declare_billing_roles(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         consumers = {f"PLANE_PAYMENT_{role}_TOKEN": set() for role in (
-            "PAYOUTS", "CAPTURE_JOURNAL", "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
+            "USD_STATUS", "PAYOUTS", "CAPTURE_JOURNAL", "TRANSFER_JOURNAL", "REFUND_JOURNAL", "BANK_JOURNAL", "OBLIGATIONS",
             "INVOICE", "LEASE", "HISTORY", "USAGE",
         )}
         for path in docs.glob("*.yaml"):

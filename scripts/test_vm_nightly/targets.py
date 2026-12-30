@@ -25,6 +25,7 @@ SUITE_NAMES = (
     "payment-refund-journal",
     "payment-transfer-journal",
     "payment-capture-journal",
+    "payment-usd-status",
     "payment-payouts",
     "payment-accounting-http",
     "pricing-http",
