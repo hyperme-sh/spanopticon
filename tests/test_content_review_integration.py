@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from scripts.content_review import qualify
 from scripts.content_review.events import validate_rules_only_payload, validate_with_jsonschema
-from scripts.content_review.fixtures import FIXTURE_DIR, load_json, validate_actors, validate_scenario
+from scripts.content_review.fixtures import load_json, validate_actors, validate_scenario
 from scripts.content_review.harness import ConductorHarness, run_case
 from scripts.content_review.stack import SyntheticStack
 from scripts.content_review.heuristics import bundled_pack, filter_text
