@@ -132,6 +132,20 @@ def _assert_flags_on_each_response(
                 )
 
 
+def _assert_rules_only_outcome_on_each_event(
+    case_id: str,
+    *,
+    events: list[dict],
+    expected_outcome: str,
+) -> None:
+    for index, event in enumerate(events, start=1):
+        actual = event.get("outcome")
+        if actual != expected_outcome:
+            raise AssertionError(
+                f"{case_id}: rules_only event {index} outcome {actual!r} != {expected_outcome!r}"
+            )
+
+
 def _assert_stable_flag_ids(case_id: str, flag_sets: list[list[dict]]) -> None:
     for index, flags in enumerate(flag_sets, start=1):
         for flag in flags:
@@ -202,8 +216,12 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
         for event in stack.rules_only_events:
             validate_rules_only_payload(event)
         outcome = expect.get("rules_only_outcome")
-        if outcome and stack.rules_only_events[-1]["outcome"] != outcome:
-            raise AssertionError(f"{case['id']}: rules_only outcome mismatch")
+        if outcome:
+            _assert_rules_only_outcome_on_each_event(
+                case["id"],
+                events=stack.rules_only_events,
+                expected_outcome=outcome,
+            )
         if expected_aiuditor > 1 and len(stack.rules_only_events) != expected_aiuditor:
             raise AssertionError(f"{case['id']}: expected rules_only event per review call")
     elif stack.rules_only_events:

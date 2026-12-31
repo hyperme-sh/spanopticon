@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "design": "https://github.com/hyperme-sh/docs/blob/main/design/aiuditor-content-review.md",
-  "note": "Heuristic markers are copied from hyperme-sh/aiuditor#175 (fixture input for the synthetic matcher; thresholds belong to AIuditor). The qualifier honors match_thresholds (default sensitivity needs two malware rule hits). Real services: aiuditor#175 and conductor#157 until both are on main.",
+  "note": "Heuristic markers are copied from hyperme-sh/aiuditor#175 (fixture input for the synthetic matcher; thresholds belong to AIuditor). The qualifier honors match_thresholds (default sensitivity needs two malware rule hits). Real services: aiuditor#175 until on main; Conductor harness alignment is on conductor main (5f955b3f, conductor#157).",
   "cases": [
     {
       "id": "mode_off_no_flags",

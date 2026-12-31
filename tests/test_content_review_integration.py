@@ -104,6 +104,28 @@ class ContentReviewFixtureTests(unittest.TestCase):
         finally:
             stack.shutdown()
 
+    def test_harness_fails_when_first_rules_only_event_outcome_mismatches(self):
+        scenario = load_json("scenario.json")
+        case = next(c for c in scenario["cases"] if c["id"] == "rules_only_malware_deny")
+        stack = SyntheticStack.from_case(case)
+        url = stack.serve()
+        try:
+            original_record = SyntheticStack._record_rules_only_event
+            calls = {"n": 0}
+
+            def patched_record(self, **kwargs):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    kwargs = {**kwargs, "outcome": "allow_flagged"}
+                return original_record(self, **kwargs)
+
+            with patch.object(SyntheticStack, "_record_rules_only_event", patched_record):
+                with self.assertRaises(AssertionError) as ctx:
+                    run_case(case, stack, url)
+            self.assertIn("rules_only event 1", str(ctx.exception))
+        finally:
+            stack.shutdown()
+
     def test_qualify_fails_when_expectation_breaks(self):
         scenario = load_json("scenario.json")
         broken = json.loads(json.dumps(scenario))

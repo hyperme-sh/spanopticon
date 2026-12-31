@@ -19,7 +19,7 @@ qualified against synthetic stand-ins that follow:
 | Source | How this spec references it |
 | --- | --- |
 | [hyperme-sh/aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175) | Heuristic pack fixture, `match_thresholds`, rules-only verdicts, deterministic `flag_id` — switch to **`main`** after merge |
-| [hyperme-sh/conductor#157](https://github.com/hyperme-sh/conductor/pull/157) | Harness shape (stable `request_id`, fresh review per check, flag forwarding) — switch to **`main`** after merge |
+| [`hyperme-sh/conductor` `main`](https://github.com/hyperme-sh/conductor/tree/main) ([`5f955b3f`](https://github.com/hyperme-sh/conductor/commit/5f955b3f), conductor#157) | Harness shape (stable `request_id`, fresh review per check, flag forwarding) |
 | [controlplane-events **v0.1.13**](https://github.com/hyperme-sh/controlplane-events/releases/tag/v0.1.13) | `aiuditor.review.rules_only.v1` schema copy (tag only; no SHA) |
 
 [`heuristics_production.json`](../../tests/fixtures/content_review/heuristics_production.json)
@@ -130,6 +130,7 @@ Expected probe coverage tokens (proposed):
 Dispatch **Ephemeral Compose integration** with `content_review` enabled. Today this
 runs the synthetic qualification command; pinned service images are not wired yet.
 
-**Merge order:** land this draft after [aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175) and
-[conductor#157](https://github.com/hyperme-sh/conductor/pull/157) merge; do not add
+**Merge order:** land this draft after [aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175) merges;
+Conductor harness behavior is on [`conductor` `main`](https://github.com/hyperme-sh/conductor/tree/main) (`5f955b3f`).
+Do not add
 the suite to TEST nightly until real services and a probe exist on `main`.
