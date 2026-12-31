@@ -137,9 +137,10 @@ and recreating the container.
 The same logical settings appear in Kubernetes as Secrets and ConfigMaps named in
 `profiles/enterprise/helm/values.*.yaml` (for example `portal-secrets`,
 `plane-secrets`, and `plane-config`). Plane's generated accounting ConfigMap
-holds only `ACCOUNTING_BACKEND`; put `AI_REVIEW_MODEL_COSTS_JSON` and other Plane
-settings on `plane-secrets` or `plane-config`, which the chart loads through
-`envFrom`. Translate each `environment` requirement to Secret keys or ConfigMap
+holds only `ACCOUNTING_BACKEND`; put `AI_REVIEW_MODEL_COSTS_JSON` on `plane-secrets`
+or `plane-config`. Put `PLANE_AI_TOKEN` on `plane-secrets` only (not `plane-config`),
+because ConfigMaps are broadly readable. Both maps load through Plane `envFrom`.
+Translate each `environment` requirement to Secret keys or ConfigMap
 data. Translate `secret_file` requirements
 to Secret volume mounts and `*_FILE` environment variables pointing at those paths.
 

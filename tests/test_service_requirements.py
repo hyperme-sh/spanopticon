@@ -94,6 +94,8 @@ class ServiceRequirementsTests(TestCase):
         self.assertIn("complete_flat_usd", costs["notes"])
         self.assertIn("plane-secrets", token["notes"])
         self.assertIn("distinct", token["notes"])
+        self.assertIn("do not put", token["notes"].lower())
+        self.assertIn("plane-config", token["notes"])
         self.assertEqual(ai["AI_REVIEW_POLICY_JSON"]["delivery"], "environment")
         self.assertIn("platform-review-api", ai["AI_REVIEW_POLICY_JSON"]["notes"])
         for name in ("HYPERMESH_PLANE_URL", "PLANE_SERVICE_URL"):

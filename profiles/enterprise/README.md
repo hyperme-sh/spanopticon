@@ -387,10 +387,11 @@ for allocation delivery. Do not put these values in the bundle.
 Registry-based AIuditor reviews (HM-046) are declared in
 [`plane.yaml`](service-requirements/plane.yaml) and [`ai.yaml`](service-requirements/ai.yaml).
 Set Plane [`AI_REVIEW_MODEL_COSTS_JSON`](https://github.com/hyperme-sh/plane/blob/main/docs/features/ai-review-journal.md)
-in `plane.env` (Compose) or `plane-secrets` / `plane-config` (Helm—not the
-accounting-only ConfigMap). Optional [`AI_REVIEW_POLICY_JSON`](https://github.com/hyperme-sh/ai-service/blob/main/docs/features/platform-review-api.md)
-with a `registry` block goes in `ai.env`. Share `PLANE_AI_TOKEN` on Plane and
-ai-service. With `registry`, ai-service prefers qualifying self-hosted reviewers
+in `plane.env` (Compose) or `plane-secrets` / `plane-config` on Helm (not the
+accounting-only ConfigMap). Put matching `PLANE_AI_TOKEN` on Plane `plane-secrets`
+and ai-service `ai.env` only—never in `plane-config`. Optional
+[`AI_REVIEW_POLICY_JSON`](https://github.com/hyperme-sh/ai-service/blob/main/docs/features/platform-review-api.md)
+with a `registry` block goes in `ai.env`. With `registry`, ai-service prefers qualifying self-hosted reviewers
 before comparing estimated cost; USD rates stay on Plane only.
 
 The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need

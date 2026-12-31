@@ -142,7 +142,7 @@ requirements:
     delivery: environment
     required: false
     purpose: Bearer token ai-service uses for Plane review journal and model-rates routes.
-    notes: Share the same distinct value with ai-service PLANE_AI_TOKEN. Use plane.env (Compose) or plane-secrets / plane-config (Helm). Never commit.
+    notes: Share the same distinct value with ai-service PLANE_AI_TOKEN. Use plane.env on Compose or plane-secrets on Helm only—do not put this bearer token in plane-config. Never commit.
   - name: AI_REVIEW_MODEL_COSTS_JSON
     delivery: environment
     required: false
