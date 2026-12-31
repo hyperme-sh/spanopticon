@@ -112,7 +112,10 @@ tenant's key and catalog. It uses the existing TEST delegation without
 creating a lease or making a purchase. Each response must have nonempty
 assistant text and positive prompt and completion counts consistent with
 the total. Failures identify the renter or control stage without logging
-prompts, replies or credentials.
+prompts, replies or credentials. Once isolation passes, both scheduled and
+on-demand checks attempt each completion independently. A failed renter
+request still allows the control check to run. Either failure fails the suite.
+The log includes each outcome and the HTTP status for non-200 responses.
 
 ### On-demand TEST Gateway qualification
 
