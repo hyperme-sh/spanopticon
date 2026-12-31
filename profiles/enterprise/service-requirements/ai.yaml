@@ -2,9 +2,8 @@ service: ai
 image: ai-service
 source_repo: hyperme-sh/ai-service
 source_docs:
-  - docs/features/ai-service-model-registry.md
+  - docs/features/platform-review-api.md
 compose:
-  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/ai.env
   profiles: [ai]
 requirements:
   - name: AI_IMAGE
@@ -14,18 +13,21 @@ requirements:
   - name: SPANOPTICON_CONFIG_DIR/ai.env
     delivery: env_file
     required: true
-    purpose: Private ai-service settings loaded via Compose env_file.
-    notes: Include Plane URLs, PLANE_AI_TOKEN, and review policy JSON for site overlays that enable reviews.
+    purpose: Private ai-service settings for site overlays that enable the ai profile.
+    notes: >
+      profiles/enterprise/compose.ai.yaml does not declare env_file; the overlay must attach
+      ${SPANOPTICON_CONFIG_DIR}/ai.env to the ai service. Include Plane URL, PLANE_AI_TOKEN,
+      and review policy JSON when enabling reviews.
   - name: HYPERMESH_PLANE_URL
     delivery: environment
-    required: true
+    required: one_of:plane_url
     purpose: Reach Plane internal AI routes for review journal commands and model-rate lookups.
-    notes: Set to the same HTTPS or Compose origin as PLANE_SERVICE_URL.
+    notes: Set this to the same origin as PLANE_SERVICE_URL. See ai-service docs/features/platform-review-api.md.
   - name: PLANE_SERVICE_URL
     delivery: environment
-    required: true
+    required: one_of:plane_url
     purpose: Alternate Plane base URL used when HYPERMESH_PLANE_URL is unset.
-    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
+    notes: Set this to the same origin as HYPERMESH_PLANE_URL when both are supplied.
   - name: PLANE_AI_TOKEN
     delivery: environment
     required: true
@@ -36,11 +38,13 @@ requirements:
     required: false
     purpose: Versioned reviewer endpoints and optional registry block for registry-based model selection.
     notes: >
-      When registry is present, ai-service selects among qualifying reviewers using Plane
-      AI_REVIEW_MODEL_COSTS_JSON via model-rates — do not embed USD prices here. Reviewer
-      upstream credentials use api_key_env entries pointing at separate secrets. See
-      ai-service docs/features/platform-review-api.md.
-    json_validate: ai_review_policy_registry
+      When registry is present, ai-service filters qualifying reviewers, prefers self-hosted
+      models among rated candidates, then picks the lowest estimated attempt cost (lower
+      latency_ms breaks ties). Plane supplies rates via AI_REVIEW_MODEL_COSTS_JSON and
+      model-rates; a positive complete_flat_usd replaces token-based cost for ranking and
+      metering on completed attempts. Do not embed USD prices here. Reviewer upstream
+      credentials use api_key_env entries pointing at separate secrets. See hyperme-sh/ai-service
+      docs/features/platform-review-api.md.
   - name: AI_INTERNAL_REVIEW_CLIENT_ID
     delivery: environment
     required: false

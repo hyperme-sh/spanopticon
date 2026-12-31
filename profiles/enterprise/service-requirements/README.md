@@ -29,7 +29,6 @@ Detail files document individual settings with:
 | `required_when` | When all listed settings match, this field is mandatory. Apply defaults first. Each matching requirement must be supplied. |
 | `purpose` | Why the process needs the value |
 | `notes` | Compose/Helm-specific guidance |
-| `json_validate` | Optional Spanopticon validator key for JSON-shaped settings (`ai_review_model_costs`, `ai_review_policy_registry`). Used in unit tests and operator tooling; does not read live secrets from disk in CI. |
 
 `source_repo` and `source_entrypoint` / `source_docs` cite where requirements
 were derived when the service repository is public or documented in Spanopticon.
@@ -137,8 +136,11 @@ and recreating the container.
 
 The same logical settings appear in Kubernetes as Secrets and ConfigMaps named in
 `profiles/enterprise/helm/values.*.yaml` (for example `portal-secrets`,
-`plane-secrets`, and the plane accounting ConfigMap). Translate each `environment`
-requirement to Secret keys or ConfigMap data. Translate `secret_file` requirements
+`plane-secrets`, and `plane-config`). Plane's generated accounting ConfigMap
+holds only `ACCOUNTING_BACKEND`; put `AI_REVIEW_MODEL_COSTS_JSON` and other Plane
+settings on `plane-secrets` or `plane-config`, which the chart loads through
+`envFrom`. Translate each `environment` requirement to Secret keys or ConfigMap
+data. Translate `secret_file` requirements
 to Secret volume mounts and `*_FILE` environment variables pointing at those paths.
 
 ## How to use this with a new install
