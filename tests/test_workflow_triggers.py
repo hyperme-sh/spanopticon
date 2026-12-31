@@ -69,8 +69,21 @@ class WorkflowTriggerTests(unittest.TestCase):
         self.assertIn("!inputs.gateway_only", jobs["authorize"]["if"])
         self.assertIn("inputs.gateway_only &&", jobs["gateway-only"]["if"])
         reject = jobs["gateway-only"]["steps"][0]
-        self.assertEqual(reject["if"], "inputs.scheduler_occurrence != ''")
+        self.assertEqual(reject["if"], "inputs.full_test || inputs.scheduler_occurrence != ''")
         self.assertEqual(reject["run"], "exit 1")
         self.assertIn("github.ref == 'refs/heads/main'", jobs["gateway-only"]["if"])
         self.assertIn("github.repository == 'hyperme-sh/spanopticon'", jobs["gateway-only"]["if"])
         self.assertIn("inputs.gateway_only && 'test-gateway-qualification'", workflow["concurrency"]["group"])
+
+    def test_full_startup_dispatch_reuses_test_jobs(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/startup-nightly.yml").read_text())
+        inputs = workflow[True]["workflow_dispatch"]["inputs"]
+        self.assertIs(inputs["full_test"]["default"], False)
+        self.assertEqual(workflow["env"]["STARTUP_FULL_TEST"], "${{ inputs.full_test }}")
+        self.assertIn("!inputs.full_test", workflow["concurrency"]["cancel-in-progress"])
+        for name in ("startup-identity", "startup-consumers", "portal-keycloak-browser"):
+            job = workflow["jobs"][name]
+            self.assertEqual(job["needs"], "authorize")
+            self.assertEqual(job["environment"], "test")
+            self.assertNotIn("scheduler_occurrence", job["if"])
+            self.assertEqual(job["steps"][-1]["if"], "failure() && !inputs.full_test")

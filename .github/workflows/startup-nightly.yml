@@ -1,6 +1,6 @@
 name: Startup nightly
 
-run-name: external:${{ inputs.scheduler_occurrence }}${{ inputs.gateway_only && 'gateway-only' || '' }}
+run-name: external:${{ inputs.scheduler_occurrence }}${{ inputs.gateway_only && 'gateway-only' || inputs.full_test && 'full-test' || '' }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
       scheduler_occurrence:
         type: string
         required: false
+      full_test:
+        description: Run identity, consumers and Portal browser in TEST (leave scheduler_occurrence empty)
+        type: boolean
+        default: false
       gateway_only:
         description: Qualify prepared TEST Gateway leases only (leave scheduler_occurrence empty)
         type: boolean
@@ -18,10 +22,11 @@ permissions:
 
 concurrency:
   group: ${{ inputs.gateway_only && 'test-gateway-qualification' || 'spanopticon-startup-nightly' }}
-  cancel-in-progress: ${{ !inputs.gateway_only }}
+  cancel-in-progress: ${{ !inputs.gateway_only && !inputs.full_test && github.run_attempt == '1' && inputs.scheduler_occurrence != '' }}
 
 env:
   PYTHONPATH: ${{ github.workspace }}
+  STARTUP_FULL_TEST: ${{ inputs.full_test }}
   CI_SCHEDULER_ENABLED: 'true'
   CI_SCHEDULER_ACTOR_ID: ${{ vars.EXTERNAL_CI_ACTOR_ID }}
   CI_SCHEDULER_LANE: spanopticon-startup-nightly
@@ -40,7 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Authorize VPN scheduler dispatch
+      - name: Authorize startup dispatch
         run: python3 -m scripts.ci_scheduler.authorize
 
   startup-identity:
@@ -63,7 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Authorize VPN scheduler dispatch
+      - name: Authorize startup dispatch
         run: python3 -m scripts.ci_scheduler.authorize
       - name: Fetch pinned Keycloak owner tooling
         id: keycloak_owner_tool
@@ -116,7 +121,7 @@ jobs:
           rm -rf -- "$PRIVATE_ROOT"
         shell: bash
       - name: Report nightly failure
-        if: failure()
+        if: failure() && !inputs.full_test
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci_scheduler.report_failure
@@ -141,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Authorize VPN scheduler dispatch
+      - name: Authorize startup dispatch
         run: python3 -m scripts.ci_scheduler.authorize
       - name: Fetch pinned Keycloak owner tooling
         id: keycloak_owner_tool
@@ -194,7 +199,7 @@ jobs:
           rm -rf -- "$PRIVATE_ROOT"
         shell: bash
       - name: Report nightly failure
-        if: failure()
+        if: failure() && !inputs.full_test
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci_scheduler.report_failure
@@ -216,7 +221,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Authorize VPN scheduler dispatch
+      - name: Authorize startup dispatch
         run: python3 -m scripts.ci_scheduler.authorize
       - name: Prepare isolated Chromium
         shell: bash
@@ -260,7 +265,7 @@ jobs:
         if: always() && env.BROWSER_ENV != ''
         run: rm -rf -- "$BROWSER_ENV"
       - name: Report nightly failure
-        if: failure()
+        if: failure() && !inputs.full_test
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci_scheduler.report_failure
@@ -279,7 +284,7 @@ jobs:
       id-token: write
     steps:
       - name: Reject mixed dispatch inputs
-        if: inputs.scheduler_occurrence != ''
+        if: inputs.full_test || inputs.scheduler_occurrence != ''
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

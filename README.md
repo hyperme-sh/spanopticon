@@ -67,8 +67,9 @@ See the [scheduler and nightly runbook](docs/runbooks/test-scheduler.md) and the
 
 Infra dispatches hourly integration and both nightly workflows. The dedicated
 `spanopticon-test-vm` runner group on DEBRUNNER-1 accepts only those workflows
-on main. Public PR checks stay on hosted runners. Each workload rechecks the
-scheduler actor and original 15-minute UTC window.
+on main. Public PR checks stay on hosted runners. Each scheduled workload rechecks the
+scheduler actor and original 15-minute UTC window. To repeat all three startup
+jobs, [run the full TEST suite on demand](docs/startup-consumer-nightly.md#run-the-full-startup-suite-on-demand).
 
 Infra syncs a probe-only SSH identity, both host pins and both addresses to
 the main-only TEST environment. The router relays only to the TEST guest.

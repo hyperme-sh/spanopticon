@@ -1,7 +1,8 @@
 # Check Spanopticon TEST scheduler runs
 
 Use Bash and GitHub CLI with read access to Spanopticon Actions. Inspect
-existing runs only. The VPN scheduler owns dispatch and occurrence identity.
+existing scheduled runs here. The VPN scheduler owns occurrence identity.
+For a fresh [full TEST startup run](../startup-consumer-nightly.md#run-the-full-startup-suite-on-demand), use the separate manual option.
 Do not replay a scheduler payload, SSH to TEST or invoke the suites by hand.
 
 The pricing probe preserves first-attempt SSH diagnostics on stderr. Only
