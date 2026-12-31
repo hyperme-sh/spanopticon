@@ -102,16 +102,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:17.12-alpine
-        env:
-          POSTGRES_PASSWORD: disposable-owner
-        ports:
-          - 5432/tcp
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -142,9 +132,16 @@ jobs:
         working-directory: aiuditor
         env:
           AIUDITOR_TAG: ${{ steps.release.outputs.tag }}
-          TEST_DATABASE_URL: postgresql://postgres:disposable-owner@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
         run: |
           echo "AIuditor $AIUDITOR_TAG $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          db=$(docker run -d --rm -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:17.12-alpine)
+          trap 'docker rm -f "$db" >/dev/null' EXIT
+          timeout 60 bash -c 'until docker exec "$1" pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done' _ "$db"
+          address=$(docker port "$db" 5432/tcp)
+          export TEST_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@$address/postgres"
           export PYTHONPATH="$PWD/tests:$PWD/integration"
           uv run --frozen --python 3.13 pytest -q -p conftest -p machine_postgres integration \
             --junitxml="$RUNNER_TEMP/aiuditor-postgres.xml"

@@ -52,7 +52,9 @@ class AIuditorPostgresTests(unittest.TestCase):
             if step.get("uses", "").startswith("actions/checkout@"):
                 self.assertIs(step["with"]["persist-credentials"], False)
         suite = next(step for step in steps if step.get("id") == "suite")
-        self.assertIn("job.services.postgres.ports[5432]", suite["env"]["TEST_DATABASE_URL"])
+        self.assertIn("openssl rand", suite["run"])
+        self.assertIn("127.0.0.1::5432", suite["run"])
+        self.assertIn('docker rm -f "$db"', suite["run"])
         self.assertIn("-p conftest -p machine_postgres integration", suite["run"])
         self.assertIn("scripts.spanopticon_integration.aiuditor_results", steps[-1]["run"])
         self.assertEqual(steps[-1]["shell"], "bash")
