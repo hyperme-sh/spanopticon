@@ -88,8 +88,17 @@ review verdict is allow or allow-with-flags. Product direction:
 
 Implementation is tracked in [hyperme-sh/verification#139](https://github.com/hyperme-sh/verification/issues/139) and
 [hyperme-sh/aiuditor#178](https://github.com/hyperme-sh/aiuditor/issues/178). This
-draft spec does **not** include synthetic scenarios for that gating yet; add cases
-after those changes land and TEST can exercise verification flows.
+draft spec does **not** include synthetic scenarios for that gating yet. Add cases
+after those changes land and TEST can exercise verification flows, including:
+
+- **Malware exception for verified researchers** — gated categories allow proceed
+  when ID verification and `security_research` attestation are satisfied.
+- **Hard stops** — categories or outcomes that must block regardless of verification.
+- **Missing verification status** — flagged requests without required verification
+  do not proceed.
+- **Rules-only and cached reviews** — gating applies consistently on rules-only
+  stacks and on repeated reviews for the same body cache key (stable `request_id`,
+  fresh policy/route evaluation each call).
 
 ## Local and PR CI
 

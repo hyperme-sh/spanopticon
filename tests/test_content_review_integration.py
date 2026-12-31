@@ -11,6 +11,8 @@ from unittest.mock import patch
 from scripts.content_review import qualify
 from scripts.content_review.events import validate_rules_only_payload, validate_with_jsonschema
 from scripts.content_review.fixtures import FIXTURE_DIR, load_json, validate_actors, validate_scenario
+from scripts.content_review.harness import ConductorHarness, run_case
+from scripts.content_review.stack import SyntheticStack
 from scripts.content_review.heuristics import bundled_pack, filter_text
 from scripts.content_review.targets import SUITE_NAME
 from scripts.spanopticon_integration.run import INTEGRATION_SUITES
@@ -78,6 +80,29 @@ class ContentReviewFixtureTests(unittest.TestCase):
         summary = json.loads(output.getvalue().strip().splitlines()[-1])
         self.assertEqual(summary["status"], "passed")
         self.assertGreaterEqual(len(summary["cases"]), 11)
+
+    def test_harness_fails_when_first_repeated_response_action_mismatches(self):
+        scenario = load_json("scenario.json")
+        case = next(c for c in scenario["cases"] if c["id"] == "rules_only_malware_deny")
+        stack = SyntheticStack.from_case(case)
+        url = stack.serve()
+        try:
+            original_post = ConductorHarness._post_review
+            calls = {"n": 0}
+
+            def patched_post(self, body_text: str) -> dict:
+                calls["n"] += 1
+                verdict = original_post(self, body_text)
+                if calls["n"] == 1:
+                    return {**verdict, "action": "allow"}
+                return verdict
+
+            with patch.object(ConductorHarness, "_post_review", patched_post):
+                with self.assertRaises(AssertionError) as ctx:
+                    run_case(case, stack, url)
+            self.assertIn("response 1", str(ctx.exception))
+        finally:
+            stack.shutdown()
 
     def test_qualify_fails_when_expectation_breaks(self):
         scenario = load_json("scenario.json")

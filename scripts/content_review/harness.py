@@ -17,6 +17,7 @@ class ConductorHarness:
         self.review_url = review_url
         self.actors = actors
         self.verdict_flag_sets: list[list[dict]] = []
+        self.verdict_actions: list[str] = []
         self.aiuditor_calls = 0
         self._request_ids: dict[str, str] = {}
         self.posted_request_ids: list[str] = []
@@ -68,6 +69,10 @@ class ConductorHarness:
         verdict = self._post_review(body_text)
         flags = list(verdict.get("flags") or [])
         self.verdict_flag_sets.append(flags)
+        action = verdict.get("action")
+        if not isinstance(action, str):
+            raise AssertionError(f"content review response missing action: {verdict!r}")
+        self.verdict_actions.append(action)
         return verdict
 
     def repeated_content_reviews(self, body_text: str, count: int) -> dict:
@@ -75,6 +80,21 @@ class ConductorHarness:
         for _ in range(count):
             last = self.content_review(body_text)
         return last
+
+
+def _assert_actions_on_each_response(
+    case_id: str,
+    *,
+    actions: list[str],
+    expected_action: str,
+) -> None:
+    if not actions:
+        raise AssertionError(f"{case_id}: no content review response actions recorded")
+    for index, action in enumerate(actions, start=1):
+        if action != expected_action:
+            raise AssertionError(
+                f"{case_id}: response {index} action {action!r} != {expected_action!r}"
+            )
 
 
 def _assert_flags_on_each_response(
@@ -131,13 +151,14 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
     model_before = stack.model.calls
     policy_before = stack.policy_review_calls
     call_count = case.get("content_review_calls", 1)
-    verdict = harness.repeated_content_reviews(case["body_text"], call_count)
+    harness.repeated_content_reviews(case["body_text"], call_count)
     expect = case["expect"]
 
-    if verdict.get("action") != expect["action"]:
-        raise AssertionError(
-            f"{case['id']}: action {verdict.get('action')!r} != {expect['action']!r}"
-        )
+    _assert_actions_on_each_response(
+        case["id"],
+        actions=harness.verdict_actions,
+        expected_action=expect["action"],
+    )
 
     model_calls = stack.model.calls - model_before
     if model_calls != expect["model_calls"]:
