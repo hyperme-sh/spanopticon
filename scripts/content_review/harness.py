@@ -115,6 +115,18 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
         if len(set(harness.posted_request_ids)) != 1:
             raise AssertionError(f"{case['id']}: expected one stable request_id per body")
 
+    if expect.get("stable_flag_ids", False):
+        stable: dict[str, str] = {}
+        for flag in harness.harness_flags:
+            category = flag["category"]
+            flag_id = flag.get("flag_id")
+            if not flag_id:
+                raise AssertionError(f"{case['id']}: flag missing flag_id")
+            previous = stable.get(category)
+            if previous is not None and previous != flag_id:
+                raise AssertionError(f"{case['id']}: flag_id changed for {category}")
+            stable[category] = flag_id
+
     if expect.get("rules_only_event"):
         if not stack.rules_only_events:
             raise AssertionError(f"{case['id']}: expected rules_only event")

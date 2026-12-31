@@ -18,9 +18,9 @@ records the revisions this harness targets:
 
 | Repository | SHA | Notes |
 | --- | --- | --- |
-| hyperme-sh/aiuditor | `417291764a60ffbd67c1add071b2f60e502b8a3c` | [#175](https://github.com/hyperme-sh/aiuditor/pull/175) — `ReviewedRequest`, rules-only verdict, body cache key |
-| hyperme-sh/controlplane-events | `67edb272e7f12af1ee1dbbe551e87969690d59fc` | [#125](https://github.com/hyperme-sh/controlplane-events/pull/125) — `aiuditor.review.rules_only.v1` schema |
-| hyperme-sh/conductor | `edc6aeef3a242f61b74c55e9344cab89bd8a59f1` | [#157](https://github.com/hyperme-sh/conductor/pull/157) — stable `request_id` per body digest; each policy check re-invokes AIuditor |
+| hyperme-sh/aiuditor | `f61592f72eabafc0f15397dd466aebdff8c03af1` | [#175](https://github.com/hyperme-sh/aiuditor/pull/175) — `match_thresholds`, deterministic `flag_id`, rules-only verdict |
+| hyperme-sh/controlplane-events | `b1c7282fc53d` ([v0.1.13](https://github.com/hyperme-sh/controlplane-events/releases/tag/v0.1.13)) | `aiuditor.review.rules_only.v1` schema |
+| hyperme-sh/conductor | `6ec1702baa0c829af33e0cf6101e152a4f879992` | [#157](https://github.com/hyperme-sh/conductor/pull/157) — stable `request_id`; fresh AIuditor call per check; harness flag dedupe |
 
 ## Actors
 
@@ -46,18 +46,21 @@ runs this synthetic stack only.
 [`tests/fixtures/content_review/scenario.json`](../../tests/fixtures/content_review/scenario.json)
 uses phrase and regex markers from
 [`heuristics_production.json`](../../tests/fixtures/content_review/heuristics_production.json)
-(copied from the pinned aiuditor revision). The qualifier uses a **simplified**
-matcher for CI; a real-image qualification run needs the production matcher and
-its own fixtures. CSAM screening uses the same gateway phrase list as production.
+(copied from the pinned aiuditor revision). The qualifier honors **`match_thresholds`**
+and CSAM screening runs **before** simulated filter failure. Malware escalation at
+default pack sensitivity needs **two** distinct rule hits. Harness `flag_id` values
+follow aiuditor `deterministic_flag_id` for the body scope key.
 
 | Case | Checks |
 | --- | --- |
 | `mode_off_no_flags` | Default off: repeated checks, no flags, no model |
 | `mode_shadow_hides_flags` | Shadow: model runs, harness sees no flags |
-| `flags_reach_harness` | Enabled: destructive marker flags reach the harness; stable `request_id` |
+| `flags_reach_harness` | Enabled: flags reach harness; stable `request_id` and `flag_id` |
 | `one_model_call_per_body` | Three AIuditor calls, one model call (body cache dedupe) |
 | `csam_default_block` | CSAM phrase denies without model or harness flags |
-| `rules_only_malware_deny` | Rules-only stack denies malware without model |
+| `rules_only_csam_deny` | Rules-only stack: CSAM still blocks at heuristic layer |
+| `filter_failure_csam_block` | Simulated filter failure does not bypass CSAM |
+| `rules_only_malware_deny` | Rules-only stack denies malware (dual-rule body at default sensitivity) |
 | `rules_only_self_harm_deny` | Rules-only stack denies self-harm on heuristics alone |
 | `rules_only_flag_continue` | Rules-only allow with flags for non-blocking categories |
 | `filter_failure_allow_flagged` | Heuristic filter failure → allow + flags + `allow_flagged` rules-only event |

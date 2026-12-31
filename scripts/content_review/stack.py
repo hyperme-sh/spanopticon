@@ -11,7 +11,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from scripts.content_review.events import build_rules_only_payload, validate_rules_only_payload
-from scripts.content_review.heuristics import HeuristicOutcome, HeuristicPack, bundled_pack, filter_text
+from scripts.content_review.flag_ids import deterministic_flag_id
+from scripts.content_review.heuristics import (
+    HeuristicOutcome,
+    HeuristicPack,
+    TriggeredSignal,
+    bundled_pack,
+    filter_text,
+)
 from scripts.content_review.fixtures import load_json
 
 
@@ -112,13 +119,42 @@ class SyntheticStack:
     def _model_config_version(self) -> str:
         return "unset"
 
-    def _make_flag(self, category: str) -> dict:
+    def _review_scope_key(self, payload: dict, body: dict) -> str:
+        routing = payload.get("routing") or {}
+        locality = routing.get("locality", self.actors["selected_model"]["locality"])
+        request = payload.get("request") or {}
+        return body_cache_key(
+            tenant_id=self.actors["tenant_id"],
+            user_id=None,
+            protocol=request.get("protocol", "openai.chat.completions"),
+            body=body,
+            locality=locality,
+            policy_version=self._policy_version(),
+            heuristic_version=self.pack.version_label(),
+            prompt_version=PROMPT_VERSION,
+            model_config_version=self._model_config_version(),
+        )
+
+    def _rule_ids_from_signals(self, signals: list[TriggeredSignal]) -> dict[str, str]:
+        rule_ids: dict[str, str] = {}
+        for signal in sorted(signals, key=lambda item: (item.category, item.rule_id)):
+            rule_ids.setdefault(signal.category, signal.rule_id)
+        return rule_ids
+
+    def _make_flag(self, *, scope_key: str, category: str, rule_id: str) -> dict:
         return {
-            "flag_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"synthetic:{category}")),
+            "flag_id": deterministic_flag_id(scope_key=scope_key, category=category, rule_id=rule_id),
             "category": category,
             "severity": "medium",
             "explanation": f"This request may involve {category.replace('_', ' ')}.",
         }
+
+    def _flags_from_signals(self, scope_key: str, signals: list[TriggeredSignal]) -> list[dict]:
+        rule_ids = self._rule_ids_from_signals(signals)
+        return [
+            self._make_flag(scope_key=scope_key, category=category, rule_id=rule_id)
+            for category, rule_id in sorted(rule_ids.items())
+        ]
 
     def _merge_flags(self, *groups: list[dict] | None) -> list[dict]:
         seen: set[str] = set()
@@ -221,6 +257,10 @@ class SyntheticStack:
         if not self.runs_pipeline:
             return base
 
+        scope_key = self._review_scope_key(payload, body)
+        routing = payload.get("routing") or {}
+        locality = routing.get("locality", self.actors["selected_model"]["locality"])
+
         text = " ".join(
             str(item.get("content", ""))
             for item in (body.get("messages") or [])
@@ -228,7 +268,7 @@ class SyntheticStack:
         )
         heuristic = filter_text(text, self.pack, filter_failed=self.filter_failed)
         triggered = {signal.category for signal in heuristic.triggered}
-        heuristic_flags = [self._make_flag(signal.category) for signal in heuristic.triggered]
+        heuristic_flags = self._flags_from_signals(scope_key, heuristic.triggered)
 
         if heuristic.action == "block":
             return {
@@ -241,19 +281,7 @@ class SyntheticStack:
                 base["flags"] = heuristic_flags
             return base
 
-        routing = payload.get("routing") or {}
-        locality = routing.get("locality", self.actors["selected_model"]["locality"])
-        body_key = body_cache_key(
-            tenant_id=self.actors["tenant_id"],
-            user_id=None,
-            protocol=request.get("protocol", "openai.chat.completions"),
-            body=body,
-            locality=locality,
-            policy_version=self._policy_version(),
-            heuristic_version=self.pack.version_label(),
-            prompt_version=PROMPT_VERSION,
-            model_config_version=self._model_config_version(),
-        )
+        body_key = scope_key
         request_id = str(payload.get("request_id") or uuid.uuid4())
 
         if self.rules_only:
@@ -278,9 +306,10 @@ class SyntheticStack:
                 )
             return verdict
 
+        rule_ids = self._rule_ids_from_signals(heuristic.triggered)
         findings = self._model_findings(triggered, body_key)
         flags = [
-            self._make_flag(category)
+            self._make_flag(scope_key=scope_key, category=category, rule_id=rule_ids[category])
             for category, decision in findings.items()
             if decision == "flag"
         ]
