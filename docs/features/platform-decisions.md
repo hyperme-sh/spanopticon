@@ -9,3 +9,10 @@ caller, class and request UUID and checks for corresponding customer usage.
 
 The contract test exercises the assertions against synthetic responses only.
 The integration lane is pending service deployment and caller fixtures.
+
+Use three distinct fixture identities for Conductor, Pricing and AIuditor.
+The isolated pricing fixture returns hold. Supply task UUIDs for token,
+hourly, customer_key and refused cases. The last uses a refusing reviewer.
+The selection case has a single eligible candidate and must record zero
+attempts. The Conductor process reads CONDUCTOR_AI_SERVICE_URL and
+CONDUCTOR_AI_MODEL_SELECTION outside the enterprise Compose profile.
