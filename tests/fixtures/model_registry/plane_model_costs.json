@@ -1,0 +1,15 @@
+{
+  "synthetic-local": {
+    "input_per_million": "0",
+    "output_per_million": "0",
+    "complete_flat_usd": "0"
+  },
+  "synthetic-remote": {
+    "input_per_million": "0",
+    "output_per_million": "0"
+  },
+  "default": {
+    "input_per_million": "0",
+    "output_per_million": "0"
+  }
+}

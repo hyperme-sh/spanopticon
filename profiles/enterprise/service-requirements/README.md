@@ -29,6 +29,7 @@ Detail files document individual settings with:
 | `required_when` | When all listed settings match, this field is mandatory. Apply defaults first. Each matching requirement must be supplied. |
 | `purpose` | Why the process needs the value |
 | `notes` | Compose/Helm-specific guidance |
+| `json_validate` | Optional Spanopticon validator key for JSON-shaped settings (`ai_review_model_costs`, `ai_review_policy_registry`). Used in unit tests and operator tooling; does not read live secrets from disk in CI. |
 
 `source_repo` and `source_entrypoint` / `source_docs` cite where requirements
 were derived when the service repository is public or documented in Spanopticon.

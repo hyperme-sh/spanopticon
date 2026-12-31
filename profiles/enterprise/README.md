@@ -382,6 +382,11 @@ deliveries. Plane sends usage with AI_EVENTS_PRODUCER_TOKEN. TURN machine grants
 use API_KEYS_INTERNAL_TOKEN for product keys and EVENTS_URL and TURN_EVENTS_TOKEN
 for allocation delivery. Do not put these values in the bundle.
 
+Registry-based AIuditor reviews (HM-046) need Plane `AI_REVIEW_MODEL_COSTS_JSON` in
+`plane.env` and optional `AI_REVIEW_POLICY_JSON` with a `registry` block in `ai.env`.
+USD rates are configured only on Plane; see
+[ai-service model registry](../../docs/features/ai-service-model-registry.md).
+
 The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
 a funded test model and a tenant-bound product key. They check same-request
 replay, history, tenant isolation and relay expiry. Scheduling follows service

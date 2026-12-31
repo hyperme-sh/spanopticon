@@ -1,8 +1,48 @@
 service: ai
 image: ai-service
 source_repo: hyperme-sh/ai-service
+source_docs:
+  - docs/features/ai-service-model-registry.md
+compose:
+  env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/ai.env
+  profiles: [ai]
 requirements:
   - name: AI_IMAGE
     delivery: environment
     required: true
     purpose: Select the published ai-service service image.
+  - name: SPANOPTICON_CONFIG_DIR/ai.env
+    delivery: env_file
+    required: true
+    purpose: Private ai-service settings loaded via Compose env_file.
+    notes: Include Plane URLs, PLANE_AI_TOKEN, and review policy JSON for site overlays that enable reviews.
+  - name: HYPERMESH_PLANE_URL
+    delivery: environment
+    required: true
+    purpose: Reach Plane internal AI routes for review journal commands and model-rate lookups.
+    notes: Set to the same HTTPS or Compose origin as PLANE_SERVICE_URL.
+  - name: PLANE_SERVICE_URL
+    delivery: environment
+    required: true
+    purpose: Alternate Plane base URL used when HYPERMESH_PLANE_URL is unset.
+    notes: Set this to the same URL as HYPERMESH_PLANE_URL.
+  - name: PLANE_AI_TOKEN
+    delivery: environment
+    required: true
+    purpose: Bearer token for Plane review journal and model-rates APIs.
+    notes: Match the token Plane expects for ai-service. Never commit; supply through ai.env or a Secret.
+  - name: AI_REVIEW_POLICY_JSON
+    delivery: environment
+    required: false
+    purpose: Versioned reviewer endpoints and optional registry block for registry-based model selection.
+    notes: >
+      When registry is present, ai-service selects among qualifying reviewers using Plane
+      AI_REVIEW_MODEL_COSTS_JSON via model-rates — do not embed USD prices here. Reviewer
+      upstream credentials use api_key_env entries pointing at separate secrets. See
+      ai-service docs/features/platform-review-api.md.
+    json_validate: ai_review_policy_registry
+  - name: AI_INTERNAL_REVIEW_CLIENT_ID
+    delivery: environment
+    required: false
+    purpose: Expected JWT azp/client_id for AIuditor calls to POST /internal/v1/reviews.
+    notes: Defaults to aiuditor-service when unset.
