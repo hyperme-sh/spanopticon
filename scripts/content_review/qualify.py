@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 
 from scripts.content_review.fixtures import load_json, validate_actors, validate_scenario
 from scripts.content_review.harness import run_case
