@@ -81,6 +81,26 @@ class ServiceRequirementsTests(TestCase):
         self.assertIn("plane_budgets", payment[budget]["notes"])
         self.assertIn("HTTPS", payment["HYPERMESH_PLANE_URL"]["notes"])
 
+    def test_ai_review_settings_declared(self):
+        docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
+        plane = {item["name"]: item for item in yaml.safe_load((docs / "plane.yaml").read_text())["requirements"]}
+        ai = {item["name"]: item for item in yaml.safe_load((docs / "ai.yaml").read_text())["requirements"]}
+        costs = plane["AI_REVIEW_MODEL_COSTS_JSON"]
+        token = plane["PLANE_AI_TOKEN"]
+        self.assertFalse(costs["required"])
+        self.assertIn("ai-review-journal", costs["notes"])
+        self.assertIn("accounting-only", costs["notes"])
+        self.assertIn("self-hosted", ai["AI_REVIEW_POLICY_JSON"]["notes"])
+        self.assertIn("complete_flat_usd", costs["notes"])
+        self.assertIn("plane-secrets", token["notes"])
+        self.assertIn("distinct", token["notes"])
+        self.assertIn("do not put", token["notes"].lower())
+        self.assertIn("plane-config", token["notes"])
+        self.assertEqual(ai["AI_REVIEW_POLICY_JSON"]["delivery"], "environment")
+        self.assertIn("platform-review-api", ai["AI_REVIEW_POLICY_JSON"]["notes"])
+        for name in ("HYPERMESH_PLANE_URL", "PLANE_SERVICE_URL"):
+            self.assertEqual(ai[name]["required"], "one_of:plane_url")
+
     def test_user_host_tenant_connection(self):
         docs = Path(__file__).resolve().parents[1] / "profiles/enterprise/service-requirements"
         for service in ("plane", "user"):

@@ -361,9 +361,11 @@ The generic bundle ships two independent additions. Neither starts by default.
 ## Optional AI and TURN APIs
 
 Include `compose.ai.yaml` or `compose.turn.yaml` only with a site overlay
-that supplies issuer, tenant, service addresses and Plane integration. Both
-APIs listen internally on port 8000. Use AI_IMAGE and TURN_IMAGE for the
-respective builds. Neither file changes the default service set.
+that supplies issuer, tenant, service addresses and Plane integration. The
+overlay must attach `${SPANOPTICON_CONFIG_DIR}/ai.env` to the ai service;
+`compose.ai.yaml` does not declare `env_file` by itself. Both APIs listen
+internally on port 8000. Use AI_IMAGE and TURN_IMAGE for the respective builds.
+Neither file changes the default service set.
 
 The TURN API issues credentials. The separate coturn relay owns the UDP ports.
 Mount the same relay credential as `turn_auth_secret` under OWNER_COMPOSE_SECRETS
@@ -381,6 +383,16 @@ verified purchases and AI_MARKETPLACE_EVENTS_TOKEN for incoming Marketplace
 deliveries. Plane sends usage with AI_EVENTS_PRODUCER_TOKEN. TURN machine grants
 use API_KEYS_INTERNAL_TOKEN for product keys and EVENTS_URL and TURN_EVENTS_TOKEN
 for allocation delivery. Do not put these values in the bundle.
+
+Registry-based AIuditor reviews (HM-046) are declared in
+[`plane.yaml`](service-requirements/plane.yaml) and [`ai.yaml`](service-requirements/ai.yaml).
+Set Plane [`AI_REVIEW_MODEL_COSTS_JSON`](https://github.com/hyperme-sh/plane/blob/main/docs/features/ai-review-journal.md)
+in `plane.env` (Compose) or `plane-secrets` / `plane-config` on Helm (not the
+accounting-only ConfigMap). Put matching `PLANE_AI_TOKEN` on Plane `plane-secrets`
+and ai-service `ai.env` only—never in `plane-config`. Optional
+[`AI_REVIEW_POLICY_JSON`](https://github.com/hyperme-sh/ai-service/blob/main/docs/features/platform-review-api.md)
+with a `registry` block goes in `ai.env`. With `registry`, ai-service prefers qualifying self-hosted reviewers
+before comparing estimated cost; USD rates stay on Plane only.
 
 The isolated TEST client checks in scripts/test_vm_nightly/ai_turn.py need
 a funded test model and a tenant-bound product key. They check same-request

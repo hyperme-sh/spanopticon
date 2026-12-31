@@ -3,6 +3,7 @@ image: ghcr.io/hyperme-sh/hypermesh-plane/core
 source_repo: hyperme-sh/hypermesh-plane
 source_docs:
   - profiles/enterprise/README.md#accounting
+  - docs/features/ai-review-journal.md
 compose:
   env_file: ${SPANOPTICON_CONFIG_DIR:-./config}/plane.env
   profiles: [plane]
@@ -137,3 +138,26 @@ requirements:
     delivery: environment
     required: false
     purpose: Set to private when using the operator AIuditor fragment.
+  - name: PLANE_AI_TOKEN
+    delivery: environment
+    required: false
+    purpose: Bearer token ai-service uses for Plane review journal and model-rates routes.
+    notes: Share the same distinct value with ai-service PLANE_AI_TOKEN. Use plane.env on Compose or plane-secrets on Helm only—do not put this bearer token in plane-config. Never commit.
+  - name: AI_REVIEW_MODEL_COSTS_JSON
+    delivery: environment
+    required: false
+    purpose: Operator USD token rates for AI review metering and ai-service model registry selection.
+    notes: >
+      Use plane.env on Compose. On Helm, set plane-secrets or plane-config (envFrom)—not the
+      accounting-only ConfigMap, which carries only ACCOUNTING_BACKEND. Never commit prices.
+      Required before Plane accepts begin_attempt or model-rates for a model review; unset or
+      invalid JSON returns 503 naming this setting. Rules-only finishes that skip begin_attempt
+      do not need it. Map each reviewer model id (and optional default) to input_per_million,
+      output_per_million, and optional complete_flat_usd; a positive complete_flat_usd replaces
+      token-based cost on a completed attempt. See hyperme-sh/plane
+      docs/features/ai-review-journal.md. ai-service reads rates from Plane only.
+  - name: AI_REVIEW_FUNDING_ENABLED
+    delivery: environment
+    required: false
+    purpose: When false, customer aiuditor.review funding is disabled and rules-only paths skip model calls.
+    notes: Pair with ai-service AI_REVIEW_POLICY_JSON funding.enabled. Does not remove the need for rates when model reviews run.
