@@ -28,7 +28,7 @@ async def check(client):
         response.raise_for_status()
         digest = sha256(data).hexdigest()
         if response.json() != {"id": digest}:
-            raise RuntimeError("Unexpected ACL lane receipt")
+            raise RuntimeError("Unexpected ACL lane response")
         return digest, b64encode(data).decode("ascii")
 
     for path, rate in zip(paths, (10, 30)):
