@@ -17,6 +17,10 @@ on:
         description: Exercise direct MCP clients against an isolated Plane owner fixture
         type: boolean
         default: false
+      content_review:
+        description: Run synthetic Conductor → AIuditor content review qualification
+        type: boolean
+        default: false
       squad_scale:
         description: Verify 65 fresh Squad owners with isolated candidate services
         type: boolean
@@ -25,7 +29,7 @@ permissions:
   contents: read
 jobs:
   compose:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.squad_scale && !inputs.squad_read)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.squad_scale && !inputs.squad_read && !inputs.content_review)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -149,3 +153,14 @@ jobs:
             -addext subjectAltName=IP:127.0.0.1 -keyout key.pem -out cert.pem
           export PYTHONPATH="$PWD/products/hypermesh/tests:$PWD/products/hypermesh/src"
           .venv/bin/python candidates/spec/scripts/squad_read/qualify.py
+
+  content-review:
+    if: github.event_name == 'workflow_dispatch' && inputs.content_review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run synthetic Conductor → AIuditor content review scenario
+        run: python3 -m scripts.content_review.qualify
