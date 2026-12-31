@@ -32,10 +32,8 @@ lane table needs a tenant/account association. The edge strips credentials from
 lane forwarding and excludes lane paths from tenant access events. Uvicorn
 redacts lane access paths; infrastructure access logging must also redact them.
 
-The database delivery must include `platform_0086_contact_lanes` before lane use.
-Grant table access only to the ACL runtime role and migration owner. A missing
-schema fails closed. TEST services continue to follow each service’s `latest` tag;
-there is no matching-build requirement between edge, ACL and s3r.ch.
+[Plane migration 0071](features/contact-lanes.md) owns lane storage.
+ACL uses the private Plane API. Missing storage returns 503.
 
 POST carries only raw `application/octet-stream` ciphertext (32–65536 bytes).
 GET returns a bounded list of SHA-256 IDs and standard-base64 ciphertext. The
@@ -61,8 +59,8 @@ References: [SociACL #71](https://github.com/FyberLabs/SociACL/issues/71),
 The separate SociACL #70 interface uses
 `https://<spanopticon-origin>/api/v1/acl/sociacl/first-contact/<64-lowercase-hex-channelId>/messages`.
 It follows the same edge-to-ACL ownership chain, upstream and CORS configuration.
-It requires the additive `platform_0087_first_contact` database migration and
-uses its own table, global quota and edge concurrency budget. Each TEST service updates independently; a missing schema or upstream refuses requests.
+Plane migration 0071 isolates this channel from accepted contacts. It has
+its own global quota and edge concurrency budget. Each TEST service updates independently; a missing schema or upstream refuses requests.
 
 POST carries 94–8192 bytes of opaque encrypted request data. GET uses the same
 bounded SHA-256 ID and standard-base64 response shape as private lanes. Each
