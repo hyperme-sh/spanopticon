@@ -32,5 +32,4 @@ SUITE_NAMES = (
     "pricing-http",
     "hypermesh-web",
     "conductor-accounting",
-    "aiuditor-content-review",
 )

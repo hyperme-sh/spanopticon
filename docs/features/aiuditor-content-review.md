@@ -11,40 +11,65 @@ This document is a **draft, non-blocking** integration spec. Scheduled
 Plane must ship `AI_REVIEW_MODEL_COSTS_JSON` before reviews are enabled on TEST or
 production; this qualification keeps content review off outside the isolated job.
 
+## Upstream pins
+
+[`tests/fixtures/content_review/upstream_pins.json`](../../tests/fixtures/content_review/upstream_pins.json)
+records the revisions this harness targets:
+
+| Repository | SHA | Notes |
+| --- | --- | --- |
+| hyperme-sh/aiuditor | `417291764a60ffbd67c1add071b2f60e502b8a3c` | [#175](https://github.com/hyperme-sh/aiuditor/pull/175) — `ReviewedRequest`, rules-only verdict, body cache key |
+| hyperme-sh/controlplane-events | `67edb272e7f12af1ee1dbbe551e87969690d59fc` | [#125](https://github.com/hyperme-sh/controlplane-events/pull/125) — `aiuditor.review.rules_only.v1` schema |
+| hyperme-sh/conductor | `edc6aeef3a242f61b74c55e9344cab89bd8a59f1` | [#157](https://github.com/hyperme-sh/conductor/pull/157) — stable `request_id` per body digest; each policy check re-invokes AIuditor |
+
 ## Actors
 
 Declared in [`tests/fixtures/content_review/actors.json`](../../tests/fixtures/content_review/actors.json):
 
 | Actor | Role |
 | --- | --- |
-| Synthetic Conductor harness | One content review per request body digest; forwards `flags` to the harness aggregate |
-| Synthetic AIuditor HTTP service | Implements the review verdict contract for qualification |
-| Synthetic ai-service counter | Records full-reviewer calls (no prompts stored) |
+| Synthetic Conductor harness | Stable `request_id` per normalized request body; **every** content-review check issues a fresh HTTP review (route and access policy re-run through AIuditor, as in conductor#157) |
+| Synthetic AIuditor HTTP service | Implements review verdicts; records `aiuditor.review.rules_only.v1` when the rules-only stack is selected |
+| Synthetic ai-service counter | One model call per distinct body cache key (same inputs as aiuditor#175 `body_cache_key`) |
 
-The TEST Compose renderer will later supply real Conductor and AIuditor service
-identities from Infra fixtures. Until upstream issues land, only the synthetic
-stack in `scripts/content_review/` exercises the scenario.
+The synthetic stack defaults `AIUDITOR_CONTENT_REVIEW_MODE` to **`off`**. In **off**
+mode the pipeline does not run: verdicts stay at the synthetic route policy and
+**no content-review flags** are added. **Shadow** runs the pipeline but does not
+surface flags to the harness (internal evaluation class). **Enabled** forwards flags.
+
+Real TEST Compose identities will come from Infra fixtures after upstream merges.
+The ephemeral workflow does **not** pin Conductor or AIuditor images yet; dispatch
+runs this synthetic stack only.
 
 ## Scenario cases
 
 [`tests/fixtures/content_review/scenario.json`](../../tests/fixtures/content_review/scenario.json)
-uses markers from the AIuditor synthetic heuristic pack (aligned with
-[hyperme-sh/aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175)):
+uses phrase and regex markers from
+[`heuristics_production.json`](../../tests/fixtures/content_review/heuristics_production.json)
+(copied from the pinned aiuditor revision). The qualifier uses a **simplified**
+matcher for CI; a real-image qualification run needs the production matcher and
+its own fixtures. CSAM screening uses the same gateway phrase list as production.
 
 | Case | Checks |
 | --- | --- |
-| `flags_reach_harness` | `destructive_action` flag on an allow verdict reaches the harness |
-| `one_model_call_per_body` | Three content reviews of the same body cause one model call |
-| `csam_default_block` | CSAM phrase denies without a model call |
-| `rules_only_blocking_category` | Rules-only path denies malware escalation without a model call; emits `aiuditor.review.rules_only.v1` |
-| `rules_only_flag_continue` | Rules-only path allows with heuristic flags for non-blocking categories |
+| `mode_off_no_flags` | Default off: repeated checks, no flags, no model |
+| `mode_shadow_hides_flags` | Shadow: model runs, harness sees no flags |
+| `flags_reach_harness` | Enabled: destructive marker flags reach the harness; stable `request_id` |
+| `one_model_call_per_body` | Three AIuditor calls, one model call (body cache dedupe) |
+| `csam_default_block` | CSAM phrase denies without model or harness flags |
+| `rules_only_malware_deny` | Rules-only stack denies malware without model |
+| `rules_only_self_harm_deny` | Rules-only stack denies self-harm on heuristics alone |
+| `rules_only_flag_continue` | Rules-only allow with flags for non-blocking categories |
+| `filter_failure_allow_flagged` | Heuristic filter failure → allow + flags + `allow_flagged` rules-only event |
 
-Heuristic phrases live in
-[`heuristics_synthetic.json`](../../tests/fixtures/content_review/heuristics_synthetic.json).
+Rules-only events are validated against
+[`aiuditor.review.rules_only.v1.json`](../../tests/fixtures/content_review/aiuditor.review.rules_only.v1.json)
+(required fields only: `reason`, `review_class`, `request_id`, `policy_version`,
+`heuristic_version`, `model_config_version`, `outcome`, `triggered_categories`,
+`occurred_at`, `subject`).
 
-Shadow mode and default-off rollout (`AIUDITOR_CONTENT_REVIEW_MODE`) stay
-operator choices on real deployments. The isolated qualification runs with
-`enabled` only inside this script.
+Review requests include `request.method` and `request.path` as required by
+`ReviewedRequest` (aiuditor#175).
 
 ## Local and PR CI
 
@@ -60,8 +85,9 @@ python3 -m unittest tests.test_content_review_integration -v
 When [hyperme-sh/aiuditor#171](https://github.com/hyperme-sh/aiuditor/issues/171) and
 [hyperme-sh/conductor#156](https://github.com/hyperme-sh/conductor/issues/156) are on
 `main`, add an Infra TEST probe named `aiuditor-content-review` and register the
-suite in `scripts/spanopticon_integration/run.py`. Until then, the suite name is
-reserved in `scripts/test_vm_nightly/targets.py` only.
+suite in `scripts/spanopticon_integration/run.py`. Until then, the suite name lives
+in `scripts/content_review/targets.py` only and is **omitted** from
+`scripts/test_vm_nightly/targets.py` `SUITE_NAMES` so nightly does not fail.
 
 Expected probe coverage tokens (proposed):
 
@@ -72,7 +98,5 @@ Expected probe coverage tokens (proposed):
 
 ## Ephemeral cross-service job (optional)
 
-Dispatch **Ephemeral Compose integration** with `content_review` enabled after
-pinned Conductor and AIuditor images are available. The workflow uses the same
-fixture scenario against the compiled Conductor command when the dependency pull
-requests merge.
+Dispatch **Ephemeral Compose integration** with `content_review` enabled. Today this
+runs the synthetic qualification command; pinned service images are not wired yet.

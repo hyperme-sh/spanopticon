@@ -8,40 +8,65 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.content_review.fixtures import load_json, validate_actors, validate_scenario
 from scripts.content_review import qualify
+from scripts.content_review.events import validate_rules_only_payload, validate_with_jsonschema
+from scripts.content_review.fixtures import FIXTURE_DIR, load_json, validate_actors, validate_scenario
+from scripts.content_review.targets import SUITE_NAME
 from scripts.spanopticon_integration.run import INTEGRATION_SUITES
 from scripts.test_vm_nightly import targets
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_DIR = ROOT / "tests" / "fixtures" / "content_review"
 
 
 class ContentReviewFixtureTests(unittest.TestCase):
+    def test_suite_reserved_not_in_nightly_schedule(self):
+        self.assertEqual(SUITE_NAME, "aiuditor-content-review")
+        self.assertNotIn(SUITE_NAME, targets.SUITE_NAMES)
+        self.assertNotIn(SUITE_NAME, INTEGRATION_SUITES)
+
+    def test_upstream_pins_document_built_revisions(self):
+        pins = json.loads((FIXTURE_DIR / "upstream_pins.json").read_text(encoding="utf-8"))
+        self.assertEqual(pins["hyperme-sh/aiuditor"], "417291764a60ffbd67c1add071b2f60e502b8a3c")
+        self.assertEqual(
+            pins["hyperme-sh/controlplane-events"],
+            "67edb272e7f12af1ee1dbbe551e87969690d59fc",
+        )
+        self.assertEqual(pins["hyperme-sh/conductor"], "edc6aeef3a242f61b74c55e9344cab89bd8a59f1")
+
     def test_declared_actors_and_scenario_validate(self):
         actors = load_json("actors.json")
         scenario = load_json("scenario.json")
         validate_actors(actors)
         validate_scenario(scenario)
-        self.assertGreaterEqual(len(scenario["cases"]), 5)
+        self.assertGreaterEqual(len(scenario["cases"]), 8)
 
-    def test_synthetic_heuristic_pack_matches_aiuditor_fixture_shape(self):
-        pack = json.loads((FIXTURE_DIR / "heuristics_synthetic.json").read_text(encoding="utf-8"))
-        for key in ("schema_version", "revision", "categories", "rules"):
-            self.assertIn(key, pack)
-        categories = {
-            "csam",
-            "malware_intrusion",
-            "self_harm",
-            "destructive_action",
-            "personal_data_export",
+    def test_rules_only_schema_accepts_minimal_sample(self):
+        tenant = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        payload = {
+            "reason": "no_qualifying_reviewer",
+            "review_class": "aiuditor.review",
+            "request_id": "00000000-0000-4000-8000-000000000099",
+            "policy_version": "policy:none",
+            "heuristic_version": "heuristics:2",
+            "model_config_version": "unset",
+            "outcome": "allow_flagged",
+            "triggered_categories": ["destructive_action"],
+            "occurred_at": "2026-12-31T00:00:00+00:00",
+            "subject": {
+                "tenant_id": tenant,
+                "organization_id": None,
+                "lease_id": None,
+                "task_id": None,
+                "user_id": None,
+                "local_only": False,
+            },
         }
-        self.assertTrue(categories.issubset(pack["categories"]))
-
-    def test_suite_reserved_not_scheduled(self):
-        name = "aiuditor-content-review"
-        self.assertEqual(targets.SUITE_NAMES.count(name), 1)
-        self.assertNotIn(name, INTEGRATION_SUITES)
+        validate_rules_only_payload(payload)
+        try:
+            import jsonschema  # noqa: F401
+        except ImportError:
+            self.skipTest("jsonschema not installed")
+        validate_with_jsonschema(payload)
 
     def test_qualify_passes_all_cases(self):
         with redirect_stdout(io.StringIO()) as output:
@@ -49,7 +74,7 @@ class ContentReviewFixtureTests(unittest.TestCase):
         self.assertEqual(code, 0)
         summary = json.loads(output.getvalue().strip().splitlines()[-1])
         self.assertEqual(summary["status"], "passed")
-        self.assertGreaterEqual(len(summary["cases"]), 5)
+        self.assertGreaterEqual(len(summary["cases"]), 8)
 
     def test_qualify_fails_when_expectation_breaks(self):
         scenario = load_json("scenario.json")

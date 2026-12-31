@@ -18,8 +18,7 @@ def main() -> int:
     validate_scenario(scenario)
     results: dict[str, str] = {}
     for case in scenario["cases"]:
-        rules_only = case.get("stack") == "rules_only"
-        stack = SyntheticStack.from_fixture(mode="enabled", rules_only=rules_only)
+        stack = SyntheticStack.from_case(case)
         url = stack.serve()
         try:
             run_case(case, stack, url)
