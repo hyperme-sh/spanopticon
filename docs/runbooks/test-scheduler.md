@@ -77,3 +77,20 @@ or assemble fixture bundles for diagnosis.
   [hourly run](https://github.com/hyperme-sh/spanopticon/actions/runs/52099256871)
   does not establish that either nightly workflow passed for
   [#264](https://github.com/hyperme-sh/spanopticon/issues/264).
+
+## AIuditor PostgreSQL
+
+In the hourly run, inspect the independent `aiuditor-postgres` job. It uses
+the highest AIuditor `vMAJOR.MINOR.PATCH` tag and its frozen dependencies on
+a GitHub-hosted runner with disposable PostgreSQL 17.12. No TEST database,
+SSH key or cloud login is needed. The VPN dispatch is authorized again in
+the job. AIuditor's original `scripts/check-postgres.sh` expects a native
+GitHub schedule, so Spanopticon runs its pytest command under the real
+dispatch identity.
+
+Check the job summary for the AIuditor tag and commit, the total number of
+passing cases and both `test_rules_only_owner_transaction` results.
+`[False]` checks commit and `[True]` checks rollback. Both steps must pass.
+A missing, duplicate or skipped required case fails verification, as does
+any failed, errored or skipped test in the suite. The shared TEST probes
+report separately.

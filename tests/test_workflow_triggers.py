@@ -20,6 +20,12 @@ class WorkflowTriggerTests(unittest.TestCase):
             jobs = yaml.safe_load(path.read_text())["jobs"]
             for name, job in jobs.items():
                 with self.subTest(workflow=workflow, job=name):
+                    if name == "aiuditor-postgres" and workflow == "spanopticon-integration.yml":
+                        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+                        self.assertNotIn("environment", job)
+                        self.assertEqual(job["needs"], "authorize")
+                        self.assertEqual(job["steps"][1]["run"], "python3 -m scripts.ci_scheduler.authorize")
+                        continue
                     if name == "keycloak-owner" and workflow == "spanopticon-integration.yml":
                         self.assertEqual(job["environment"], "production")
                         self.assertIn("keycloak-owner-ephemeral", job["runs-on"])

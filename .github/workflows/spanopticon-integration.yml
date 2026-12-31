@@ -93,3 +93,61 @@ jobs:
       - name: Retire any interrupted subjects
         if: always() && hashFiles('scripts/test_vm_nightly/production_sea_owner.py') != ''
         run: python3 -m scripts.test_vm_nightly.production_sea_owner --retire
+
+  aiuditor-postgres:
+    needs: authorize
+    if: >-
+      github.repository == 'hyperme-sh/spanopticon' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Authorize VPN scheduler dispatch
+        run: python3 -m scripts.ci_scheduler.authorize
+      - name: Select latest AIuditor release tag
+        id: release
+        shell: bash
+        run: |
+          tag=$(git ls-remote --tags --refs https://github.com/hyperme-sh/aiuditor.git |
+            cut -f2 | sed -nE 's|^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | sort -V | tail -1)
+          test -n "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hyperme-sh/aiuditor
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: aiuditor
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.11.26'
+          python-version: '3.13'
+          enable-cache: false
+      - name: Run AIuditor PostgreSQL suite
+        id: suite
+        working-directory: aiuditor
+        env:
+          AIUDITOR_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          echo "AIuditor $AIUDITOR_TAG $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          export POSTGRES_PASSWORD
+          db=$(docker run -d --rm -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:17.12-alpine)
+          trap 'docker rm -f "$db" >/dev/null' EXIT
+          timeout 60 bash -c 'until docker exec "$1" pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done' _ "$db"
+          address=$(docker port "$db" 5432/tcp)
+          export TEST_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@$address/postgres"
+          export PYTHONPATH="$PWD/tests:$PWD/integration"
+          uv run --frozen --python 3.13 pytest -q -p conftest -p machine_postgres integration \
+            --junitxml="$RUNNER_TEMP/aiuditor-postgres.xml"
+      - name: Verify commit and rollback results
+        if: always() && steps.suite.outcome != 'skipped'
+        shell: bash
+        run: |
+          python3 -m scripts.spanopticon_integration.aiuditor_results "$RUNNER_TEMP/aiuditor-postgres.xml" |
+            tee -a "$GITHUB_STEP_SUMMARY"
