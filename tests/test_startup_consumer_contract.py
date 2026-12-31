@@ -125,6 +125,34 @@ class StartupConsumerContracts(GatewayFixture):
         calls = [c.args[1] for c in client.request.call_args_list if c.kwargs.get("body")]
         self.assertEqual(calls, [client.key, "control.secret"])
 
+    def test_both_inference_failures_reported_without_private_details(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+
+        client = self.gateway_context()
+        original = client.request
+        calls = []
+
+        def broken(url, credential, body=None, headers=None):
+            if body is None:
+                return original(url, credential, body, headers)
+            calls.append((credential, body["model"]))
+            if credential == client.key:
+                return 409, {"detail": "private reply"}
+            raise TimeoutError("private exception")
+
+        client.request = broken
+        output = StringIO()
+        with redirect_stderr(output), self.assertRaises(AssertionError):
+            client.gateway_key_scope()
+        self.assertEqual(calls, [(client.key, client.targets["catalog_id"]),
+                                 ("control.secret", client.targets["foreign_catalog_id"])])
+        self.assertIn("Gateway completion HTTP 409", output.getvalue())
+        for stage in ("gateway-renter-inference", "gateway-control-inference"):
+            self.assertIn(stage, output.getvalue())
+        for value in ("private", client.key, "control.secret"):
+            self.assertNotIn(value, output.getvalue())
+
     def test_each_consumer_rejects_empty_or_wrong_positive_results(self):
         for name in target.CASES[1:]:
             c=context();c.request=lambda *a,**kw:(200,{})

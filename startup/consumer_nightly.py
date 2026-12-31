@@ -123,12 +123,23 @@ class GatewayChecks:
             raise AssertionError("Gateway key scope verification failed")
 
         # Never send a prompt until both independent listings and denials pass.
+        failed = False
         for role, tenant, key, catalog in (
             ("renter", self.tenant, self.key, self.targets["catalog_id"]),
             ("control", CONTROL_TENANT, control, self.targets["foreign_catalog_id"]),
         ):
-            with checked_stage(f"gateway-{role}-inference"):
-                self.check_completion(tenant, key, catalog)
+            stage = f"gateway-{role}-inference"
+            try:
+                with checked_stage(stage):
+                    self.check_completion(tenant, key, catalog)
+            except Exception:
+                # Both scopes passed isolation. A failed first completion
+                # must not suppress the independent second Host check.
+                failed = True
+            else:
+                print(f"Startup consumer passed at {stage}")
+        if failed:
+            raise AssertionError("Gateway inference verification failed")
 
     def check_completion(self, tenant, key, catalog):
         code, reply = self.request(
@@ -137,7 +148,11 @@ class GatewayChecks:
                   "messages": [{"role": "user", "content": "What is two plus two?"}]},
             headers={"X-Tenant-ID": tenant},
         )
-        assert code == 200 and reply["object"] == "chat.completion"
+        if code != 200:
+            if type(code) is int and 100 <= code <= 599:
+                print(f"Gateway completion HTTP {code}", file=sys.stderr)
+            raise AssertionError("Gateway completion request failed")
+        assert reply["object"] == "chat.completion"
         message = reply["choices"][0]["message"]
         assert message["role"] == "assistant"
         assert isinstance(message["content"], str) and message["content"].strip()
