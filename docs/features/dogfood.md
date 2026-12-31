@@ -101,7 +101,7 @@ inference. Only completions with consistent token totals reach accounting.
 The desktop and focused browser share the ACL approval and revocation steps.
 The desktop obtains the delegation ID from the signed append and checks the
 same grant on revocation. It pauses and resumes the disposable assignment
-from the task form, checking the Plane receipts against the original task,
+from the task form, checking that both Plane responses identify the original task,
 session and assignment. The approved Visor status read must then show the
 same activity, running intent and queued, delivered or completed status.
 The provider must still supply the owner-bound execution device, agent and
