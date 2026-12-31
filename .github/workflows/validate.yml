@@ -30,6 +30,8 @@ jobs:
       - run: node --check scripts/public-lookups.mjs
       - run: node --test scripts/test_vm_nightly/*.test.mjs
       - run: python3 scripts/check_workflow_triggers.py
+      - name: Install unit test dependencies
+        run: python3 -m pip install --only-binary=:all: --require-hashes -r requirements-test.lock
       - run: python3 -m unittest discover -s tests -v
       - name: Validate additive device transfer configuration
         run: python3 scripts/check-device-transfer-compose.py

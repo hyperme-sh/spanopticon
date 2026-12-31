@@ -69,10 +69,6 @@ class ContentReviewFixtureTests(unittest.TestCase):
             },
         }
         validate_rules_only_payload(payload)
-        try:
-            import jsonschema  # noqa: F401
-        except ImportError:
-            self.skipTest("jsonschema not installed")
         validate_with_jsonschema(payload)
 
     def test_qualify_passes_all_cases(self):

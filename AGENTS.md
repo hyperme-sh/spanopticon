@@ -63,10 +63,12 @@ relevant paths change.
 
 ## Local checks (agents)
 
-From the repo root (Python 3.11+; install `requirements-deployment.txt` before the
-full `validate` workflow parity):
+From the repo root (Python 3.11+; install `requirements-deployment.txt` and
+`requirements-test.txt` before the full `validate` workflow parity):
 
 ```sh
+python3 -m pip install -r requirements-deployment.txt
+python3 -m pip install --only-binary=:all: --require-hashes -r requirements-test.lock
 python3 scripts/check_workflow_triggers.py
 python3 -m unittest discover -s tests -v
 ```

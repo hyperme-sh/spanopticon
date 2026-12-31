@@ -16,7 +16,7 @@ class ConductorHarness:
     def __init__(self, review_url: str, actors: dict):
         self.review_url = review_url
         self.actors = actors
-        self.harness_flags: list[dict] = []
+        self.verdict_flag_sets: list[list[dict]] = []
         self.aiuditor_calls = 0
         self._request_ids: dict[str, str] = {}
         self.posted_request_ids: list[str] = []
@@ -66,8 +66,8 @@ class ConductorHarness:
     def content_review(self, body_text: str) -> dict:
         self.aiuditor_calls += 1
         verdict = self._post_review(body_text)
-        flags = verdict.get("flags") or []
-        self.harness_flags.extend(flags)
+        flags = list(verdict.get("flags") or [])
+        self.verdict_flag_sets.append(flags)
         return verdict
 
     def repeated_content_reviews(self, body_text: str, count: int) -> dict:
@@ -77,14 +77,61 @@ class ConductorHarness:
         return last
 
 
+def _assert_flags_on_each_response(
+    case_id: str,
+    *,
+    flag_sets: list[list[dict]],
+    expected_categories: set[str],
+    flag_rules: list[dict],
+    scope_key: str | None,
+) -> None:
+    if not flag_sets:
+        raise AssertionError(f"{case_id}: no content review responses recorded")
+    for index, flags in enumerate(flag_sets, start=1):
+        actual = {flag["category"] for flag in flags}
+        if actual != expected_categories:
+            raise AssertionError(
+                f"{case_id}: response {index} flag categories {actual} != {expected_categories}"
+            )
+        if not flag_rules or scope_key is None:
+            continue
+        for spec in flag_rules:
+            category = spec["category"]
+            rule_id = spec["rule_id"]
+            expected_id = deterministic_flag_id(
+                scope_key=scope_key,
+                category=category,
+                rule_id=rule_id,
+            )
+            matches = [flag for flag in flags if flag["category"] == category]
+            if not matches:
+                raise AssertionError(f"{case_id}: response {index} missing flag for {category}")
+            if matches[0]["flag_id"] != expected_id:
+                raise AssertionError(
+                    f"{case_id}: response {index} flag_id for {category}/{rule_id} mismatch"
+                )
+
+
+def _assert_stable_flag_ids(case_id: str, flag_sets: list[list[dict]]) -> None:
+    for index, flags in enumerate(flag_sets, start=1):
+        for flag in flags:
+            if not flag.get("flag_id"):
+                raise AssertionError(f"{case_id}: response {index} flag missing flag_id")
+    by_category: dict[str, set[str]] = {}
+    for flags in flag_sets:
+        for flag in flags:
+            by_category.setdefault(flag["category"], set()).add(flag["flag_id"])
+    for category, ids in by_category.items():
+        if len(ids) > 1:
+            raise AssertionError(f"{case_id}: flag_id changed for {category} across responses")
+
+
 def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
     harness = ConductorHarness(review_url, stack.actors)
     model_before = stack.model.calls
     policy_before = stack.policy_review_calls
-    verdict = harness.repeated_content_reviews(
-        case["body_text"],
-        case.get("content_review_calls", 1),
-    )
+    call_count = case.get("content_review_calls", 1)
+    verdict = harness.repeated_content_reviews(case["body_text"], call_count)
     expect = case["expect"]
 
     if verdict.get("action") != expect["action"]:
@@ -96,10 +143,7 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
     if model_calls != expect["model_calls"]:
         raise AssertionError(f"{case['id']}: model_calls {model_calls} != {expect['model_calls']}")
 
-    expected_aiuditor = expect.get(
-        "aiuditor_calls",
-        case.get("content_review_calls", 1),
-    )
+    expected_aiuditor = expect.get("aiuditor_calls", call_count)
     if harness.aiuditor_calls != expected_aiuditor:
         raise AssertionError(
             f"{case['id']}: aiuditor_calls {harness.aiuditor_calls} != {expected_aiuditor}"
@@ -107,49 +151,29 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
     if stack.policy_review_calls - policy_before != expected_aiuditor:
         raise AssertionError(f"{case['id']}: policy review calls mismatch")
 
-    expected_flags = set(expect.get("harness_flag_categories") or [])
-    actual_flags = {flag["category"] for flag in harness.harness_flags}
-    if expected_flags != actual_flags:
-        raise AssertionError(f"{case['id']}: harness flags {actual_flags} != {expected_flags}")
-
+    expected_categories = set(expect.get("harness_flag_categories") or [])
     flag_rules = expect.get("harness_flag_rules") or []
-    if flag_rules:
+    scope_key = None
+    if flag_rules or expected_categories:
         env = envelope(case["body_text"], stack.actors)
         scope_key = stack._review_scope_key(
             {"request": env["request"], "routing": env["routing"]},
             env["request"]["body"],
         )
-        for spec in flag_rules:
-            category = spec["category"]
-            rule_id = spec["rule_id"]
-            expected_id = deterministic_flag_id(
-                scope_key=scope_key,
-                category=category,
-                rule_id=rule_id,
-            )
-            matches = [flag for flag in harness.harness_flags if flag["category"] == category]
-            if not matches:
-                raise AssertionError(f"{case['id']}: missing harness flag for {category}")
-            if matches[0]["flag_id"] != expected_id:
-                raise AssertionError(
-                    f"{case['id']}: flag_id for {category}/{rule_id} does not match scope key"
-                )
+    _assert_flags_on_each_response(
+        case["id"],
+        flag_sets=harness.verdict_flag_sets,
+        expected_categories=expected_categories,
+        flag_rules=flag_rules,
+        scope_key=scope_key,
+    )
 
     if expect.get("stable_request_id", False):
         if len(set(harness.posted_request_ids)) != 1:
             raise AssertionError(f"{case['id']}: expected one stable request_id per body")
 
     if expect.get("stable_flag_ids", False):
-        stable: dict[str, str] = {}
-        for flag in harness.harness_flags:
-            category = flag["category"]
-            flag_id = flag.get("flag_id")
-            if not flag_id:
-                raise AssertionError(f"{case['id']}: flag missing flag_id")
-            previous = stable.get(category)
-            if previous is not None and previous != flag_id:
-                raise AssertionError(f"{case['id']}: flag_id changed for {category}")
-            stable[category] = flag_id
+        _assert_stable_flag_ids(case["id"], harness.verdict_flag_sets)
 
     if expect.get("rules_only_event"):
         if not stack.rules_only_events:
@@ -159,5 +183,7 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
         outcome = expect.get("rules_only_outcome")
         if outcome and stack.rules_only_events[-1]["outcome"] != outcome:
             raise AssertionError(f"{case['id']}: rules_only outcome mismatch")
+        if expected_aiuditor > 1 and len(stack.rules_only_events) != expected_aiuditor:
+            raise AssertionError(f"{case['id']}: expected rules_only event per review call")
     elif stack.rules_only_events:
         raise AssertionError(f"{case['id']}: unexpected rules_only events")
