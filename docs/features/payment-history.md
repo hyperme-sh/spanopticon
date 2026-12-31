@@ -115,6 +115,6 @@ refunds.
 
 The payment-obligation-rails check requests each payout method separately.
 Each request must reject anonymous access and return a tenant list to the
-owner. The result distinguishes two empty lists, USD rows only, USDC rows
-only and rows for both methods. It never prints payment details or creates
-obligations. The combined payment-obligations check still runs independently.
+owner. Each list must include the matching zero-value obligation from TEST
+marketplace prep. Empty and partial results fail. The guest never prints
+payment details or creates obligations. The combined check runs independently.
