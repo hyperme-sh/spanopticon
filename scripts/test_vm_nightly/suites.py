@@ -102,6 +102,10 @@ def payment_history(env: dict) -> str:
 
 
 def run_suite(name: str, env: dict, workspace: Path) -> str:
+    if name == "storage-group-registry":
+        if remote_probe(env, name) != "storage-group-miss-confirmed\n":
+            raise ValueError("Unexpected Storage group observation")
+        return "missing-allocation"
     suite = _validate_suite(name)
     if suite == "payment-history":
         return payment_history(env)
