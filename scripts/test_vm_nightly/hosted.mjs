@@ -1,3 +1,5 @@
+import { withAdmittedHost } from "./host-admission.mjs";
+import { certifiedServing } from "./certified-serving.mjs";
 import { pathToFileURL } from "node:url";
 import { runJourneys, leaseJourney, squadJourney } from "./dogfood.mjs";
 import { leaseRun } from "./hosted-lease.mjs";
@@ -26,7 +28,13 @@ export function journeyConfig(suite, raw) {
 export async function execute(suite, provision, report) {
   if (!["lease", "squad"].includes(suite)) throw Error();
   const journey = suite === "lease"
-    ? step => leaseJourney({ prepare: async () => leaseRun(await provision()) }, step)
+    ? async step => {
+      const owner = await step("prepare", provision);
+      await withAdmittedHost(owner, step, async selection => {
+        const adapter = { prepare: () => leaseRun(owner) };
+        await leaseJourney(certifiedServing(adapter, selection, step), step);
+      });
+    }
     : step => squadJourney({ prepareDesktop: async () => desktop(await provision()) }, step);
   return runJourneys({ [suite]: journey }, report);
 }
