@@ -1,9 +1,10 @@
 import { withAdmittedHost } from "./host-admission.mjs";
 import { certifiedServing } from "./certified-serving.mjs";
 import { pathToFileURL } from "node:url";
-import { runJourneys, leaseJourney, squadJourney } from "./dogfood.mjs";
+import { runJourneys, leaseJourney } from "./dogfood.mjs";
 import { leaseRun } from "./hosted-lease.mjs";
 import { desktop } from "./hosted-squad.mjs";
+import { squadJourney } from "./squad-inference.mjs";
 
 const leaseFields = ["portal", "plane", "payment", "target.hostId", "target.model",
   "address.line1", "address.city", "address.state", "address.postal_code"];
