@@ -25,21 +25,6 @@ class ContentReviewFixtureTests(unittest.TestCase):
         self.assertNotIn(SUITE_NAME, targets.SUITE_NAMES)
         self.assertNotIn(SUITE_NAME, INTEGRATION_SUITES)
 
-    def test_upstream_pins_document_built_revisions(self):
-        pins = json.loads((FIXTURE_DIR / "upstream_pins.json").read_text(encoding="utf-8"))
-        self.assertEqual(
-            pins["hyperme-sh/aiuditor"],
-            "f61592f72eabafc0f15397dd466aebdff8c03af1",
-        )
-        self.assertEqual(
-            pins["hyperme-sh/controlplane-events"],
-            "b1c7282fc53d12352d2729bf2c01a8f7f20d2545",
-        )
-        self.assertEqual(
-            pins["hyperme-sh/conductor"],
-            "6ec1702baa0c829af33e0cf6101e152a4f879992",
-        )
-
     def test_malware_needs_two_rule_hits_at_default_sensitivity(self):
         pack = bundled_pack()
         alone = filter_text(

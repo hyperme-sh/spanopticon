@@ -193,9 +193,8 @@ class SyntheticStack:
             return "allow", [], "allow_flagged"
         blocking_hit = triggered & blocking
         if blocking_hit:
-            if self.exposes_flags:
-                return "deny", [], "deny"
-            return "deny", [], "deny"
+            flags = self._merge_flags(heuristic_flags) if self.exposes_flags else []
+            return "deny", flags, "deny"
         if self.exposes_flags:
             return "allow", self._merge_flags(heuristic_flags), "allow_flagged"
         return "allow", [], "allow_flagged"

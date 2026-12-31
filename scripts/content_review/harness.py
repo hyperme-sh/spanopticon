@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 from scripts.content_review.events import validate_rules_only_payload
+from scripts.content_review.flag_ids import deterministic_flag_id
 from scripts.content_review.stack import SyntheticStack, envelope
 
 
@@ -110,6 +111,29 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
     actual_flags = {flag["category"] for flag in harness.harness_flags}
     if expected_flags != actual_flags:
         raise AssertionError(f"{case['id']}: harness flags {actual_flags} != {expected_flags}")
+
+    flag_rules = expect.get("harness_flag_rules") or []
+    if flag_rules:
+        env = envelope(case["body_text"], stack.actors)
+        scope_key = stack._review_scope_key(
+            {"request": env["request"], "routing": env["routing"]},
+            env["request"]["body"],
+        )
+        for spec in flag_rules:
+            category = spec["category"]
+            rule_id = spec["rule_id"]
+            expected_id = deterministic_flag_id(
+                scope_key=scope_key,
+                category=category,
+                rule_id=rule_id,
+            )
+            matches = [flag for flag in harness.harness_flags if flag["category"] == category]
+            if not matches:
+                raise AssertionError(f"{case['id']}: missing harness flag for {category}")
+            if matches[0]["flag_id"] != expected_id:
+                raise AssertionError(
+                    f"{case['id']}: flag_id for {category}/{rule_id} does not match scope key"
+                )
 
     if expect.get("stable_request_id", False):
         if len(set(harness.posted_request_ids)) != 1:

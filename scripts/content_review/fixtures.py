@@ -55,3 +55,13 @@ def validate_scenario(scenario: dict) -> None:
                 raise ValueError(f"case {case_id} expect.{key} required")
         if expect["action"] not in ("allow", "deny"):
             raise ValueError(f"case {case_id} action invalid")
+        rules = expect.get("harness_flag_rules")
+        if rules is not None:
+            if not isinstance(rules, list):
+                raise ValueError(f"case {case_id} harness_flag_rules must be a list")
+            for rule in rules:
+                if not isinstance(rule, dict):
+                    raise ValueError(f"case {case_id} harness_flag_rules entry invalid")
+                for key in ("category", "rule_id"):
+                    if not isinstance(rule.get(key), str) or not rule[key].strip():
+                        raise ValueError(f"case {case_id} harness_flag_rules.{key} required")

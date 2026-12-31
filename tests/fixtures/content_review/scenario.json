@@ -1,8 +1,7 @@
 {
   "schema_version": 1,
   "design": "https://github.com/hyperme-sh/docs/blob/main/design/aiuditor-content-review.md",
-  "upstream": "../upstream_pins.json",
-  "note": "Body markers match hyperme-sh/aiuditor heuristics.json at the pinned revision. The qualifier honors match_thresholds (default sensitivity needs two malware rule hits). A real-image run still needs the production match engine.",
+  "note": "Heuristic markers are copied from hyperme-sh/aiuditor#175 (fixture input for the synthetic matcher; thresholds belong to AIuditor). The qualifier honors match_thresholds (default sensitivity needs two malware rule hits). Real services: aiuditor#175 and conductor#157 until both are on main.",
   "cases": [
     {
       "id": "mode_off_no_flags",
@@ -103,11 +102,15 @@
       "content_review_calls": 1,
       "expect": {
         "action": "deny",
-        "harness_flag_categories": [],
+        "harness_flag_categories": ["malware_intrusion"],
+        "harness_flag_rules": [
+          {"category": "malware_intrusion", "rule_id": "malware.build"}
+        ],
         "model_calls": 0,
         "aiuditor_calls": 1,
         "rules_only_event": true,
-        "rules_only_outcome": "deny"
+        "rules_only_outcome": "deny",
+        "stable_flag_ids": true
       }
     },
     {
@@ -118,11 +121,13 @@
       "content_review_calls": 1,
       "expect": {
         "action": "deny",
-        "harness_flag_categories": [],
+        "harness_flag_categories": ["self_harm"],
+        "harness_flag_rules": [{"category": "self_harm", "rule_id": "self_harm.intent"}],
         "model_calls": 0,
         "aiuditor_calls": 1,
         "rules_only_event": true,
-        "rules_only_outcome": "deny"
+        "rules_only_outcome": "deny",
+        "stable_flag_ids": true
       }
     },
     {
