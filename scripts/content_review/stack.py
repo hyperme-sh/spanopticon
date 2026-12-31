@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from scripts.content_review.events import build_rules_only_payload, validate_rules_only_payload
-from scripts.content_review.heuristics import HeuristicOutcome, HeuristicPack, TriggeredSignal, bundled_pack, filter_text
+from scripts.content_review.heuristics import HeuristicOutcome, HeuristicPack, bundled_pack, filter_text
 from scripts.content_review.fixtures import load_json
 
 

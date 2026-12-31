@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import json
 import re
-import uuid
 from datetime import UTC, datetime
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -54,10 +54,8 @@ def validate_rules_only_payload(payload: dict[str, Any]) -> None:
         raise ValueError("invalid subject.tenant_id")
     if not isinstance(payload["triggered_categories"], list):
         raise ValueError("triggered_categories must be a list")
-    try:
+    if find_spec("jsonschema") is not None:
         validate_with_jsonschema(payload)
-    except ImportError:
-        pass
 
 
 def validate_with_jsonschema(payload: dict[str, Any]) -> None:
