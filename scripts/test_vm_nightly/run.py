@@ -19,7 +19,7 @@ LANE = "spanopticon-nightly"
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=SUITE_NAMES, default=None)
+    parser.add_argument("--suite", choices=(*SUITE_NAMES, "storage-group-registry"), default=None)
     parser.add_argument("--skip-ssh", action="store_true")
     args = parser.parse_args()
     env = os.environ
