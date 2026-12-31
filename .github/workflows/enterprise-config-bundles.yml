@@ -131,7 +131,7 @@ jobs:
           ref: ${{ needs.source.outputs.revision }}
           path: public-config-source
           persist-credentials: false
-      - uses: oras-project/setup-oras@327822330491a66d53077fa85c91b0ba66029348
+      - uses: oras-project/setup-oras@f8437e57871fde02720f8de36587423d6500626f
         with:
           version: 1.3.0
       - name: Publish and verify the selected configuration packages
