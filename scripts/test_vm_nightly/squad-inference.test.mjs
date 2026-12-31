@@ -46,7 +46,7 @@ for (const fault of ["none", "echo", "canned", "foreign", "stub", "status", "res
   });
 }
 
-import { squadJourney } from "./dogfood.mjs";
+import { squadJourney } from "./squad-inference.mjs";
 
 test("the desktop driver revokes and closes on interrupted delegation", async () => {
   const cleanup = [];
@@ -57,7 +57,7 @@ test("the desktop driver revokes and closes on interrupted delegation", async ()
     close: () => cleanup.push("close"),
   };
   const step = (_, action) => action();
-  await assert.rejects(squadJourney(modelBackedSquad({ prepareDesktop: () => desktop }, step), step),
+  await assert.rejects(squadJourney({ prepareDesktop: () => desktop }, step),
     /interrupted/);
   assert.deepEqual(cleanup, ["revoke", "close"]);
 });

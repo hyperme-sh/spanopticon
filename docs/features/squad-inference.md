@@ -1,7 +1,7 @@
 # Model-backed Squad qualification
 
 In the hosted #317 driver call
-`await squadJourney(modelBackedSquad(adapter, step), step)` using #318's
+`await squadJourney(adapter, step)` from `squad-inference.mjs` using #318's
 desktop lifecycle. Keep the disposable session, real Visor dialog and
 delegation cleanup. After approval, wait for the Conductor trace and an
 independent inference response under the same request. Compare the

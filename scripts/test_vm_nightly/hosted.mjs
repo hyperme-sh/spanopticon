@@ -1,8 +1,8 @@
 import { pathToFileURL } from "node:url";
-import { runJourneys, leaseJourney, squadJourney } from "./dogfood.mjs";
+import { runJourneys, leaseJourney } from "./dogfood.mjs";
 import { leaseRun } from "./hosted-lease.mjs";
-import { modelBackedSquad } from "./squad-inference.mjs";
 import { desktop } from "./hosted-squad.mjs";
+import { squadJourney } from "./squad-inference.mjs";
 
 const leaseFields = ["portal", "plane", "payment", "target.hostId", "target.model",
   "address.line1", "address.city", "address.state", "address.postal_code"];
@@ -28,7 +28,7 @@ export async function execute(suite, provision, report) {
   if (!["lease", "squad"].includes(suite)) throw Error();
   const journey = suite === "lease"
     ? step => leaseJourney({ prepare: async () => leaseRun(await provision()) }, step)
-    : step => squadJourney(modelBackedSquad({ prepareDesktop: async () => desktop(await provision()) }, step), step);
+    : step => squadJourney({ prepareDesktop: async () => desktop(await provision()) }, step);
   return runJourneys({ [suite]: journey }, report);
 }
 

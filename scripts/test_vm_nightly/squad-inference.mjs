@@ -1,4 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { squadJourney as runDesktop } from "./dogfood.mjs";
+
+export function squadJourney(adapter, step) {
+  return runDesktop(modelBackedSquad(adapter, step), step);
+}
 
 function requireResult(value) {
   if (!value) throw Error("Missing Squad inference records");
