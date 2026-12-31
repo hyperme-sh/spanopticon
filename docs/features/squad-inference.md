@@ -2,7 +2,7 @@
 
 In the hosted #317 driver call
 `await squadJourney(adapter, step)` from `squad-inference.mjs` using #318's
-desktop lifecycle. Keep the disposable session, real Visor dialog and
+desktop journey. Keep the disposable session, real Visor dialog and
 delegation cleanup. After approval, wait for the Conductor trace and an
 independent inference response under the same request. Compare the
 run-specific transformation with the visible owner result before and after
