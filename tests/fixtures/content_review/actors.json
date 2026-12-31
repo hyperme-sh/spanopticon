@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "description": "Declared actors for the isolated Conductor → AIuditor content review qualification. No live TEST credentials.",
+  "tenant_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "conductor_service_token": "0123456789abcdef0123456789abcdef01234567",
+  "review_url_path": "/api/v1/aiuditor/review",
+  "selected_model": {
+    "tier": "cheap",
+    "model_id": "fixture-review-model",
+    "provider": "fixture",
+    "locality": "local"
+  }
+}

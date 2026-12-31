@@ -14,6 +14,7 @@ class EphemeralCiWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/ephemeral-compose-integration.yml").read_text()
         self.assertNotIn("on.schedule", workflow)
         self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("content_review:", workflow)
         self.assertIn("profiles/enterprise/**", workflow)
         self.assertIn("scripts/**", workflow)
 

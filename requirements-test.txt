@@ -1,0 +1,2 @@
+# Dependencies for unit tests under tests/ (validate workflow).
+jsonschema==4.26.0
