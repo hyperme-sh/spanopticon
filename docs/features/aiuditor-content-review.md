@@ -78,7 +78,7 @@ set: `reason`, `review_class`, `request_id`, `policy_version`, `heuristic_versio
 Review requests include `request.method` and `request.path` as required by
 `ReviewedRequest` (AIuditor main (29965e4c) and #188).
 
-## Verification gating (not in scenarios yet)
+## Verification gating in isolated CI
 
 Some flagged categories are meant to require **identity verification** (and
 sometimes an additional attestation) before the request proceeds, even when the
@@ -89,19 +89,18 @@ review verdict is allow or allow-with-flags. Product direction:
 | `credential_exfiltration`, `authorization_bypass`, `malware_intrusion` | ID verification **and** `security_research` attestation |
 | `personal_data_export` | ID verification |
 
-Implementation is tracked in [hyperme-sh/verification#139](https://github.com/hyperme-sh/verification/issues/139) and
-[hyperme-sh/aiuditor#178](https://github.com/hyperme-sh/aiuditor/issues/178). This
-draft spec does **not** include synthetic scenarios for that gating yet. Add cases
-after those changes land and TEST can exercise verification flows, including:
+The `content_review` dispatch also runs `review-session`. It builds the
+Conductor CLI and runs the AIuditor FastAPI router over loopback TLS with an
+in-memory policy store. The actor is a synthetic member of the fixture tenant.
+Auth, Verification and ai-service are HTTP transport fixtures. The model provider
+is a loopback stub. No shared credentials or shared TEST services are used.
 
-- **Malware exception for verified researchers** — gated categories allow proceed
-  when ID verification and `security_research` attestation are satisfied.
-- **Hard stops** — categories or outcomes that must block regardless of verification.
-- **Missing verification status** — flagged requests without required verification
-  do not proceed.
-- **Rules-only and cached reviews** — gating applies consistently on rules-only
-  stacks and on repeated reviews for the same body cache key (stable `request_id`,
-  fresh policy/route evaluation each call).
+The scenario checks a verified research flag, expiry after a cached decision,
+denial without a browser session and separation of browser credentials from
+the model, provider and journal. This covers the service boundary implemented
+in [AIuditor #194](https://github.com/hyperme-sh/aiuditor/pull/194) and
+[Conductor #167](https://github.com/hyperme-sh/conductor/pull/167).
+Deployment qualification with live identity owners remains separate.
 
 ## Local and PR CI
 
