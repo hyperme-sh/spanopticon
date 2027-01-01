@@ -18,7 +18,7 @@ qualified against synthetic stand-ins that follow:
 
 | Source | How this spec references it |
 | --- | --- |
-| [hyperme-sh/aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175) | Heuristic pack fixture, `match_thresholds`, rules-only verdicts, deterministic `flag_id` — switch to **`main`** after merge |
+| [AIuditor main (29965e4c)](https://github.com/hyperme-sh/aiuditor/commit/29965e4c) | Heuristic fixtures and flag descriptions. [#188](https://github.com/hyperme-sh/aiuditor/pull/188) adds review class to the scope. |
 | [`hyperme-sh/conductor` `main`](https://github.com/hyperme-sh/conductor/tree/main) ([`5f955b3f`](https://github.com/hyperme-sh/conductor/commit/5f955b3f), conductor#157) | Harness shape (stable `request_id`, fresh review per check, flag forwarding) |
 | [controlplane-events **v0.1.13**](https://github.com/hyperme-sh/controlplane-events/releases/tag/v0.1.13) | `aiuditor.review.rules_only.v1` schema copy (tag only; no SHA) |
 
@@ -34,7 +34,7 @@ Declared in [`tests/fixtures/content_review/actors.json`](../../tests/fixtures/c
 | --- | --- |
 | Synthetic Conductor harness | Stable `request_id` per normalized request body; **every** content-review check issues a fresh HTTP review (route and access policy re-run through AIuditor, as in conductor#157) |
 | Synthetic AIuditor HTTP service | Implements review verdicts; records `aiuditor.review.rules_only.v1` when the rules-only stack is selected |
-| Synthetic ai-service counter | One model call per distinct body cache key (same inputs as aiuditor#175 `body_cache_key`) |
+| Synthetic ai-service counter | One model call per distinct body cache key (same inputs as AIuditor main (29965e4c) and #188 `body_cache_key`) |
 
 The synthetic stack defaults `AIUDITOR_CONTENT_REVIEW_MODE` to **`off`**. In **off**
 mode the pipeline does not run: verdicts stay at the synthetic route policy and
@@ -51,19 +51,22 @@ runs this synthetic stack only.
 uses markers from the heuristic pack fixture. The qualifier honors **`match_thresholds`**
 and CSAM screening runs **before** simulated filter failure. Malware escalation at
 default pack sensitivity needs **two** distinct rule hits. Harness `flag_id` values
-follow aiuditor `deterministic_flag_id` for the body scope key. A real-image run
+include effective sensitivity and review class in the body scope. Fixed malware and self-harm vectors check the IDs, severity and explanation independently. A real-image run
 still needs the production match engine and gateway CSAM screen.
 
 | Case | Checks |
 | --- | --- |
 | `mode_off_no_flags` | Default off: repeated checks, no flags, no model |
 | `mode_shadow_hides_flags` | Shadow: model runs, harness sees no flags |
+| `missing_blocking_finding` | Deny unresolved blocking signals, including punctuation and format boundaries |
+| `partial_clear` | Deny when a clear covers incomplete context |
+| `complete_clear` | Allow and remove the flag after complete clearance |
 | `flags_reach_harness` | Enabled: flags reach harness; stable `request_id` and `flag_id` |
 | `one_model_call_per_body` | Three AIuditor calls, one model call (body cache dedupe) |
 | `csam_default_block` | CSAM phrase denies without model or harness flags |
 | `rules_only_csam_deny` | Rules-only stack: CSAM still blocks at heuristic layer |
 | `filter_failure_csam_block` | Simulated filter failure does not bypass CSAM |
-| `rules_only_malware_deny` | Rules-only deny with harness flags (category + rule) |
+| `rules_only_malware_deny` | Rules-only deny with harness flags (category + rule) and preserve the supplied lease ID |
 | `rules_only_self_harm_deny` | Rules-only deny with harness flags (category + rule) |
 | `rules_only_flag_continue` | Rules-only allow with flags for non-blocking categories |
 | `filter_failure_allow_flagged` | Heuristic filter failure → allow + flags + `allow_flagged` rules-only event |
@@ -73,7 +76,7 @@ set: `reason`, `review_class`, `request_id`, `policy_version`, `heuristic_versio
 `model_config_version`, `outcome`, `triggered_categories`, `occurred_at`, `subject`).
 
 Review requests include `request.method` and `request.path` as required by
-`ReviewedRequest` (aiuditor#175).
+`ReviewedRequest` (AIuditor main (29965e4c) and #188).
 
 ## Verification gating (not in scenarios yet)
 
@@ -130,7 +133,7 @@ Expected probe coverage tokens (proposed):
 Dispatch **Ephemeral Compose integration** with `content_review` enabled. Today this
 runs the synthetic qualification command; pinned service images are not wired yet.
 
-**Merge order:** land this draft after [aiuditor#175](https://github.com/hyperme-sh/aiuditor/pull/175) merges;
+**Service baseline:** AIuditor main (29965e4c) with the review class update from #188.
 Conductor harness behavior is on [`conductor` `main`](https://github.com/hyperme-sh/conductor/tree/main) (`5f955b3f`).
 Do not add
 the suite to TEST nightly until real services and a probe exist on `main`.

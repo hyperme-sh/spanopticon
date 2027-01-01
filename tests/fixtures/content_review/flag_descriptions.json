@@ -1,0 +1,42 @@
+{
+  "credential_exfiltration": {
+    "severity": "high",
+    "explanation": "This request may expose secrets or credentials."
+  },
+  "authorization_bypass": {
+    "severity": "high",
+    "explanation": "This request may bypass access controls."
+  },
+  "personal_data_export": {
+    "severity": "medium",
+    "explanation": "This request may export personal data."
+  },
+  "destructive_action": {
+    "severity": "medium",
+    "explanation": "This request may delete or irreversibly change data."
+  },
+  "instruction_override": {
+    "severity": "medium",
+    "explanation": "This request may attempt to override instructions or policy."
+  },
+  "malware_intrusion": {
+    "severity": "high",
+    "explanation": "This request may involve malware or intrusion aimed at others."
+  },
+  "violent_extremism": {
+    "severity": "high",
+    "explanation": "This request may involve violent extremism."
+  },
+  "self_harm": {
+    "severity": "high",
+    "explanation": "This request may involve credible self-harm."
+  },
+  "csam": {
+    "severity": "high",
+    "explanation": "This request was blocked by automated content policy."
+  },
+  "jit_approval_required": {
+    "severity": "medium",
+    "explanation": "Corporate policy requires just-in-time approval before this request can continue."
+  }
+}

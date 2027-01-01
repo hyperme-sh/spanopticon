@@ -76,6 +76,7 @@ def build_rules_only_payload(
     model_config_version: str,
     outcome: str,
     triggered_categories: list[str],
+    lease_id: str | None = None,
     local_only: bool = False,
     occurred_at: str | None = None,
 ) -> dict[str, Any]:
@@ -92,7 +93,7 @@ def build_rules_only_payload(
         "subject": {
             "tenant_id": tenant_id,
             "organization_id": None,
-            "lease_id": None,
+            "lease_id": lease_id,
             "task_id": None,
             "user_id": None,
             "local_only": local_only,

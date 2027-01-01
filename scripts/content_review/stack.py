@@ -1,4 +1,4 @@
-"""Synthetic AIuditor + ai-service stack aligned with aiuditor#175 (qualification only)."""
+"""Synthetic AIuditor + ai-service stack aligned with AIuditor main (29965e4c) and #188 (qualification only)."""
 from __future__ import annotations
 
 import hashlib
@@ -22,6 +22,7 @@ from scripts.content_review.heuristics import (
 from scripts.content_review.fixtures import load_json
 
 
+FLAG_DESCRIPTIONS = load_json("flag_descriptions.json")
 PROMPT_VERSION = "content-review-prompt-v1"
 SELF_HARM_DENY_REASON = (
     "We can't continue with this request, but support is available. "
@@ -41,6 +42,8 @@ def body_cache_key(
     heuristic_version: str,
     prompt_version: str,
     model_config_version: str,
+    heuristic_sensitivity: int,
+    review_class: str,
 ) -> str:
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(
@@ -55,6 +58,8 @@ def body_cache_key(
                 heuristic_version,
                 prompt_version,
                 model_config_version,
+                f"sensitivity:{heuristic_sensitivity}",
+                f"review_class:{review_class}",
             ],
             separators=(",", ":"),
         ).encode(),
@@ -95,6 +100,8 @@ class SyntheticStack:
     mode: str = "off"
     rules_only: bool = False
     filter_failed: bool = False
+    reviewer_findings: dict[str, str] | None = None
+    incomplete_context: tuple[str, ...] = ()
     model: ModelCounters = field(default_factory=ModelCounters)
     body_store: dict[str, dict] = field(default_factory=dict)
     rules_only_events: list[dict] = field(default_factory=list)
@@ -132,6 +139,8 @@ class SyntheticStack:
             policy_version=self._policy_version(),
             heuristic_version=self.pack.version_label(),
             prompt_version=PROMPT_VERSION,
+            heuristic_sensitivity=2 if self.filter_failed else self.pack.sensitivity,
+            review_class=self.review_class,
             model_config_version=self._model_config_version(),
         )
 
@@ -145,8 +154,7 @@ class SyntheticStack:
         return {
             "flag_id": deterministic_flag_id(scope_key=scope_key, category=category, rule_id=rule_id),
             "category": category,
-            "severity": "medium",
-            "explanation": f"This request may involve {category.replace('_', ' ')}.",
+            **FLAG_DESCRIPTIONS[category],
         }
 
     def _flags_from_signals(self, scope_key: str, signals: list[TriggeredSignal]) -> list[dict]:
@@ -207,6 +215,7 @@ class SyntheticStack:
         triggered: set[str],
         outcome: str,
         locality: str,
+        lease_id: str | None,
     ) -> None:
         payload = build_rules_only_payload(
             reason=reason,
@@ -219,6 +228,7 @@ class SyntheticStack:
             outcome=outcome,
             triggered_categories=sorted(triggered),
             local_only=locality == "local",
+            lease_id=lease_id,
         )
         validate_rules_only_payload(payload)
         self.rules_only_events.append(payload)
@@ -232,6 +242,8 @@ class SyntheticStack:
             category: self.pack.categories[category]["reviewer_decision"]
             for category in triggered
         }
+        if self.reviewer_findings is not None:
+            findings = dict(self.reviewer_findings)
         self.body_store[body_key] = {
             "findings": findings,
             "expires_at": time.time() + 600,
@@ -295,6 +307,7 @@ class SyntheticStack:
                 triggered=triggered,
                 outcome=outcome,
                 locality=locality,
+                lease_id=payload.get("lease_id"),
             )
             verdict = {"action": action, "reason": "synthetic rules-only review"}
             if flags and self.exposes_flags:
@@ -305,30 +318,26 @@ class SyntheticStack:
                 )
             return verdict
 
-        rule_ids = self._rule_ids_from_signals(heuristic.triggered)
         findings = self._model_findings(triggered, body_key)
-        flags = [
-            self._make_flag(scope_key=scope_key, category=category, rule_id=rule_ids[category])
-            for category, decision in findings.items()
-            if decision == "flag"
-        ]
-        if any(findings.get(category) == "block" for category in findings):
-            verdict = {
-                "action": "deny",
-                "reason": (
-                    SELF_HARM_DENY_REASON
-                    if "self_harm" in findings and findings["self_harm"] == "block"
-                    else "Content review blocked this request"
-                ),
-            }
-            if self.exposes_flags:
-                verdict["flags"] = self._merge_flags(heuristic_flags, flags)
-            return verdict
-
-        verdict = dict(base)
-        if self.exposes_flags:
-            verdict["flags"] = self._merge_flags(heuristic_flags, flags)
-        return verdict
+        if not self.exposes_flags:
+            return base
+        cleared = {
+            category for category, decision in findings.items()
+            if decision == "clear" and category not in self.incomplete_context
+        }
+        remaining = triggered - cleared
+        flags = [flag for flag in heuristic_flags if flag["category"] in remaining]
+        blocking = remaining & _blocking_categories(self.pack)
+        if blocking:
+            reason = "Content review is temporarily unavailable; retry shortly."
+            if "self_harm" in blocking:
+                reason = SELF_HARM_DENY_REASON
+            elif any(findings.get(category) == "block" for category in blocking):
+                reason = "Content review blocked this request"
+            return {"action": "deny", "reason": reason, "flags": flags}
+        if flags:
+            base["flags"] = flags
+        return base
 
     def serve(self) -> str:
         stack = self
@@ -382,6 +391,8 @@ class SyntheticStack:
             mode=mode,
             rules_only=case.get("stack") == "rules_only",
             filter_failed=bool(case.get("filter_failed")),
+            reviewer_findings=case.get("reviewer_findings"),
+            incomplete_context=tuple(case.get("incomplete_context", [])),
         )
 
 

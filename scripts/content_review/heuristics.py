@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -110,9 +111,18 @@ def evaluate_pack(
     hits: dict[str, list[str]] = {}
     base_sensitivity = pack.sensitivity
     sensitivity = 2 if filter_failed else base_sensitivity
-    normalized = blob
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    variants = {
+        _normalize("".join(sep if unicodedata.category(ch).startswith("C") else ch for ch in folded))
+        for sep in (" ", "")
+    }
+    blocking_variants = variants | {
+        re.sub(r"[^\w']+", " ", value.replace("_", " ")).strip() for value in variants
+    }
     for rule in pack.rules:
-        if not _rule_matches(normalized, rule["match"]):
+        blocking = pack.categories[rule["category"]]["reviewer_decision"] == "block"
+        candidates = blocking_variants if blocking else variants
+        if not any(_rule_matches(value, rule["match"]) for value in candidates):
             continue
         hits.setdefault(rule["category"], []).append(rule["id"])
 

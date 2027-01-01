@@ -1,5 +1,5 @@
 {
-  "fixture_note": "Heuristic pack copied from hyperme-sh/aiuditor#175 for the synthetic matcher; thresholds are AIuditor policy, not Spanopticon settings.",
+  "fixture_note": "Heuristic pack copied from hyperme-sh/aiuditor main (29965e4c) for the synthetic matcher; thresholds are AIuditor policy, not Spanopticon settings.",
   "schema_version": 1,
   "revision": 2,
   "sensitivity": 1,
