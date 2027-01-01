@@ -9,12 +9,13 @@ trap 'rm -rf -- "$root"' EXIT
 src=$PWD/profiles/enterprise/genesis
 image="genesis-check:${GITHUB_RUN_ID:-ephemeral}"
 export GENESIS_IMAGE=$image
+export GENESIS_UID=$(id -u) GENESIS_GID=$(id -g)
 bash "$src/build.sh" "$PWD/candidates/genesis/typescript/ids" "$root/app"
 docker build -q -t "$image" "$root/app"
 if [[ $mode == helm ]]; then
   kind load docker-image "$image" --name "${cluster:?}"
 fi
-for source in generated operator wallet; do
+for source in generated frozen operator wallet; do
   echo "Genesis: $mode / $source"
   dir="$root/$source"
   mkdir "$dir"

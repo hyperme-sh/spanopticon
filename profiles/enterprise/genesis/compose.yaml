@@ -1,6 +1,7 @@
 services:
   reconciler:
     image: ${GENESIS_IMAGE:?provide the verification image}
+    user: "${GENESIS_UID:?state owner uid}:${GENESIS_GID:?state owner gid}"
     network_mode: none
     read_only: true
     volumes:

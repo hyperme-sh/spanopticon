@@ -32,6 +32,7 @@ This reads existing records and checks the deployment pins without signing
 or generating keys. Recover missing files from backup before continuing.
 After interrupted creation preserve the partial files for operator recovery.
 
+For Compose export `GENESIS_UID=$(id -u)` and `GENESIS_GID=$(id -g)` as the state owner.
 For Compose run `docker compose -f compose.yaml run --rm reconciler` with
 the image, state and pin variables exported. For Helm provision the
 namespace-local Secret and ConfigMap independently of the release, using

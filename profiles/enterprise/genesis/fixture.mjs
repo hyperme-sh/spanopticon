@@ -29,7 +29,7 @@ if (source === 'sign') {
   const run = (action, directory = state, pinFile = pins) => spawnSync(process.execPath,
     [join(dirname(thisFile), 'bootstrap.mjs'), action, settings, directory, pinFile], { encoding: 'utf8' });
   const record = read(state + '/public/genesis.json', true);
-  assert.equal(record.root.source, row.source);
+  assert.equal(record.root.source, row.source ?? "generated");
   assert.equal(record.recoveryMethod, row.recoveryMethod);
   if (sourceIsGenerated(row)) assert.deepEqual(publicJwk(privateKey(backup + '/root.pem')), record.root.publicKey);
   if (row.recoveryMethod === 'offline-es384') {
@@ -57,13 +57,13 @@ if (source === 'sign') {
 } else {
   mkdirSync(backup);
   mkdirSync(recovery);
-  const row = { name: process.env.GENESIS_NETWORK, source,
+  const row = { name: process.env.GENESIS_NETWORK, source: ["generated", "frozen"].includes(source) ? undefined : source,
     recoveryMethod: source === 'generated' ? 'offline-es384' : 'freeze-until-out-of-band-proof' };
   if (source === 'operator') {
     row.pem = join(dir, 'operator.pem');
     save(row.pem, pem(generate()));
     row.chain = join(dir, 'operator.crt');
-    assert.equal(spawnSync('openssl', ['req', '-new', '-x509', '-sha384', '-key', row.pem,
+    assert.equal(spawnSync('/usr/bin/openssl', ['req', '-new', '-x509', '-sha384', '-key', row.pem,
       '-subj', '/CN=disposable', '-out', row.chain]).status, 0);
   }
   if (source === 'wallet') {
@@ -72,11 +72,11 @@ if (source === 'sign') {
     const raw = secp256k1.getPublicKey(key, false);
     const lower = Buffer.from(keccak_256(raw.slice(1))).toString('hex').slice(-40);
     const checksum = Buffer.from(keccak_256(Buffer.from(lower))).toString('hex');
-    row.address = '0x' + [...lower].map((c,i) => parseInt(checksum[i],16) >= 8 ? c.toUpperCase() : c).join('');
+    row.address = '0x' + [...lower].map((c,i) => Number.parseInt(checksum[i],16) >= 8 ? c.toUpperCase() : c).join('');
     const signer = join(dir, 'sign');
     save(signer, '#!/bin/sh\nexec node "$GENESIS_FIXTURE" "$(dirname "$0")" sign\n');
     chmodSync(signer, 0o700);
   }
   save(settings, { realm: 'fixture', issuer: 'https://issuer.test/realms/fixture', networks: [row] });
 }
-function sourceIsGenerated(row) { return row.source === 'generated'; }
+function sourceIsGenerated(row) { return (row.source ?? "generated") === 'generated'; }

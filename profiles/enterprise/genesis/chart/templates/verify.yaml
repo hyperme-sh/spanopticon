@@ -9,6 +9,9 @@ spec:
   backoffLimit: 0
   template:
     spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
       restartPolicy: Never
       automountServiceAccountToken: false
       containers:
@@ -28,4 +31,4 @@ spec:
         - name: delegate
           secret:
             secretName: {{ .Values.delegateSecret | quote }}
-            defaultMode: 0400
+            defaultMode: 0440
