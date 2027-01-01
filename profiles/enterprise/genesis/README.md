@@ -88,3 +88,18 @@ Other keys remain registered. Removing the last key disables that client.
 A cleanup failure names affected clients and requires retry under the same
 network lock. This path does not create revocations, schedule pruning, or
 issue replacements. The caller must persist signed revocations first.
+
+### Private admin transport
+
+Call `registerPrivate(settings, paths, revocations, admin)` from `admin.mjs`
+inside the deployment network under the network lock. Provide an independent
+admin configuration with the private Keycloak `origin` (no trailing slash),
+master-realm reconciler `clientId`, `kid`, and mounted `keyFile` in the service
+key wire format. Keep this credential separate from the delegate and services.
+HTTPS is the default. Set `allowPrivateHttp` only for isolated internal HTTP
+deployments. The configured origin must serve discovery and the Admin API.
+
+Discovery must report the pinned issuer before registration. The transport
+uses a fresh short-lived ES384 assertion for each run, rejects redirects,
+and keeps the resulting token in memory. CI checks the signed requests with
+a disposable transport fixture. No live registration is enabled here.

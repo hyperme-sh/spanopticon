@@ -1,3 +1,4 @@
+import { checkAdmin } from './admin-fixture.mjs';
 import { checkRegistration } from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
@@ -20,6 +21,7 @@ export async function checkServices(directory, pins, genesis) {
   assert.throws(() => serviceState('create', settings, paths, status), /EEXIST/);
   assert.deepEqual(reuse(), certs);
   await checkRegistration(settings, paths, status, certs);
+  await checkAdmin(settings, paths, status);
   const records = read(paths.state, true);
   const key = loadServiceKey(records[0].privateKey, 'API_PRIVATE_KEY');
   const jwk = JSON.stringify(key.export({ format: 'jwk' }));
