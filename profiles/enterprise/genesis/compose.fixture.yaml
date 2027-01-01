@@ -1,0 +1,12 @@
+services:
+  fixture:
+    image: ${GENESIS_IMAGE}
+    user: "${GENESIS_UID}:${GENESIS_GID}"
+    read_only: true
+    entrypoint: ["node", "/fixture.mjs", "serve"]
+    volumes:
+      - ${SERVICE_CONFIG}:/config:ro
+      - ${SERVICE_FIXTURE}:/fixture.mjs:ro
+networks:
+  default:
+    internal: true

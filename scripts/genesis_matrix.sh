@@ -27,6 +27,7 @@ for source in generated frozen operator wallet; do
   node "$root/app/fixture.mjs" "$dir" check
   if [[ $mode == compose ]]; then
     docker compose -f "$src/compose.yaml" -p "enterprise-genesis-$source" run --rm reconciler
+    if [[ $source == generated ]]; then bash scripts/service_delivery.sh "$dir" "$root/app/compose-fixture.mjs"; fi
   else
     ns="genesis-$source"
     kubectl create namespace "$ns"

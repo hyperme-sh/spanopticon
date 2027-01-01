@@ -105,3 +105,27 @@ Discovery must report the pinned issuer before registration. The transport
 uses a fresh short-lived ES384 assertion for each run, rejects redirects,
 and keeps the resulting token in memory. CI checks the signed requests with
 a disposable transport fixture. No live registration is enabled here.
+
+### Compose service delivery
+
+Use `compose.services.yaml` in the private Keycloak Compose project. In
+addition to the genesis variables, provide these operator-owned paths.
+
+* `SERVICE_CONFIG` contains `services.json` (rendered settings), `admin.json`
+  (private origin, client ID and key ID), and `revocations.json` (current
+  revoked key and delegate ID arrays).
+* `RECONCILER_ADMIN_KEY` is the dedicated master-realm credential file.
+* `SERVICE_PRIVATE` is one persistent mode-0700 directory per network,
+  shared by every reconciler run. A file lock serializes registration
+  and delivery. Use a local filesystem supporting flock.
+* `SERVICE_DELIVERY` is a distinct mode-0700 directory for generated env
+  files. Include only the matching `<name>.env` after that service's regular
+  configuration. Keep both directories outside build contexts and diagnostics.
+
+Start Keycloak first. Run the one-shot service-reconciler with
+`SERVICE_ACTION=create` only on first install. Subsequent runs default to
+reuse, including recovery after an Admin API failure with persisted keys.
+Load the consuming Compose configuration only after successful reconciliation,
+since Compose reads env files before container startup. This overlay does
+not automatically change existing service definitions. The isolated CI
+fixture overlay exercises delivery without a real realm.
