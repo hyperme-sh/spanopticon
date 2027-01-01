@@ -40,6 +40,7 @@ export async function checkRegistration(settings, paths, status, certificates) {
     assert.equal(client.clientAuthenticatorType, 'client-jwt');
   }
   const [first, second] = registry.values();
+  const initial = structuredClone([first, second]);
   first.authorizationServicesEnabled = true;
   first.attributes.custom = 'preserve';
   first.attributes['use.jwks.string'] = 'false';
@@ -81,4 +82,47 @@ export async function checkRegistration(settings, paths, status, certificates) {
   first.publicClient = true;
   await assert.rejects(run, /confidential service client/);
   assert.equal(writes, 3);
+
+  const reset = () => {
+    for (const client of structuredClone(initial)) registry.set(client.id, client);
+  };
+  const keys = client => JSON.parse(client.attributes['jwks.string']).keys;
+  const alpha = () => registry.get(first.id);
+  const beta = () => registry.get(second.id);
+  const [original] = keys(initial[0]);
+  const [replacement] = keys(initial[1]);
+  reset();
+  status.revokedKids = [certificates[0].kid];
+  alpha().attributes['jwks.string'] = JSON.stringify({ keys: [original, replacement] });
+  await assert.rejects(run, /service certificate/);
+  assert.deepEqual(keys(alpha()), [replacement]);
+  assert.equal(alpha().enabled, true);
+  assert.deepEqual(beta(), initial[1]);
+  const count = writes;
+  await assert.rejects(run, /service certificate/);
+  assert.equal(writes, count);
+
+  reset();
+  status.revokedKids = [];
+  status.revokedDelegateIds = [certificates[0].delegateKid];
+  alpha().authorizationServicesEnabled = true;
+  await assert.rejects(run, /service certificate/);
+  assert.equal(alpha().authorizationServicesEnabled, true);
+  for (const client of registry.values()) {
+    assert.equal(client.enabled, false);
+    assert.deepEqual(keys(client), []);
+  }
+  status.revokedDelegateIds = [];
+
+  reset();
+  const clock = Date.now;
+  try {
+    Date.now = () => certificates[0].notAfter * 1000;
+    await assert.rejects(run, /service certificate/);
+    assert.equal(alpha().enabled, false);
+    assert.deepEqual(keys(alpha()), []);
+  } finally {
+    Date.now = clock;
+  }
+  console.log('Verified expired and revoked Keycloak key removal');
 }

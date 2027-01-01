@@ -1,4 +1,5 @@
 import { requireField } from './common.mjs';
+import { retiredCertificates } from './retired.mjs';
 import { serviceState } from './service-state.mjs';
 
 function desired(certificate) {
@@ -12,20 +13,12 @@ function desired(certificate) {
   };
 }
 
-async function registerClient(request, clients, certificate) {
-  const { clientId } = certificate;
+const auth = { clientAuthenticatorType: 'client-jwt', publicClient: false };
+
+async function lookup(request, clients, clientId) {
   const matches = await request('GET', clients + '?clientId=' + encodeURIComponent(clientId));
   requireField(Array.isArray(matches) && matches.length <= 1, 'client lookup');
-  const attributes = desired(certificate);
-  const auth = { clientAuthenticatorType: 'client-jwt', publicClient: false };
-  if (!matches.length) {
-    await request('POST', clients, {
-      clientId, ...auth, attributes, protocol: 'openid-connect', enabled: true,
-      serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false,
-      implicitFlowEnabled: false,
-    });
-    return;
-  }
+  if (!matches.length) return null;
   const [match] = matches;
   requireField(match.clientId === clientId && /^[a-zA-Z0-9_-]+$/.test(match.id) &&
     typeof match.id === 'string', 'client lookup result');
@@ -34,7 +27,7 @@ async function registerClient(request, clients, certificate) {
   requireField(current.id === match.id && current.clientId === clientId &&
     current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
     current.standardFlowEnabled === false && current.implicitFlowEnabled === false &&
-    current.publicClient === false && current.enabled === true, 'enabled confidential service client');
+    current.publicClient === false && typeof current.enabled === 'boolean', 'enabled confidential service client');
   requireField(current.clientAuthenticatorType === auth.clientAuthenticatorType, 'existing authenticator');
   const previous = current.attributes ?? {};
   requireField(!Object.keys(previous).some(name => name.startsWith('x509.')), 'X.509 settings');
@@ -44,6 +37,40 @@ async function registerClient(request, clients, certificate) {
   // Uploaded credentials can be active when both JWKS modes are disabled.
   requireField(!Object.keys(previous).some(name =>
     name === 'jwt.credential' || name.startsWith('jwt.credential.')), 'uploaded client credentials');
+  return { current, path, previous };
+}
+
+async function removeKey(request, clients, { clientId, publicKey }) {
+  const found = await lookup(request, clients, clientId);
+  if (!found) return;
+  const { current, path, previous } = found;
+  const { keys } = JSON.parse(previous['jwks.string']);
+  requireField(Array.isArray(keys), 'existing public keys');
+  // A second kid for the same EC key must not leave the retired key usable.
+  const kept = keys.filter(key => key.kty !== publicKey.kty || key.crv !== publicKey.crv ||
+    key.x !== publicKey.x || key.y !== publicKey.y);
+  if (kept.length === keys.length) return;
+  await request('PUT', path, {
+    enabled: current.enabled && kept.length > 0,
+    authorizationServicesEnabled: current.authorizationServicesEnabled,
+    attributes: { ...previous, 'jwks.string': JSON.stringify({ keys: kept }) },
+  });
+}
+
+async function registerClient(request, clients, certificate) {
+  const { clientId } = certificate;
+  const found = await lookup(request, clients, clientId);
+  const attributes = desired(certificate);
+  if (!found) {
+    await request('POST', clients, {
+      clientId, ...auth, attributes, protocol: 'openid-connect', enabled: true,
+      serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false,
+      implicitFlowEnabled: false,
+    });
+    return;
+  }
+  const { current, path, previous } = found;
+  requireField(current.enabled, 'enabled confidential service client');
   if (Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
   // A different key set needs the rotation/revocation workflow, not bootstrap.
   requireField(previous['jwks.string'], 'existing inline service key');
@@ -66,7 +93,19 @@ export async function registerServices(request, settings, paths, revocations) {
   requireField(typeof realm === 'string' && /^[A-Za-z0-9_-]+$/.test(realm), 'realm');
   const discovery = await request('GET', '/realms/' + realm + '/.well-known/openid-configuration');
   requireField(discovery.issuer === issuer, 'Keycloak issuer');
-  const certificates = serviceState('reuse', settings, paths, revocations);
   const clients = '/admin/realms/' + realm + '/clients';
+  let certificates;
+  try {
+    certificates = serviceState('reuse', settings, paths, revocations);
+  } catch (error) {
+    const retired = retiredCertificates(settings, paths, revocations);
+    const failures = [];
+    for (const cert of retired) {
+      try { await removeKey(request, clients, cert); }
+      catch { failures.push(cert.clientId); }
+    }
+    requireField(!failures.length, 'Keycloak cleanup for ' + failures.join(', '));
+    throw error;
+  }
   for (const certificate of certificates) await registerClient(request, clients, certificate);
 }
