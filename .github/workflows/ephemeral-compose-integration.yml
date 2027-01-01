@@ -176,7 +176,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: hyperme-sh/conductor
-          ref: 1623f1c058ce8480d7df4ed6db4b7ec75367603d
+          ref: bd2c54cf074a1a33f22913ceae750da41f9ed21e
           path: candidates/conductor
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
