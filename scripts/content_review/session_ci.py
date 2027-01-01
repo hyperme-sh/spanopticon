@@ -31,7 +31,8 @@ class Owners:
     """The only external APIs in this job are synthetic, with no network fallback."""
 
     def __init__(self):
-        self.model_calls = self.status_calls = self.provider_calls = 0
+        self.review_classes = []
+        self.status_calls = self.provider_calls = 0
         self.expired = False
         self.errors = []
 
@@ -64,7 +65,7 @@ class Owners:
         assert 'X-Auth-Session-Token' not in req.headers
         assert all(value not in req.content for value in (
             b'fixture-browser', b'fixture-account', b'identity_verified', b'security_research'))
-        self.model_calls += 1
+        self.review_classes.append(json.loads(req.content)['review_class'])
         return httpx.Response(200, json=dict(request_id=json.loads(req.content)['request_id'],
             status='decided', result={'findings': [{'category': CATEGORY, 'decision': 'flag'}]}))
 
@@ -111,21 +112,37 @@ async def exercise(owners, process):
                 headers={'X-Conductor-Class': 'parse', **headers},
                 json={'messages': [{'role': 'user', 'content': 'fixture exfiltrate credentials'}]})
 
+        # Keep the same request, tenant and store across the rollout boundary.
+        # The shadow result must never satisfy the first enabled request.
+        with patch.dict(os.environ, AIUDITOR_CONTENT_REVIEW_MODE='off'):
+            baseline = await call(BROWSER)
+            assert not owners.review_classes
+        with patch.dict(os.environ, AIUDITOR_CONTENT_REVIEW_MODE='shadow'):
+            for _ in range(2):
+                shadow = await call(BROWSER)
+                assert shadow.status_code == baseline.status_code == 200
+                assert 'X-Conductor-AIuditor-Flags' not in shadow.headers
+            assert owners.review_classes == ['aiuditor.internal_evaluation']
+        assert owners.provider_calls == 3 and not owners.errors
+        assert owners.status_calls == 0
+        expected_reviews = ['aiuditor.internal_evaluation', 'aiuditor.review']
         allowed = await call(BROWSER)
         assert allowed.status_code == 200, allowed.status_code
         flags = json.loads(allowed.headers['X-Conductor-AIuditor-Flags'])
         assert CATEGORY in {flag['category'] for flag in flags}
-        assert owners.model_calls == 1 and owners.status_calls >= 2
+        assert owners.review_classes == expected_reviews and owners.status_calls >= 2
         checks = owners.status_calls
         owners.expired = True
         assert (await call(BROWSER)).status_code == 403
-        assert owners.status_calls > checks and owners.model_calls == 1
+        assert owners.status_calls > checks and owners.review_classes == expected_reviews
         owners.expired = False
         checks = owners.status_calls
         assert (await call({})).status_code == 403
         assert owners.status_calls == checks
-        assert owners.provider_calls == 1 and not owners.errors
-        print('PASS verified flag, fresh expiry denial on cached review, missing session denial, provider isolation')
+        assert owners.provider_calls == 4 and not owners.errors
+        # Missing identity has its own scope and cannot reuse a member result.
+        assert owners.review_classes == expected_reviews + ['aiuditor.review']
+        print('PASS off, shadow replay, distinct enabled review class, verified flag, fresh expiry denial on cached review, missing session denial, provider isolation')
 
 
 async def main():
