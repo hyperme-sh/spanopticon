@@ -18,6 +18,8 @@ for source in generated operator wallet; do
   echo "Genesis: $mode / $source"
   dir="$root/$source"
   mkdir "$dir"
+  export GENESIS_NETWORK="example.$source" GENESIS_BACKUP="$dir/offline" GENESIS_RECOVERY_BACKUP="$dir/recovery"
+  export GENESIS_WALLET_SIGNER="$dir/sign" GENESIS_FIXTURE="$root/app/fixture.mjs"
   node "$root/app/fixture.mjs" "$dir" "$source"
   export GENESIS_STATE="$dir/state" GENESIS_PINS="$dir/pins.json"
   node "$root/app/bootstrap.mjs" create "$dir/settings.json" "$GENESIS_STATE" "$GENESIS_PINS"
