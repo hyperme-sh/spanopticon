@@ -1,4 +1,5 @@
 // Disposable CI signer and checks. This file is never copied into the verifier image.
+import { checkServices } from './service-fixture.mjs';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, cpSync, renameSync, chmodSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -29,6 +30,7 @@ if (source === 'sign') {
   const run = (action, directory = state, pinFile = pins) => spawnSync(process.execPath,
     [join(dirname(thisFile), 'bootstrap.mjs'), action, settings, directory, pinFile], { encoding: 'utf8' });
   const record = read(state + '/public/genesis.json', true);
+  checkServices(state, pins, record);
   assert.equal(record.root.source, row.source ?? "generated");
   assert.equal(record.recoveryMethod, row.recoveryMethod);
   if (sourceIsGenerated(row)) assert.deepEqual(publicJwk(privateKey(backup + '/root.pem')), record.root.publicKey);

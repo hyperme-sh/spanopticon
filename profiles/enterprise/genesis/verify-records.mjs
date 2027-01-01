@@ -2,7 +2,7 @@ import { isDeepStrictEqual as equal } from 'node:util';
 import { createHm044DelegateState, verifyHm044Genesis, verifyWalletGenesis, verifyServiceDelegate } from 'sociacl-ids';
 import { read, requireField, publicJwk, privateKey } from './common.mjs';
 
-export function verify(directory, pinFile, keyFile) {
+export function verifiedContext(directory, pinFile, keyFile) {
   const pins = read(pinFile, true);
   const genesis = read(directory + '/genesis.json', true);
   const delegate = read(directory + '/delegate.json', true);
@@ -14,6 +14,11 @@ export function verify(directory, pinFile, keyFile) {
     && equal(genesis.root, pins.root), 'network pins');
   const admission = verifyServiceDelegate(genesis, delegate, createHm044DelegateState(), now, pins);
   requireField(admission.ok && admission.value.seq === pins.delegateSeq, 'delegate.json');
-  requireField(equal(publicJwk(privateKey(keyFile)), admission.value.delegatePublicKey), 'delegate.pem');
-  return pins.networkId;
+  const signer = privateKey(keyFile);
+  requireField(equal(publicJwk(signer), admission.value.delegatePublicKey), 'delegate.pem');
+  return { pins, genesis, delegate, signer };
+}
+
+export function verify(...args) {
+  return verifiedContext(...args).pins.networkId;
 }
