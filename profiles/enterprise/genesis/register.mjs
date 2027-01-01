@@ -88,7 +88,7 @@ async function registerClient(request, clients, certificate) {
 }
 
 // request is bound to one private Keycloak origin and rejects non-success responses.
-export async function registerServices(request, settings, paths, revocations) {
+export async function registerServices(request, settings, paths, revocations, action = 'reuse') {
   const { realm, issuer } = settings;
   requireField(typeof realm === 'string' && /^[A-Za-z0-9_-]+$/.test(realm), 'realm');
   const discovery = await request('GET', '/realms/' + realm + '/.well-known/openid-configuration');
@@ -96,8 +96,9 @@ export async function registerServices(request, settings, paths, revocations) {
   const clients = '/admin/realms/' + realm + '/clients';
   let certificates;
   try {
-    certificates = serviceState('reuse', settings, paths, revocations);
+    certificates = serviceState(action, settings, paths, revocations);
   } catch (error) {
+    if (action !== 'reuse') throw error;
     const retired = retiredCertificates(settings, paths, revocations);
     const failures = [];
     for (const cert of retired) {
@@ -108,4 +109,5 @@ export async function registerServices(request, settings, paths, revocations) {
     throw error;
   }
   for (const certificate of certificates) await registerClient(request, clients, certificate);
+  return certificates;
 }
