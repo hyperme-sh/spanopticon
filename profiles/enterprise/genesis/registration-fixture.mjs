@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { registerServices } from './register.mjs';
+
+export async function checkRegistration(settings, paths, status, certificates) {
+  const registry = new Map();
+  const clients = '/admin/realms/' + settings.realm + '/clients';
+  let issuer = settings.issuer;
+  let writes = 0;
+  const request = async (method, path, body) => {
+    if (path === '/realms/' + settings.realm + '/.well-known/openid-configuration') return { issuer };
+    if (method === 'GET' && path.startsWith(clients + '?clientId=')) {
+      const id = path.split('=')[1];
+      return registry.has(id) ? [{ id, clientId: id }] : [];
+    }
+    if (method === 'GET') return structuredClone(registry.get(path.slice(clients.length + 1)));
+    writes++;
+    if (method === 'POST') {
+      assert.equal(path, clients);
+      registry.set(body.clientId, { id: body.clientId, ...body });
+      return;
+    }
+    assert.equal(method, 'PUT');
+    const current = registry.get(path.slice(clients.length + 1));
+    assert.equal('protocolMappers' in body, false);
+    Object.assign(current, body);
+  };
+  const run = () => registerServices(request, settings, paths, status);
+  issuer = 'https://wrong.example';
+  await assert.rejects(run, /issuer/);
+  assert.equal(writes, 0);
+  issuer = settings.issuer;
+  await run();
+  assert.equal(writes, 2);
+  for (const cert of certificates) {
+    const client = registry.get(cert.clientId);
+    const { keys } = JSON.parse(client.attributes['jwks.string']);
+    assert.deepEqual(Object.keys(keys[0]).sort(), ['alg', 'crv', 'kid', 'kty', 'use', 'x', 'y']);
+    assert.equal(keys[0].kid, cert.kid);
+    assert.equal(client.clientAuthenticatorType, 'client-jwt');
+  }
+  const [first, second] = registry.values();
+  first.attributes.custom = 'preserve';
+  first.attributes['use.jwks.string'] = 'false';
+  first.protocolMappers = [{ name: 'existing' }];
+  await run();
+  assert.equal(first.attributes.custom, 'preserve');
+  assert.equal(first.attributes['use.jwks.string'], 'true');
+  assert.equal(first.protocolMappers[0].name, 'existing');
+  await run();
+  assert.equal(writes, 3);
+  first.attributes['jwks.string'] = second.attributes['jwks.string'];
+  await assert.rejects(run, /existing service key/);
+  first.publicClient = true;
+  await assert.rejects(run, /confidential service client/);
+  assert.equal(writes, 3);
+}

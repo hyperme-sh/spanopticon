@@ -1,0 +1,63 @@
+import { requireField } from './common.mjs';
+import { serviceState } from './service-state.mjs';
+
+function desired(certificate) {
+  const { kty, crv, x, y, alg, use } = certificate.publicKey;
+  const jwk = { kty, crv, kid: certificate.kid, alg, use, x, y };
+  return {
+    'use.jwks.url': 'false',
+    'use.jwks.string': 'true',
+    'token.endpoint.auth.signing.alg': 'ES384',
+    'jwks.string': JSON.stringify({ keys: [jwk] }),
+  };
+}
+
+async function registerClient(request, clients, certificate) {
+  const { clientId } = certificate;
+  const matches = await request('GET', clients + '?clientId=' + encodeURIComponent(clientId));
+  requireField(Array.isArray(matches) && matches.length <= 1, 'client lookup');
+  const attributes = desired(certificate);
+  const auth = { clientAuthenticatorType: 'client-jwt', publicClient: false };
+  if (!matches.length) {
+    await request('POST', clients, {
+      clientId, ...auth, attributes, protocol: 'openid-connect', enabled: true,
+      serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false,
+      implicitFlowEnabled: false,
+    });
+    return;
+  }
+  const [match] = matches;
+  requireField(match.clientId === clientId && /^[a-zA-Z0-9_-]+$/.test(match.id) &&
+    typeof match.id === 'string', 'client lookup result');
+  const path = clients + '/' + match.id;
+  const current = await request('GET', path);
+  requireField(current.id === match.id && current.clientId === clientId &&
+    current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
+    current.publicClient === false && current.enabled === true, 'enabled confidential service client');
+  const previous = current.attributes ?? {};
+  if (current.clientAuthenticatorType === auth.clientAuthenticatorType &&
+      Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
+  // A different key set needs the rotation/revocation workflow, not bootstrap.
+  if (previous['jwks.string']) {
+    let keys;
+    try { keys = JSON.parse(previous['jwks.string']).keys; }
+    catch { throw new Error('Invalid existing public key set'); }
+    const [wanted] = JSON.parse(attributes['jwks.string']).keys;
+    requireField(Array.isArray(keys) && keys.length === 1 &&
+      Object.entries(wanted).every(([k, v]) => keys[0]?.[k] === v), 'existing service key');
+  }
+  await request('PUT', path, {
+    ...auth, attributes: { ...previous, ...attributes },
+  });
+}
+
+// request is bound to one private Keycloak origin and rejects non-success responses.
+export async function registerServices(request, settings, paths, revocations) {
+  const { realm, issuer } = settings;
+  requireField(typeof realm === 'string' && /^[A-Za-z0-9_-]+$/.test(realm), 'realm');
+  const discovery = await request('GET', '/realms/' + realm + '/.well-known/openid-configuration');
+  requireField(discovery.issuer === issuer, 'Keycloak issuer');
+  const certificates = serviceState('reuse', settings, paths, revocations);
+  const clients = '/admin/realms/' + realm + '/clients';
+  for (const certificate of certificates) await registerClient(request, clients, certificate);
+}
