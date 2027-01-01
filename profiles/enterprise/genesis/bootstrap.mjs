@@ -2,20 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import { mkdirSync, realpathSync, existsSync } from 'node:fs';
 import { resolve, dirname, sep } from 'node:path';
-import { p384 } from '@noble/curves/nist.js';
+import { signEs384 } from './sign.mjs';
 import { canonicalJsonWithoutSig, genesisNetworkIdFromValue } from 'sociacl-ids';
 import { generate, privateKey, publicJwk, pem, read, requireField, save } from './common.mjs';
 import { verify } from './verify-records.mjs';
 
 function signed(record, key) {
   const body = { ...record, alg: key ? 'ES384' : 'EIP-191' };
+  if (key) return signEs384(body, key);
   const canonical = canonicalJsonWithoutSig(body);
-  if (key) {
-    const scalar = Buffer.from(key.export({ format: 'jwk' }).d, 'base64url');
-    const signature = p384.sign(Buffer.concat([Buffer.from('hm044-es384-v1\n'), canonical]),
-      scalar, { prehash: true, lowS: true, format: 'compact' });
-    return { ...body, sig: Buffer.from(signature).toString('base64url') };
-  }
   const domain = record.kind === 'hm044-network-genesis'
     ? 'spanopticon-network-genesis/1' : 'spanopticon-network-delegate/1';
   const signer = requireField(process.env.GENESIS_WALLET_SIGNER, 'GENESIS_WALLET_SIGNER');

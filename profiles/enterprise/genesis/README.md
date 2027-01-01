@@ -48,3 +48,18 @@ helm upgrade --install "$RELEASE" chart -n "$NS" --set-string image="$GENESIS_IM
 The job checks the persisted identity on install and upgrade. Helm uninstall
 leaves the externally provisioned records and Secret in place. This slice
 covers creation and reuse. It does not rotate roots or register service keys.
+
+### Service certificate state
+
+The bundled `service-state.mjs` exports `serviceState(action, settings, paths, revocations)`.
+Pass the public settings rendered by Infra, the public record directory
+(`directory`), pin file (`pins`), delegate PEM path (`key`) and private state
+filename (`state`). Supply `revokedKids` and `revokedDelegateIds` arrays from
+the network's current revocation state. The caller owns the network lock.
+
+Use `create` only for a fresh inventory. It writes one exclusive mode-0600
+file containing certificates and base64 PKCS#8 keys in private reconciler
+storage. Never mount this file into a service. Use `reuse` on redeploy.
+The module verifies every service against its configured identity and
+returns public certificates only. Missing or inconsistent state stops reuse.
+This step does not contact Keycloak or deliver keys.

@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
+import { publicJwk, read, save } from './common.mjs';
+import { loadServiceKey } from './service-keys.mjs';
+import { serviceState } from './service-state.mjs';
+
+export function checkServices(directory, pins, genesis) {
+  const paths = { directory: directory + '/public', pins, key: directory + '/reconciler/delegate.pem',
+    state: directory + '/reconciler/services.json' };
+  const settings = { network: genesis.name, issuer: genesis.keycloakIssuer, realm: genesis.realm,
+    services: ['alpha', 'beta'].map(name => ({ name, clientId: name + '-api', keySetting: 'API_PRIVATE_KEY' })) };
+  const status = { revokedKids: [], revokedDelegateIds: [] };
+  const reuse = () => serviceState('reuse', settings, paths, status);
+  assert.throws(reuse, /services.json/);
+  const certs = serviceState('create', settings, paths, status);
+  assert.equal(statSync(paths.state).mode & 0o777, 0o600);
+  assert.notEqual(certs[0].kid, certs[1].kid);
+  assert.equal(certs[0].notAfter - certs[0].notBefore, 30 * 86400);
+  assert.throws(() => serviceState('create', settings, paths, status), /EEXIST/);
+  assert.deepEqual(reuse(), certs);
+  const records = read(paths.state, true);
+  const key = loadServiceKey(records[0].privateKey, 'API_PRIVATE_KEY');
+  const jwk = JSON.stringify(key.export({ format: 'jwk' }));
+  assert.deepEqual(publicJwk(loadServiceKey(' ' + jwk, 'API_PRIVATE_KEY')), certs[0].publicKey);
+  for (const value of [undefined, '', 'not-base64!', '{']) {
+    assert.throws(() => loadServiceKey(value, 'API_PRIVATE_KEY'), /API_PRIVATE_KEY/);
+  }
+  status.revokedKids = [certs[0].kid];
+  assert.throws(reuse, /service certificate/);
+  status.revokedKids = [];
+  status.revokedDelegateIds = [certs[0].delegateKid];
+  assert.throws(reuse, /service certificate/);
+  status.revokedDelegateIds = [];
+  assert.throws(() => serviceState('reuse', { ...settings, network: 'other' }, paths, status), /service network/);
+  records[0].privateKey = records[1].privateKey;
+  save(paths.state + '.swapped', records);
+  assert.throws(() => serviceState('reuse', settings, { ...paths, state: paths.state + '.swapped' }, status),
+    /service certificate/);
+  console.log('Verified service certificates and persisted key reuse');
+}
