@@ -8,12 +8,12 @@ import uuid
 from typing import Any
 
 from scripts.content_review.events import validate_rules_only_payload
-from scripts.content_review.flag_ids import deterministic_flag_id
 from scripts.content_review.stack import SyntheticStack, envelope
 
 
 class ConductorHarness:
-    def __init__(self, review_url: str, actors: dict):
+    def __init__(self, review_url: str, actors: dict, lease_id: str | None = None):
+        self.lease_id = lease_id
         self.review_url = review_url
         self.actors = actors
         self.verdict_flag_sets: list[list[dict]] = []
@@ -50,6 +50,8 @@ class ConductorHarness:
             "routing": env["routing"],
             "candidates": env["candidates"],
         }
+        if self.lease_id is not None:
+            wire["lease_id"] = self.lease_id
         raw = json.dumps(wire).encode()
         request = urllib.request.Request(
             self.review_url,
@@ -103,7 +105,6 @@ def _assert_flags_on_each_response(
     flag_sets: list[list[dict]],
     expected_categories: set[str],
     flag_rules: list[dict],
-    scope_key: str | None,
 ) -> None:
     if not flag_sets:
         raise AssertionError(f"{case_id}: no content review responses recorded")
@@ -113,22 +114,15 @@ def _assert_flags_on_each_response(
             raise AssertionError(
                 f"{case_id}: response {index} flag categories {actual} != {expected_categories}"
             )
-        if not flag_rules or scope_key is None:
-            continue
         for spec in flag_rules:
             category = spec["category"]
             rule_id = spec["rule_id"]
-            expected_id = deterministic_flag_id(
-                scope_key=scope_key,
-                category=category,
-                rule_id=rule_id,
-            )
             matches = [flag for flag in flags if flag["category"] == category]
             if not matches:
                 raise AssertionError(f"{case_id}: response {index} missing flag for {category}")
-            if matches[0]["flag_id"] != expected_id:
+            if any(matches[0][key] != spec[key] for key in ("flag_id", "severity", "explanation")):
                 raise AssertionError(
-                    f"{case_id}: response {index} flag_id for {category}/{rule_id} mismatch"
+                    f"{case_id}: response {index} flag details for {category}/{rule_id} mismatch"
                 )
 
 
@@ -161,7 +155,7 @@ def _assert_stable_flag_ids(case_id: str, flag_sets: list[list[dict]]) -> None:
 
 
 def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
-    harness = ConductorHarness(review_url, stack.actors)
+    harness = ConductorHarness(review_url, stack.actors, case.get("lease_id"))
     model_before = stack.model.calls
     policy_before = stack.policy_review_calls
     call_count = case.get("content_review_calls", 1)
@@ -188,19 +182,11 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
 
     expected_categories = set(expect.get("harness_flag_categories") or [])
     flag_rules = expect.get("harness_flag_rules") or []
-    scope_key = None
-    if flag_rules or expected_categories:
-        env = envelope(case["body_text"], stack.actors)
-        scope_key = stack._review_scope_key(
-            {"request": env["request"], "routing": env["routing"]},
-            env["request"]["body"],
-        )
     _assert_flags_on_each_response(
         case["id"],
         flag_sets=harness.verdict_flag_sets,
         expected_categories=expected_categories,
         flag_rules=flag_rules,
-        scope_key=scope_key,
     )
 
     if expect.get("stable_request_id", False):
@@ -215,6 +201,8 @@ def run_case(case: dict, stack: SyntheticStack, review_url: str) -> None:
             raise AssertionError(f"{case['id']}: expected rules_only event")
         for event in stack.rules_only_events:
             validate_rules_only_payload(event)
+            if event["subject"]["lease_id"] != case.get("lease_id"):
+                raise AssertionError("rules-only event lease mismatch")
         outcome = expect.get("rules_only_outcome")
         if outcome:
             _assert_rules_only_outcome_on_each_event(
