@@ -7,7 +7,8 @@ import { verifiedContext } from './verify-records.mjs';
 import { isDeepStrictEqual as equal } from 'node:util';
 
 export async function reconcile(action, settings, paths, revocations, admin, output, fetcher) {
-  verifiedContext(paths.directory, paths.pins, paths.key);
+  // Reuse must reach registration cleanup even when the delegate has expired.
+  if (action === 'create') verifiedContext(paths.directory, paths.pins, paths.key);
   for (const service of settings.services) {
     requireField(typeof service.name === 'string' &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(service.name), 'Compose service name');
