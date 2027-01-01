@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: s3r-ch/SociACL
-          ref: 2c60a0bca6816eff7111b3c15b6e004ace732b67
+          ref: 5ec2800f58021b67baa00bf510c90e4c1fc4a692
           path: candidates/genesis
           persist-credentials: false
       - run: |
