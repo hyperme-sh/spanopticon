@@ -72,7 +72,7 @@ private Keycloak origin. This function takes a method, relative path and
 optional JSON body and must reject failed requests. Registration checks
 discovery, revalidates the private inventory, then creates missing clients or
 updates only authentication settings and merged attributes. It refuses a
-different existing public key set, URL-backed keys, disabled clients and browser clients.
+different existing public key set, URL-backed keys, uploaded JWT credentials, disabled clients and browser clients.
 Updates preserve the existing Authorization Services setting.
 The disposable fixture uses an in-memory Admin API adapter. Real admin
 authentication and deployment wiring are separate steps.

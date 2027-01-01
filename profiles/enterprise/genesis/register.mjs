@@ -39,6 +39,9 @@ async function registerClient(request, clients, certificate) {
   // Keycloak gives URL-backed keys priority even when inline keys are present.
   requireField(String(previous['use.jwks.url'] ?? 'false').toLowerCase() === 'false',
     'URL-backed service keys');
+  // Uploaded credentials can be active when both JWKS modes are disabled.
+  requireField(!Object.keys(previous).some(name =>
+    name === 'jwt.credential' || name.startsWith('jwt.credential.')), 'uploaded client credentials');
   if (current.clientAuthenticatorType === auth.clientAuthenticatorType &&
       Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
   // A different key set needs the rotation/revocation workflow, not bootstrap.

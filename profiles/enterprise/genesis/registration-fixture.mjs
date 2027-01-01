@@ -61,6 +61,12 @@ export async function checkRegistration(settings, paths, status, certificates) {
   delete first.attributes['jwks.string'];
   await assert.rejects(run, /URL-backed/);
   first.attributes['use.jwks.url'] = 'false';
+  first.attributes['use.jwks.string'] = 'false';
+  for (const field of ['jwt.credential.certificate', 'jwt.credential.public.key']) {
+    first.attributes[field] = 'existing';
+    await assert.rejects(run, /uploaded client credentials/);
+    delete first.attributes[field];
+  }
   first.attributes['jwks.string'] = second.attributes['jwks.string'];
   await assert.rejects(run, /existing service key/);
   first.publicClient = true;
