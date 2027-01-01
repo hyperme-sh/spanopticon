@@ -36,6 +36,9 @@ async function registerClient(request, clients, certificate) {
     current.standardFlowEnabled === false && current.implicitFlowEnabled === false &&
     current.publicClient === false && current.enabled === true, 'enabled confidential service client');
   const previous = current.attributes ?? {};
+  // Keycloak gives URL-backed keys priority even when inline keys are present.
+  requireField(String(previous['use.jwks.url'] ?? 'false').toLowerCase() === 'false',
+    'URL-backed service keys');
   if (current.clientAuthenticatorType === auth.clientAuthenticatorType &&
       Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
   // A different key set needs the rotation/revocation workflow, not bootstrap.
@@ -49,6 +52,8 @@ async function registerClient(request, clients, certificate) {
   }
   await request('PUT', path, {
     ...auth, attributes: { ...previous, ...attributes },
+    // Keycloak treats omission on PUT as disabling the authorization resource server.
+    authorizationServicesEnabled: current.authorizationServicesEnabled,
   });
 }
 

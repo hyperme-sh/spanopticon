@@ -22,6 +22,7 @@ export async function checkRegistration(settings, paths, status, certificates) {
     assert.equal(method, 'PUT');
     const current = registry.get(path.slice(clients.length + 1));
     assert.equal('protocolMappers' in body, false);
+    current.authorizationServicesEnabled = body.authorizationServicesEnabled ?? false;
     Object.assign(current, body);
   };
   const run = () => registerServices(request, settings, paths, status);
@@ -39,10 +40,12 @@ export async function checkRegistration(settings, paths, status, certificates) {
     assert.equal(client.clientAuthenticatorType, 'client-jwt');
   }
   const [first, second] = registry.values();
+  first.authorizationServicesEnabled = true;
   first.attributes.custom = 'preserve';
   first.attributes['use.jwks.string'] = 'false';
   first.protocolMappers = [{ name: 'existing' }];
   await run();
+  assert.equal(first.authorizationServicesEnabled, true);
   assert.equal(first.attributes.custom, 'preserve');
   assert.equal(first.attributes['use.jwks.string'], 'true');
   assert.equal(first.protocolMappers[0].name, 'existing');
@@ -53,6 +56,11 @@ export async function checkRegistration(settings, paths, status, certificates) {
     await assert.rejects(run, /confidential service client/);
     first[flow] = false;
   }
+  first.attributes['use.jwks.url'] = 'true';
+  await assert.rejects(run, /URL-backed/);
+  delete first.attributes['jwks.string'];
+  await assert.rejects(run, /URL-backed/);
+  first.attributes['use.jwks.url'] = 'false';
   first.attributes['jwks.string'] = second.attributes['jwks.string'];
   await assert.rejects(run, /existing service key/);
   first.publicClient = true;
