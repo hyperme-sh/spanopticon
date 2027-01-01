@@ -111,28 +111,28 @@ python3 -m unittest tests.test_content_review_integration -v
 
 `Validate templates` runs the unittest module; it does not contact TEST or production.
 
-## TEST Compose (later)
+## TEST Compose
 
-When [hyperme-sh/aiuditor#171](https://github.com/hyperme-sh/aiuditor/issues/171) and
-[hyperme-sh/conductor#156](https://github.com/hyperme-sh/conductor/issues/156) are on
-`main`, add an Infra TEST probe named `aiuditor-content-review` and register the
-suite in `scripts/spanopticon_integration/run.py`. Until then, the suite name lives
-in `scripts/content_review/targets.py` only and is **omitted** from
-`scripts/test_vm_nightly/targets.py` `SUITE_NAMES` so nightly does not fail.
+[The deployment scenario](https://github.com/hyperme-sh/spanopticon/issues/393)
+requires real owner services and the Infra TEST probe. Keep
+`aiuditor-content-review` out of the scheduled suite while Verification is
+staged. A healthy staged container cannot answer platform-status requests.
 
-Expected probe coverage tokens (proposed):
+The deployed check must correlate fresh synthetic requests with the Plane
+review journal. Confirm one internal evaluation for two shadow calls, then
+a separate customer review after enabling flags. Verify permission expiry
+on a reused result and missing-session denial. Check that no extra model
+attempt is billed for replay. Never include browser headers or prompt text
+in the journal or CI output.
 
-- `flags-forwarded`
-- `body-reuse-verified`
-- `csam-block-verified`
-- `rules-only-verified`
+## Ephemeral cross-service job
 
-## Ephemeral cross-service job (optional)
-
-Dispatch **Ephemeral Compose integration** with `content_review` enabled. Today this
-runs the synthetic qualification command; pinned service images are not wired yet.
-
-**Service baseline:** AIuditor main (29965e4c) with the review class update from #188.
-Conductor harness behavior is on [`conductor` `main`](https://github.com/hyperme-sh/conductor/tree/main) (`5f955b3f`).
-Do not add
-the suite to TEST nightly until real services and a probe exist on `main`.
+Dispatch **Ephemeral Compose integration** with `content_review` enabled.
+The synthetic scenarios run alongside a loopback Conductor binary and
+AIuditor router. The latter uses isolated Auth, Verification, model and
+provider fixtures. It sends the same request in off, shadow and enabled
+modes against the same store. Shadow preserves the off response status,
+suppresses flags and uses the internal evaluation class. The first enabled
+call must use the customer review class. The job also verifies expiry on a
+cache hit and denial without a session. This checks class selection before
+billing. Live Plane charges still require the deployed check.
