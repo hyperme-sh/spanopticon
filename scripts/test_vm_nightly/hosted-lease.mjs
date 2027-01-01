@@ -119,18 +119,18 @@ export async function gatewayResponse(request, lease) {
 }
 
 // The owner keeps run-scoped cleanup handles, including interrupted checkouts.
-export function leaseRun(owner) {
+export function leaseRun(owner, session = owner) {
   const path = "/api/v1/hypermesh/";
-  const read = id => owner.plane("GET", path + "leases/" + encodeURIComponent(id));
+  const read = id => session.plane("GET", path + "leases/" + encodeURIComponent(id));
   return {
     async signInFreshRenter() {
       const actor = await owner.createFreshRenter();
       await portalLogin(owner.page, owner.config.portal, actor);
-      return owner.verifyRenterSession(actor);
+      return session.verifyRenterSession(actor);
     },
     async findModel(renter, target = owner.config.target) {
-      const catalog = await owner.plane("GET", path + "catalog");
-      const hosts = await owner.plane("GET", path + "renter/hosts?catalog_id=" +
+      const catalog = await session.plane("GET", path + "catalog");
+      const hosts = await session.plane("GET", path + "renter/hosts?catalog_id=" +
         encodeURIComponent(target.model));
       requireResult(await owner.enrolledLabHost(renter, target.hostId) === true);
       const entry = admit(catalog, hosts, target);
@@ -155,7 +155,7 @@ export function leaseRun(owner) {
         if (row.status === "ended") return true;
         requireResult(row.status === "active" && Number.isFinite(Date.parse(row.activated_at)));
         if (Date.now() >= Date.parse(row.activated_at) + 3600000) {
-          await owner.plane("POST", path + "leases/" + encodeURIComponent(lease.id) + "/complete");
+          await session.plane("POST", path + "leases/" + encodeURIComponent(lease.id) + "/complete");
           return waitForLease(read, lease, "ended", 12);
         }
         await sleep(10000);
@@ -166,7 +166,7 @@ export function leaseRun(owner) {
     gatewayAdmission: lease => owner.gatewayAdmission(lease),
     hostExecution: (leaseId, requestId) => owner.hostExecution(leaseId, requestId),
     async records(lease, response) {
-      const row = await owner.plane("GET", path + "leases/" + encodeURIComponent(lease.id) + "/payment");
+      const row = await session.plane("GET", path + "leases/" + encodeURIComponent(lease.id) + "/payment");
       requireResult(lease.billingId && lease.renterId && lease.tenantId &&
         row.billing_record_id === lease.billingId && row.renter_user_id === lease.renterId &&
         row.tenant_id === lease.tenantId && row.id === lease.id && row.device_id === lease.hostId &&
@@ -176,7 +176,7 @@ export function leaseRun(owner) {
       return owner.records(lease, response);
     },
     cleanupLease: () => owner.cleanupLease(),
-    cleanupRenter: () => owner.cleanupRenter(),
+    cleanupRenter: () => session.cleanupRenter(),
   };
 }
 
