@@ -122,7 +122,7 @@ The deployed check must correlate fresh synthetic requests with the Plane
 review journal. Confirm one internal evaluation for two shadow calls, then
 a separate customer review after enabling flags. Verify permission expiry
 on a reused result and missing-session denial. Check that no extra model
-attempt is billed for replay. Never include browser headers or prompt text
+attempt is billed for same-member replay. A missing session uses a separate scope. Never include browser headers or prompt text
 in the journal or CI output.
 
 ## Ephemeral cross-service job

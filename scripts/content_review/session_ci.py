@@ -140,7 +140,8 @@ async def exercise(owners, process):
         assert (await call({})).status_code == 403
         assert owners.status_calls == checks
         assert owners.provider_calls == 4 and not owners.errors
-        assert owners.review_classes == expected_reviews
+        # Missing identity has its own scope and cannot reuse a member result.
+        assert owners.review_classes == expected_reviews + ['aiuditor.review']
         print('PASS off, shadow replay, distinct enabled review class, verified flag, fresh expiry denial on cached review, missing session denial, provider isolation')
 
 
