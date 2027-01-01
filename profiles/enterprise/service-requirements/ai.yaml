@@ -50,3 +50,20 @@ requirements:
     required: false
     purpose: Expected JWT azp/client_id for AIuditor calls to POST /internal/v1/reviews.
     notes: Defaults to aiuditor-service when unset.
+  - name: AI_CONDUCTOR_CLIENT_ID
+    delivery: environment
+    required: false
+    purpose: Distinct service identity for Conductor model review decisions.
+  - name: AIUDITOR_URL
+    delivery: environment
+    required: false
+    purpose: AIuditor origin for deterministic policy checks before decisions.
+  - name: AIUDITOR_AI_SERVICE_READER_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate ai-service to AIuditor for deterministic policy reads.
+    notes: Supply the dedicated reader credential through the private deployment environment.
+  - name: AI_PRICING_CLIENT_ID
+    delivery: environment
+    required: false
+    purpose: Separate Pricing service identity for background pricing advice.

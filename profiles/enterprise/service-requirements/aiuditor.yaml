@@ -35,3 +35,8 @@ requirements:
     delivery: environment
     required: true
     purpose: Verify tenant sessions with the same JWT secret as the issuer.
+  - name: AIUDITOR_AI_SERVICE_READER_TOKEN
+    delivery: environment
+    required: false
+    purpose: Authenticate ai-service to AIuditor for deterministic policy reads.
+    notes: Supply the dedicated reader credential through the private deployment environment.

@@ -12,3 +12,9 @@ requirements:
     delivery: environment
     required: true
     purpose: Supply the server startup credential in pricing.env.
+
+  - name: PRICING_AI_SERVICE_URL
+    delivery: environment
+    required: false
+    purpose: AI service origin for optional background advice.
+    notes: Supply PRICING_AI_SERVICE_TOKEN through the private pricing environment.
