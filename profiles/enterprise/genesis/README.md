@@ -1,0 +1,50 @@
+# Enterprise network genesis
+
+Use Node 24 and a matching SociACL source release that contains the service
+mapping, wallet and recovery contracts. Run `bash build.sh /path/to/typescript/ids /new/app`.
+Build the verifier image from that output and set `GENESIS_IMAGE` to its
+release. Only the verifier belongs in the image.
+
+The operator supplies a settings file with `issuer`, `realm` and `networks`.
+Each entry has a case-sensitive `name`, `source` (default `generated`) and
+`recoveryMethod`. Per-network issuer and realm override the shared values.
+Use an independent state directory and pin file per network and environment.
+Set `GENESIS_NETWORK` to the selected name. Use a fresh directory on offline
+media for `GENESIS_BACKUP`. For `offline-es384`, select a separate offline
+directory in `GENESIS_RECOVERY_BACKUP`. The freeze-only policy is
+`freeze-until-out-of-band-proof`.
+
+* Generated roots write a PKCS#8 backup once. Only the recovery public JWK
+  goes into genesis when offline recovery is enabled.
+* For `operator`, supply `pem` and optionally `chain` paths, leaf first.
+  The signing key stays with the operator.
+* For `wallet`, supply an EIP-55 `address` and set `GENESIS_WALLET_SIGNER`
+  to an executable that accepts the exact message bytes on stdin and prints
+  its 0x-prefixed personal_sign signature. No real wallet is needed in CI.
+
+For explicit creation run
+`node /new/app/bootstrap.mjs create "$SETTINGS" "$GENESIS_STATE" "$GENESIS_PINS"`.
+Keep the pin file outside the state directory. After creation disconnect
+the offline directories. Back up state securely including the private
+reconciler directory. For redeploy or after restoring state use
+`node /new/app/bootstrap.mjs reuse "$SETTINGS" "$GENESIS_STATE" "$GENESIS_PINS"`.
+This reads existing records and checks the deployment pins without signing
+or generating keys. Recover missing files from backup before continuing.
+After interrupted creation preserve the partial files for operator recovery.
+
+For Compose export `GENESIS_UID=$(id -u)` and `GENESIS_GID=$(id -g)` as the state owner.
+For Compose run `docker compose -f compose.yaml run --rm reconciler` with
+the image, state and pin variables exported. For Helm provision the
+namespace-local Secret and ConfigMap independently of the release, using
+a pin file named `pins.json`. Only the reconciler mounts the Secret.
+
+```sh
+kubectl -n "$NS" create secret generic "$DELEGATE_SECRET" --from-file="$GENESIS_STATE/reconciler/delegate.pem"
+kubectl -n "$NS" create configmap "$PUBLIC_CONFIG" --from-file="$GENESIS_STATE/public" --from-file="pins.json=$GENESIS_PINS"
+helm upgrade --install "$RELEASE" chart -n "$NS" --set-string image="$GENESIS_IMAGE" \
+  --set-string delegateSecret="$DELEGATE_SECRET" --set-string publicConfigMap="$PUBLIC_CONFIG"
+```
+
+The job checks the persisted identity on install and upgrade. Helm uninstall
+leaves the externally provisioned records and Secret in place. This slice
+covers creation and reuse. It does not rotate roots or register service keys.

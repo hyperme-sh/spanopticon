@@ -1,0 +1,11 @@
+services:
+  reconciler:
+    image: ${GENESIS_IMAGE:?provide the verification image}
+    user: "${GENESIS_UID:?state owner uid}:${GENESIS_GID:?state owner gid}"
+    network_mode: none
+    read_only: true
+    volumes:
+      - ${GENESIS_STATE:?provide the persistent state directory}/public/genesis.json:/network/genesis.json:ro
+      - ${GENESIS_STATE}/public/delegate.json:/network/delegate.json:ro
+      - ${GENESIS_PINS:?provide deployment pins}:/network/pins.json:ro
+      - ${GENESIS_STATE}/reconciler/delegate.pem:/reconciler/delegate.pem:ro

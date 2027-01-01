@@ -1,0 +1,34 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-reconciler
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: reconciler
+          image: {{ required "image" .Values.image | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - {name: public, mountPath: /network, readOnly: true}
+            - {name: delegate, mountPath: /reconciler, readOnly: true}
+      volumes:
+        - name: public
+          configMap:
+            name: {{ .Values.publicConfigMap | quote }}
+        - name: delegate
+          secret:
+            secretName: {{ .Values.delegateSecret | quote }}
+            defaultMode: 0440

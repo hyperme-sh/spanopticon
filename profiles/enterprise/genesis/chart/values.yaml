@@ -1,0 +1,3 @@
+image: ""
+publicConfigMap: network-genesis
+delegateSecret: service-delegate

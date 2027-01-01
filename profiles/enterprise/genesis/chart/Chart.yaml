@@ -1,0 +1,4 @@
+apiVersion: v2
+name: network-genesis
+version: 0.1.0
+description: Verify operator-created trust records before reconciling service keys
