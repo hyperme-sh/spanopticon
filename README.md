@@ -89,3 +89,11 @@ identity and consumer fixtures are separate from the VM probe transport.
 
 The TEST publisher keeps existing version tags. It fills a missing ACR version
 and updates both `latest` aliases from the checked build archived by this run.
+
+### Lab controller compatibility
+
+The manual Isolated lab controller compatibility workflow exercises Plane
+main through its in-process HTTP router with ephemeral Ed25519, P-384 and
+ML-DSA keys. It checks observation, first-start eligibility, replay after
+a heartbeat and release. It substitutes synthetic owner, storage and
+capacity fixtures. It cannot establish live readiness or host activation.
