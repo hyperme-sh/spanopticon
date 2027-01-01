@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       content_review:
-        description: Run synthetic Conductor → AIuditor content review qualification
+        description: Run synthetic and isolated Conductor → AIuditor content review qualification
         type: boolean
         default: false
       squad_scale:
@@ -164,3 +164,54 @@ jobs:
           persist-credentials: false
       - name: Run synthetic Conductor → AIuditor content review scenario
         run: python3 -m scripts.content_review.qualify
+
+  review-session:
+    if: github.event_name == 'workflow_dispatch' && inputs.content_review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hyperme-sh/conductor
+          ref: bd2c54cf074a1a33f22913ceae750da41f9ed21e
+          path: candidates/conductor
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: hyperme-sh/aiuditor
+          ref: db33d5d57efac52eea3d6b8025ecab1a30dd85c0
+          path: candidates/aiuditor
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: candidates/conductor/go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.11.26'
+          python-version: '3.13'
+      - name: Build Conductor and install AIuditor with verified dependency wheels
+        run: |
+          set -euo pipefail
+          (cd candidates/conductor && go build -o ../client ./cmd/conductor)
+          cd candidates/aiuditor
+          python3 scripts/verify_dependency_fixtures.py "$PWD" > ../wheels
+          mapfile -t wheels < ../wheels
+          options=()
+          for name in controlplane-{api,core,db,events,identity,legacy-auth-bridge,tenancy} operator-ban-store; do
+            options+=(--no-install-package "$name")
+          done
+          uv sync --frozen --python 3.13 "${options[@]}"
+          uv pip install --no-config --no-deps --reinstall "${wheels[@]}"
+      - name: Verify gated review and recheck permission on cached responses
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p candidates/run/notes
+          cd candidates/run
+          openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=localhost \
+            -addext subjectAltName=IP:127.0.0.1 -keyout key.pem -out cert.pem
+          ../aiuditor/.venv/bin/python ../../scripts/content_review/session_ci.py
