@@ -34,7 +34,7 @@ export async function checkRegistration(settings, paths, status, certificates) {
   for (const cert of certificates) {
     const client = registry.get(cert.clientId);
     const { keys } = JSON.parse(client.attributes['jwks.string']);
-    assert.deepEqual(Object.keys(keys[0]).sort(), ['alg', 'crv', 'kid', 'kty', 'use', 'x', 'y']);
+    assert.deepEqual(Object.keys(keys[0]).sort((a, b) => a.localeCompare(b)), ['alg', 'crv', 'kid', 'kty', 'use', 'x', 'y']);
     assert.equal(keys[0].kid, cert.kid);
     assert.equal(client.clientAuthenticatorType, 'client-jwt');
   }
@@ -48,6 +48,11 @@ export async function checkRegistration(settings, paths, status, certificates) {
   assert.equal(first.protocolMappers[0].name, 'existing');
   await run();
   assert.equal(writes, 3);
+  for (const flow of ['standardFlowEnabled', 'implicitFlowEnabled']) {
+    first[flow] = true;
+    await assert.rejects(run, /confidential service client/);
+    first[flow] = false;
+  }
   first.attributes['jwks.string'] = second.attributes['jwks.string'];
   await assert.rejects(run, /existing service key/);
   first.publicClient = true;

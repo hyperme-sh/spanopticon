@@ -33,6 +33,7 @@ async function registerClient(request, clients, certificate) {
   const current = await request('GET', path);
   requireField(current.id === match.id && current.clientId === clientId &&
     current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
+    current.standardFlowEnabled === false && current.implicitFlowEnabled === false &&
     current.publicClient === false && current.enabled === true, 'enabled confidential service client');
   const previous = current.attributes ?? {};
   if (current.clientAuthenticatorType === auth.clientAuthenticatorType &&
