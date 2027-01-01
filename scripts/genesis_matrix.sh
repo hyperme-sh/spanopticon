@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Disposable integration only. No external wallet, service account or hosted environment.
+set -euo pipefail
+umask 077
+mode=${1:?compose or helm}
+cluster=${2:-}
+root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
+src=$PWD/profiles/enterprise/genesis
+image="genesis-check:${GITHUB_RUN_ID:-ephemeral}"
+export GENESIS_IMAGE=$image
+bash "$src/build.sh" "$PWD/candidates/genesis/typescript/ids" "$root/app"
+docker build -q -t "$image" "$root/app"
+if [[ $mode == helm ]]; then
+  kind load docker-image "$image" --name "${cluster:?}"
+fi
+for source in generated operator wallet; do
+  echo "Genesis: $mode / $source"
+  dir="$root/$source"
+  mkdir "$dir"
+  node "$root/app/fixture.mjs" "$dir" "$source"
+  export GENESIS_STATE="$dir/state" GENESIS_PINS="$dir/pins.json"
+  node "$root/app/bootstrap.mjs" create "$dir/settings.json" "$GENESIS_STATE" "$GENESIS_PINS"
+  node "$root/app/fixture.mjs" "$dir" check
+  if [[ $mode == compose ]]; then
+    docker compose -f "$src/compose.yaml" -p "enterprise-genesis-$source" run --rm reconciler
+  else
+    ns="genesis-$source"
+    kubectl create namespace "$ns"
+    kubectl -n "$ns" create secret generic service-delegate --from-file="$GENESIS_STATE/reconciler/delegate.pem"
+    kubectl -n "$ns" create configmap network-genesis --from-file="$GENESIS_STATE/public" --from-file="$GENESIS_PINS"
+    for pass in install upgrade; do
+      helm upgrade --install trust "$src/chart" -n "$ns" --set-string image="$image" --wait --timeout 2m
+    done
+    helm uninstall trust -n "$ns"
+    kubectl -n "$ns" get secret service-delegate -o name
+    kubectl delete namespace "$ns" --wait=false
+  fi
+done

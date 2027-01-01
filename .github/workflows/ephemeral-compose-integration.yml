@@ -36,6 +36,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: s3r-ch/SociACL
+          ref: 2c60a0bca6816eff7111b3c15b6e004ace732b67
+          path: candidates/genesis
+          persist-credentials: false
+      - run: bash scripts/genesis_matrix.sh compose
       - run: bash scripts/ephemeral_compose_integration.sh
       - name: Remove any leftover compose projects
         if: always()

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - profiles/enterprise/helm/**
+      - profiles/enterprise/genesis/**
       - profiles/minimum/**
       - verification/**
       - scripts/**
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - profiles/enterprise/helm/**
+      - profiles/enterprise/genesis/**
       - profiles/minimum/**
       - verification/**
       - scripts/**
@@ -25,6 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: s3r-ch/SociACL
+          ref: 2c60a0bca6816eff7111b3c15b6e004ace732b67
+          path: candidates/genesis
           persist-credentials: false
       - run: |
           python3 scripts/install_deployment_test_tools.py --output "$RUNNER_TEMP/helm-tools"

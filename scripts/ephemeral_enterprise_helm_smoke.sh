@@ -47,6 +47,7 @@ python3 scripts/ephemeral_enterprise_test_config.py \
   --issuer "$EPHEMERAL_ISSUER" \
   --database-url "$database_url"
 kind create cluster --name "$cluster" --image kindest/node:v1.37.0 --wait 120s
+bash scripts/genesis_matrix.sh helm "$cluster"
 kubectl create namespace enterprise
 for service in gateway; do
   kubectl create configmap "${service}-config" --from-env-file="$config_dir/${service}.env" -n enterprise
