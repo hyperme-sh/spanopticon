@@ -1,16 +1,41 @@
-# Scheduled startup consumer coverage
+# TEST startup consumer coverage
 
 Spanopticon owns the `startup-consumers` job in
 [`.github/workflows/startup-nightly.yml`](../.github/workflows/startup-nightly.yml).
-It runs on `main` only after an authorized VPN scheduler `workflow_dispatch` from
-**FyberLabs/infra** (this repository forbids `on.schedule`; see
-`scripts/check_workflow_triggers.py`). Do not dispatch that workflow manually from
-an agent session. Local tests in `tests/test_startup_consumer_contract.py` are
-protocol unit vectors with in-memory responses; they do not contact services.
+The VPN scheduler starts the full suite on main at 06:11 UTC. A separate
+manual dispatch runs the same three TEST jobs against the existing synthetic
+fixtures. Both paths use the restricted TEST runner group.
+
+## Run the full startup suite on demand
+
+In GitHub Actions, select **Startup nightly** on **main**, check **full_test**,
+leave **gateway_only** off and **scheduler_occurrence** empty, then run the workflow.
+The equivalent command is:
+
+```bash
+gh workflow run startup-nightly.yml -R hyperme-sh/spanopticon --ref main -f full_test=true
+```
+
+The run appears as `external:full-test`. Check startup identity, startup
+consumers and the Portal Keycloak browser job. GitHub **Re-run jobs** works
+on this manual run. Failures stay visible on the run and do not file a
+scheduled failure issue. A manual dispatch does not cancel a running nightly.
+
+The consumers need both live Gateway leases. Outside the automatic grant
+hour, if the leases are missing, use the existing Infra preparation described
+under **On-demand TEST Gateway qualification** below. Wait for both leases
+to become active before running the full suite. The suite never creates
+leases or substitutes a model when a catalog is missing.
+
+## Scheduled runs
+
+A scheduled occurrence belongs to the VPN scheduler actor, the original
+run attempt and its 15-minute window. To repeat the checks later, start a
+fresh full TEST run without copying the occurrence ID.
 
 All three scheduler workflows require the repository Actions variable
 `EXTERNAL_CI_ACTOR_ID` to match the numeric GitHub user ID of
-`infra-action-scheduler[bot]`. An empty value blocks dispatch authorization.
+`infra-action-scheduler[bot]`. An empty value blocks scheduler authorization.
 Both startup jobs set `TMPDIR` to a job-private tmpfs directory in the fixture staging and
 execution steps. GitHub cannot resolve that context in job-level `env`.
 

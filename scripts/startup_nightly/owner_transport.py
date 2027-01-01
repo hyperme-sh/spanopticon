@@ -4,15 +4,14 @@ import json
 import re
 import time
 
-from scripts.ci_scheduler.contract import require_vpn_dispatch
-from scripts.ci_scheduler.startup_gate import LANE, WORKFLOW_KEY
+from scripts.ci_scheduler.startup_gate import require_startup_dispatch
 from scripts.test_vm_nightly.ssh_compose import remote_probe
 
 
 def connect(environment):
     if environment.get("NIGHTLY_SUITE") not in ("startup-identity", "startup-consumers"):
         raise ValueError("Unexpected startup suite")
-    require_vpn_dispatch(environment, lane=LANE, workflow_key=WORKFLOW_KEY)
+    require_startup_dispatch(environment)
     transport = {name: environment[name] for name in (
         "STACKS_TEST_SSH_TARGET", "STACKS_TEST_JUMP_HOST", "STACKS_TEST_KNOWN_HOSTS", "TEST_SSH_KEY"
     )}

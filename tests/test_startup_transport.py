@@ -29,7 +29,7 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             transport.connect({"NIGHTLY_SUITE":"startup-identity"})
 
-    @patch.object(transport, "require_vpn_dispatch")
+    @patch.object(transport, "require_startup_dispatch")
     @patch.object(transport.time, "time", return_value=1800000000)
     def test_owner_specific_private_calls(self, clock, authorize):
         stamp = "a"*64

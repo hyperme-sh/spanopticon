@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 import unittest
 
 from scripts.ci_scheduler import slots
+from scripts.ci_scheduler.authorize import authorize
+from scripts.startup_nightly.owner_transport import connect
 from scripts.ci_scheduler.contract import LANE_WORKFLOW_KEYS, require_vpn_dispatch, scheduler_dispatch, workflow_ref
 from scripts.ci_scheduler.startup_gate import ephemeral_admitted, require_startup_nightly
 
@@ -65,3 +67,38 @@ class SchedulerContractTests(unittest.TestCase):
                 lane="spanopticon-startup-nightly",
                 workflow_key="startup-nightly",
             )
+
+    def test_full_test_accepts_manual_dispatch_and_rerun(self):
+        env = dict(vpn_env("spanopticon-startup-nightly"), STARTUP_FULL_TEST="true",
+                   CI_SCHEDULER_OCCURRENCE="", GITHUB_ACTOR_ID="123", GITHUB_ACTOR="operator",
+                   GITHUB_TRIGGERING_ACTOR="operator", TMPDIR="/example",
+                   STACKS_TEST_SSH_TARGET="test", STACKS_TEST_JUMP_HOST="jump",
+                   STACKS_TEST_KNOWN_HOSTS="pins", TEST_SSH_KEY="fixture")
+        for attempt in ("1", "2"):
+            env["GITHUB_RUN_ATTEMPT"] = attempt
+            authorize(env)
+            for suite in ("startup-identity", "startup-consumers"):
+                job = dict(env, NIGHTLY_SUITE=suite)
+                require_startup_nightly(job, suite=suite)
+                self.assertEqual(connect(job)["RUNNER_TEMP"], "/example")
+                with self.assertRaises(ValueError):
+                    require_startup_nightly(job, suite="other")
+
+    def test_manual_startup_rejects_mixed_or_wrong_context(self):
+        env = dict(vpn_env("spanopticon-startup-nightly"), STARTUP_FULL_TEST="true",
+                   CI_SCHEDULER_OCCURRENCE="", GITHUB_ACTOR_ID="123")
+        for key, value in (
+            ("CI_SCHEDULER_OCCURRENCE", "scheduled"), ("STARTUP_FULL_TEST", "false"),
+            ("GITHUB_ACTIONS", "false"), ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_REPOSITORY", "other/fork"), ("GITHUB_REF", "refs/heads/topic"),
+            ("GITHUB_WORKFLOW_REF", workflow_ref("test-vm-nightly")),
+            ("CI_SCHEDULER_LANE", "spanopticon-integration"),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                authorize({**env, key: value})
+
+    def test_scheduled_startup_still_rejects_replayed_occurrence(self):
+        env = dict(vpn_env("spanopticon-startup-nightly"), GITHUB_RUN_ATTEMPT="2",
+                   STARTUP_FULL_TEST="false")
+        with self.assertRaisesRegex(ValueError, "scheduler-attempt-refused"):
+            authorize(env)
