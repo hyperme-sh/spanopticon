@@ -63,3 +63,28 @@ storage. Never mount this file into a service. Use `reuse` on redeploy.
 The module verifies every service against its configured identity and
 returns public certificates only. Missing or inconsistent state stops reuse.
 This step does not contact Keycloak or deliver keys.
+
+### Register verified public keys
+
+The bundled `register.mjs` exports `registerServices(request, settings, paths, revocations)`.
+Run it under the same network lock with a request function bound to the
+private Keycloak origin. This function takes a method, relative path and
+optional JSON body and must reject failed requests. Registration checks
+discovery, revalidates the private inventory, then creates missing clients or
+updates only authentication settings and merged attributes. It refuses a
+different existing public key set, URL-backed keys, uploaded JWT credentials, disabled clients and browser clients.
+Updates preserve the existing Authorization Services setting.
+Existing clients require client-jwt with matching inline keys. Other authentication methods require a separate migration.
+The disposable fixture uses an in-memory Admin API adapter. Real admin
+authentication and deployment wiring are separate steps.
+
+### Retired keys during registration
+
+When reuse fails, the reconciler checks persisted certificates against the
+pinned network at issuance solely to identify expired keys and keys listed
+in the supplied key or delegate revocation state. It removes matching public
+key material from managed inline Keycloak clients before reporting failure.
+Other keys remain registered. Removing the last key disables that client.
+A cleanup failure names affected clients and requires retry under the same
+network lock. This path does not create revocations, schedule pruning, or
+issue replacements. The caller must persist signed revocations first.
