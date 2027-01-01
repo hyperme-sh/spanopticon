@@ -120,7 +120,10 @@ async def exercise(owners, process):
         owners.expired = True
         assert (await call(BROWSER)).status_code == 403
         assert owners.status_calls > checks and owners.model_calls == 1
+        owners.expired = False
+        checks = owners.status_calls
         assert (await call({})).status_code == 403
+        assert owners.status_calls == checks
         assert owners.provider_calls == 1 and not owners.errors
         print('PASS verified flag, fresh expiry denial on cached review, missing session denial, provider isolation')
 
