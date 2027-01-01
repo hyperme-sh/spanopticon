@@ -74,5 +74,6 @@ discovery, revalidates the private inventory, then creates missing clients or
 updates only authentication settings and merged attributes. It refuses a
 different existing public key set, URL-backed keys, uploaded JWT credentials, disabled clients and browser clients.
 Updates preserve the existing Authorization Services setting.
+Existing clients require client-jwt with matching inline keys. Other authentication methods require a separate migration.
 The disposable fixture uses an in-memory Admin API adapter. Real admin
 authentication and deployment wiring are separate steps.

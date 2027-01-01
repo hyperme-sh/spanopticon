@@ -56,6 +56,14 @@ export async function checkRegistration(settings, paths, status, certificates) {
     await assert.rejects(run, /confidential service client/);
     first[flow] = false;
   }
+  for (const provider of ['client-x509', 'client-secret', 'custom-provider']) {
+    first.clientAuthenticatorType = provider;
+    await assert.rejects(run, /existing authenticator/);
+  }
+  first.clientAuthenticatorType = 'client-jwt';
+  first.attributes['x509.subjectdn'] = 'existing';
+  await assert.rejects(run, /X.509 settings/);
+  delete first.attributes['x509.subjectdn'];
   first.attributes['use.jwks.url'] = 'true';
   await assert.rejects(run, /URL-backed/);
   delete first.attributes['jwks.string'];
@@ -67,6 +75,7 @@ export async function checkRegistration(settings, paths, status, certificates) {
     await assert.rejects(run, /uploaded client credentials/);
     delete first.attributes[field];
   }
+  await assert.rejects(run, /existing inline service key/);
   first.attributes['jwks.string'] = second.attributes['jwks.string'];
   await assert.rejects(run, /existing service key/);
   first.publicClient = true;

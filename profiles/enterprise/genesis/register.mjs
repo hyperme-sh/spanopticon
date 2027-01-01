@@ -35,24 +35,24 @@ async function registerClient(request, clients, certificate) {
     current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
     current.standardFlowEnabled === false && current.implicitFlowEnabled === false &&
     current.publicClient === false && current.enabled === true, 'enabled confidential service client');
+  requireField(current.clientAuthenticatorType === auth.clientAuthenticatorType, 'existing authenticator');
   const previous = current.attributes ?? {};
+  requireField(!Object.keys(previous).some(name => name.startsWith('x509.')), 'X.509 settings');
   // Keycloak gives URL-backed keys priority even when inline keys are present.
   requireField(String(previous['use.jwks.url'] ?? 'false').toLowerCase() === 'false',
     'URL-backed service keys');
   // Uploaded credentials can be active when both JWKS modes are disabled.
   requireField(!Object.keys(previous).some(name =>
     name === 'jwt.credential' || name.startsWith('jwt.credential.')), 'uploaded client credentials');
-  if (current.clientAuthenticatorType === auth.clientAuthenticatorType &&
-      Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
+  if (Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
   // A different key set needs the rotation/revocation workflow, not bootstrap.
-  if (previous['jwks.string']) {
-    let keys;
-    try { keys = JSON.parse(previous['jwks.string']).keys; }
-    catch { throw new Error('Invalid existing public key set'); }
-    const [wanted] = JSON.parse(attributes['jwks.string']).keys;
-    requireField(Array.isArray(keys) && keys.length === 1 &&
-      Object.entries(wanted).every(([k, v]) => keys[0]?.[k] === v), 'existing service key');
-  }
+  requireField(previous['jwks.string'], 'existing inline service key');
+  let keys;
+  try { keys = JSON.parse(previous['jwks.string']).keys; }
+  catch { throw new Error('Invalid existing public key set'); }
+  const [wanted] = JSON.parse(attributes['jwks.string']).keys;
+  requireField(Array.isArray(keys) && keys.length === 1 &&
+    Object.entries(wanted).every(([k, v]) => keys[0]?.[k] === v), 'existing service key');
   await request('PUT', path, {
     ...auth, attributes: { ...previous, ...attributes },
     // Keycloak treats omission on PUT as disabling the authorization resource server.
