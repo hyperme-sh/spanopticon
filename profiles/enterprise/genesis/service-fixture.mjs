@@ -42,5 +42,6 @@ export async function checkServices(directory, pins, genesis) {
   save(paths.state + '.swapped', records);
   assert.throws(() => serviceState('reuse', settings, { ...paths, state: paths.state + '.swapped' }, status),
     /service certificate/);
+  save(directory + '/fixture-services.json', settings);
   console.log('Verified service certificates and persisted key reuse');
 }

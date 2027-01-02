@@ -145,3 +145,20 @@ their own protocol mappers. A conflicting audience or missing classification
 stops delivery. Reconciliation removes obsolete managed links while keeping
 unrelated links and shared scope definitions. An explicit empty grants list
 withdraws managed assignments. Omitting grants keeps key-only registration.
+
+### Helm service key delivery
+
+After registration, the network lease holder calls the bundled
+`deliverSecrets(settings, paths, revocations, namespace, kubectl, action)`
+with the verified service settings, a dedicated network namespace and the
+trusted absolute kubectl path. The first install uses `create`. Subsequent
+runs use `reuse` and fail if a Secret is missing or no longer matches.
+Delivery checks the inventory before writing, sends key material through
+stdin, and never replaces conflicting Secrets. The reconciler needs get
+and create access for Secrets in the network namespace.
+
+Set `services.<name>.serviceKeySetting` in the enterprise chart to the declared
+`keySetting`. Each workload references just that entry in `service-key-<name>`.
+Replicas share that reference. Key values stay outside Helm values and release
+history. The Secrets survive uninstall. Existing profiles remain unchanged
+until explicitly configured. Lease acquisition and Job startup are separate.

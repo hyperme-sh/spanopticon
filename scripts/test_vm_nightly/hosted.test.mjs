@@ -218,3 +218,27 @@ test("track the selected offer for cleanup before checking its card terms", asyn
   }
   assert.deepEqual(seen, []);
 });
+
+test("a new provider signup keeps its Portal session and still verifies the renter", async () => {
+  const portal = "https://portal.test.hyperme.sh";
+  const actor = { accountSubject: "fresh", tenantId: "lab", signupComplete: true };
+  let current = portal + "/dashboard/register";
+  let checks = 0;
+  const owner = {
+    config: { portal }, page: { url: () => current },
+    createFreshRenter: () => actor,
+    verifyRenterSession(value) {
+      checks++;
+      assert.equal(value, actor);
+      return { accountSubject: value.accountSubject, tenantId: value.tenantId };
+    },
+  };
+  const run = leaseRun(owner);
+  assert.deepEqual(await run.signInFreshRenter(), { accountSubject: "fresh", tenantId: "lab" });
+  current = "https://portal.hyperme.sh/dashboard/register";
+  await assert.rejects(run.signInFreshRenter());
+  assert.equal(checks, 1);
+  current = portal + "/dashboard/register";
+  owner.verifyRenterSession = () => { throw Error("subject mismatch"); };
+  await assert.rejects(run.signInFreshRenter(), /subject mismatch/);
+});

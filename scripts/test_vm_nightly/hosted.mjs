@@ -1,3 +1,4 @@
+import { checkSandboxConnect } from "./sandbox-connect.mjs";
 import { renterSession } from "./renter-session.mjs";
 import { withAdmittedHost } from "./host-admission.mjs";
 import { certifiedServing } from "./certified-serving.mjs";
@@ -33,7 +34,19 @@ export async function execute(suite, provision, report) {
     ? async step => {
       const owner = await step("prepare", provision);
       await withAdmittedHost(owner, step, async selection => {
-        const adapter = { prepare: () => leaseRun(owner, renterSession(owner)) };
+        const adapter = { prepare() {
+          if (typeof owner.collectSandboxTransfer !== "function") {
+            throw Error("Missing sandbox Connect owner");
+          }
+          const run = leaseRun(owner, renterSession(owner));
+          return { ...run, async records(lease, response) {
+            const records = await run.records(lease, response);
+            await step("sandbox-usd-connect", async () => {
+              checkSandboxConnect(lease, await owner.collectSandboxTransfer(lease));
+            });
+            return records;
+          } };
+        } };
         await leaseJourney(certifiedServing(adapter, selection, step), step);
       });
     }
