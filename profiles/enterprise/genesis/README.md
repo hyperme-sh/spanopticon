@@ -84,6 +84,8 @@ When reuse fails, the reconciler checks persisted certificates against the
 pinned network at issuance solely to identify expired keys and keys listed
 in the supplied key or delegate revocation state. It removes matching public
 key material from managed inline Keycloak clients before reporting failure.
+Cleanup matches signed key material even if browser flows or service account
+settings subsequently change. These clients still cannot receive new keys.
 Other keys remain registered. Removing the last key disables that client.
 A cleanup failure names affected clients and requires retry under the same
 network lock. This path does not create revocations, schedule pruning, or
