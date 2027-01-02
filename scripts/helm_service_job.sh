@@ -22,6 +22,7 @@ expect_missing POD_NAMESPACE
 expect_missing POD_NAME -e POD_NAMESPACE=fixture
 expect_missing POD_UID -e POD_NAMESPACE=fixture -e POD_NAME=owner
 expect_missing /config/admin.json -e POD_NAMESPACE=fixture -e POD_NAME=owner -e POD_UID=uid
+bash scripts/scan_service_image.sh "$image" "${4:?base layer hashes}"
 kind load docker-image "$image" --name "$cluster"
 ns=genesis-job
 kubectl create namespace "$ns"
@@ -74,11 +75,12 @@ snapshot() {
 for action in create reuse; do
   helm upgrade --install keys "$src/service-chart" -n "$ns" --wait --timeout 3m \
     --set-string image="$image",action="$action" --set 'services={alpha,beta},stateClaim=inventory,usePrivateCA=true'
+  helm get all keys -n "$ns" | node "$src/scan-output.mjs"
   current=$(snapshot)
   [[ -n $current && $current == "${original:-$current}" ]]
   original=$current
 done
-bash scripts/helm_service_replicas.sh "$dir/config/ca.crt" "$cluster" "$ns"
+bash scripts/helm_service_replicas.sh "$dir/config/ca.crt" "$cluster" "$ns" "$4"
 [[ $(snapshot) == "$original" ]]
 helm uninstall keys -n "$ns"
 [[ $(snapshot) == "$original" ]]
