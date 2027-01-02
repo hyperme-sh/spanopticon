@@ -90,8 +90,14 @@ GitHub schedule, so Spanopticon runs its pytest command under the real
 dispatch identity.
 
 Check the job summary for the AIuditor tag and commit, the total number of
-passing cases and both `test_rules_only_owner_transaction` results.
-`[False]` checks commit and `[True]` checks rollback. Both steps must pass.
+passing cases and three explicit results from `test_content_review_outbox_postgres`.
+
+- `test_rules_only_owner_transaction[False]` verifies commit.
+- `test_rules_only_owner_transaction[True]` verifies rollback.
+- `test_refusal_batch_persists_and_restart` verifies refusal replay. A fresh
+  store must still suppress refused content and allow unrelated text.
+
+Each case must pass exactly once.
 A missing, duplicate or skipped required case fails verification, as does
 any failed, errored or skipped test in the suite. The shared TEST probes
 report separately.

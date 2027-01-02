@@ -1,4 +1,4 @@
-"""Require a complete AIuditor PostgreSQL run and both outbox decisions."""
+"""Require a complete AIuditor PostgreSQL run with commit, rollback and refusal replay."""
 from collections import Counter
 from pathlib import Path
 import sys
@@ -8,6 +8,7 @@ MODULE = "test_content_review_outbox_postgres"
 CASES = {
     "test_rules_only_owner_transaction[False]": "commit",
     "test_rules_only_owner_transaction[True]": "rollback",
+    "test_refusal_batch_persists_and_restart": "refusal replay",
 }
 
 
