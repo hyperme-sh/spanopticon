@@ -203,3 +203,8 @@ so use a dedicated namespace. Upgrade with action=reuse to remove create access
 and check each existing Secret against its certified record. The hook acquires
 the network Lease before contacting Keycloak and releases it after delivery.
 Uninstall leaves the inventory, credentials and delivered Secrets intact.
+
+For stateless Helm consumers set `services.<name>.replicas` to scale the
+Deployment (default 1). Every replica uses the same named service Secret.
+The disposable Kind lane sets `imagePullPolicy: Never` for a locally loaded
+probe image. Normal workloads continue to pull on every start.
