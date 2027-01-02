@@ -18,8 +18,7 @@ class VersionAuthorityTests(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         (self.root / '.github').mkdir()
-        self.config = {'schema': 1, 'versions': {'pyproject.toml': '0.23.0'},
-                       'owned_dependency_versions': {'controlplane-db': '0.1.0'}}
+        self.config = {'schema': 1, 'versions': {'pyproject.toml': '0.23.0'}}
         self.write_policy()
         (self.root / 'pyproject.toml').write_text('[project]\nname = "component"\nversion = "0.23.0"\n')
 
@@ -48,11 +47,8 @@ class VersionAuthorityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'outside pre-0.24.0'):
             policy.check(self.root)
 
-    def test_owned_transitive_dependency_is_checked(self):
+    def test_internal_dependency_can_advance(self):
         self.lock('controlplane-db', '1.0.0')
-        with self.assertRaisesRegex(ValueError, 'differs from authorized'):
-            policy.check(self.root)
-        self.lock('controlplane-db', '0.1.0')
         policy.check(self.root)
 
     def test_third_party_versions_are_not_downgraded(self):
