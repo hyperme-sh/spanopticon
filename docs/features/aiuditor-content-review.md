@@ -153,5 +153,5 @@ review-grants job. It runs scripts.content_review.pilot_ci with the private
 checkout and pinned public candidates to exercise their
 HTTP paths in process. Two isolated event loops reuse one ai-service key.
 A disposable issuer verifies signed assertions and returns signed grants.
-The user lifecycle response and identity projection are synthetic.
+The account-status response and identity projection are synthetic.
 This job does not establish live realm registration or database readiness.
