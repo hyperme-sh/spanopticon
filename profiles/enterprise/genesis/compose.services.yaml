@@ -1,0 +1,16 @@
+services:
+  service-reconciler:
+    image: ${GENESIS_IMAGE:?provide the reconciler image}
+    user: "${GENESIS_UID:?state owner uid}:${GENESIS_GID:?state owner gid}"
+    read_only: true
+    entrypoint: ["flock", "-x", "/private/network.lock", "node", "/app/compose-run.mjs"]
+    command: ["${SERVICE_ACTION:-reuse}"]
+    volumes:
+      - ${GENESIS_STATE:?state directory}/public/genesis.json:/network/genesis.json:ro
+      - ${GENESIS_STATE}/public/delegate.json:/network/delegate.json:ro
+      - ${GENESIS_PINS:?pin file}:/network/pins.json:ro
+      - ${GENESIS_STATE}/reconciler/delegate.pem:/reconciler/delegate.pem:ro
+      - ${RECONCILER_ADMIN_KEY:?mounted admin key}:/reconciler/admin.key:ro
+      - ${SERVICE_CONFIG:?public declarations directory}:/config:ro
+      - ${SERVICE_PRIVATE:?private network directory}:/private
+      - ${SERVICE_DELIVERY:?service env directory}:/delivery

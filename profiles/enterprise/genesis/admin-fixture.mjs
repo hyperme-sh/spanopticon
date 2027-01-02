@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
-import { generate, save } from './common.mjs';
+import { reconcile } from './reconcile.mjs';
+import { generate, read, save } from './common.mjs';
 import { registerPrivate } from './admin.mjs';
 
 export async function checkAdmin(settings, paths, status) {
@@ -16,6 +17,8 @@ export async function checkAdmin(settings, paths, status) {
   console.log('Rejected cleartext admin origin before discovery');
   const ids = new Set();
   let creates = 0;
+  const clients = new Map();
+  let expired = false;
   const fetcher = async (url, options) => {
     assert.equal(options.redirect, 'error');
     assert.equal(new URL(url).origin, admin.origin);
@@ -37,7 +40,19 @@ export async function checkAdmin(settings, paths, status) {
       return Response.json({ access_token: 'disposable' });
     }
     assert.ok(options.headers.Authorization === 'Bearer disposable');
+    if (expired) {
+      const endpoint = new URL(url);
+      const id = endpoint.searchParams.get('clientId');
+      if (id) return Response.json([{ id, clientId: id }]);
+      const client = clients.get(endpoint.pathname.split('/').at(-1));
+      if (options.method === 'GET') return Response.json(client);
+      assert.equal(options.method, 'PUT');
+      Object.assign(client, JSON.parse(options.body));
+      return new Response(null, { status: 204 });
+    }
     if (options.method === 'GET') return Response.json([]);
+    const client = JSON.parse(options.body);
+    clients.set(client.clientId, { ...client, id: client.clientId });
     creates++;
     return new Response(null, { status: 201 });
   };
@@ -46,5 +61,20 @@ export async function checkAdmin(settings, paths, status) {
   assert.equal(creates, settings.services.length * 2);
   await assert.rejects(registerPrivate(settings, paths, status,
     { ...admin, origin: admin.origin + '/override' }, fetcher), /private Keycloak origin/);
+  const clock = Date.now;
+  const delegate = read(paths.directory + '/delegate.json', true);
+  try {
+    expired = true;
+    Date.now = () => delegate.notAfter * 1000;
+    await assert.rejects(reconcile('reuse', settings, paths, status, admin, '/unused', fetcher), /delegate.json/);
+    assert.equal(clients.size, settings.services.length);
+    for (const client of clients.values()) {
+      assert.equal(client.enabled, false);
+      assert.deepEqual(JSON.parse(client.attributes['jwks.string']).keys, []);
+    }
+    console.log('Verified Compose cleanup at delegate expiry');
+  } finally {
+    Date.now = clock;
+  }
   console.log('Verified private registration transport with disposable admin assertions');
 }
