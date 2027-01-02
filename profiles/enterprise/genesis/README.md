@@ -146,6 +146,21 @@ stops delivery. Reconciliation removes obsolete managed links while keeping
 unrelated links and shared scope definitions. An explicit empty grants list
 withdraws managed assignments. Omitting grants keeps key-only registration.
 
+### Compose renewal preparation (HM-044)
+
+After successful registration, reuse runs under the network lock stage a
+replacement in `SERVICE_PRIVATE/services.json.<active kid>.pending` with
+mode 0600. Renewal starts 10 to 11 days before expiry, with a stable
+offset of up to 24 hours from the random key ID. Repeated runs
+verify the pending key, issuer, certificate and revocations before reuse.
+Keep pending files with the active state and out of diagnostics and images.
+
+Renew the service-certification delegate when the 60-day warning appears.
+A delegate cannot extend a certificate past its own expiry. Preparation
+leaves the active registration and delivered key unchanged. Scheduled runs,
+dual-key registration, rollout acknowledgement and retirement are separate
+steps tracked in [Infra #5696](https://github.com/FyberLabs/infra/issues/5696).
+
 ### Helm service key delivery
 
 After registration, the network lease holder calls the bundled
