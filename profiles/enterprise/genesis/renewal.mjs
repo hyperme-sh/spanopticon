@@ -12,7 +12,7 @@ export function renewalTime(certificate) {
   return certificate.notAfter - 10 * day - jitter;
 }
 
-function pendingRecord(path, context, service, current, now) {
+function pendingRecord(path, context, service, current, now, existingOnly = false) {
   const info = lstatSync(path, { throwIfNoEntry: false });
   if (info) {
     requireField(info.isFile() && (info.mode & 0o777) === 0o600, 'pending key permissions');
@@ -23,6 +23,7 @@ function pendingRecord(path, context, service, current, now) {
       record.certificate.notAfter > current.notAfter, 'pending certificate');
     return record;
   }
+  requireField(!existingOnly, 'existing pending certificate');
   const record = serviceRecord(context, service, null, now);
   requireField(record.certificate.notAfter > current.notAfter, 'delegate.json renewal');
   const temp = path + '.' + randomUUID();
@@ -74,4 +75,28 @@ export function promote(paths, current, pending) {
   save(temp, records);
   renameSync(temp, paths.state);
   unlinkSync(paths.state + '.' + current.kid + '.pending');
+}
+
+// Recovery never generates a key or admits an expired certificate for use.
+// Verify the old association historically and the successor at the current time.
+export function expiredSuccessors(settings, paths, revocations, rollout) {
+  const records = read(paths.state, true);
+  const now = Math.floor(Date.now() / 1000);
+  const recover = [];
+  for (const service of settings.services) {
+    const row = records.find(item => item.name === service.name);
+    const old = row?.certificate;
+    if (!old || old.notAfter > now || !rollout[service.name]) continue;
+    const context = verifiedContext(paths.directory, paths.pins, paths.key);
+    requireField(settings.network === context.pins.spanopticonPrincipal &&
+      settings.issuer === context.pins.issuer && settings.realm === context.genesis.realm, 'renewal network');
+    context.revokedKids = revocations.revokedKids;
+    context.revokedDelegateIds = revocations.revokedDelegateIds;
+    serviceRecord(context, service, row, old.notBefore);
+    const path = paths.state + '.' + old.kid + '.pending';
+    if (!lstatSync(path, { throwIfNoEntry: false })) continue;
+    const pending = pendingRecord(path, context, service, old, now, true).certificate;
+    if (rollout[service.name] === pending.kid) recover.push({ old, pending });
+  }
+  return recover;
 }

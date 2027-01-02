@@ -1,5 +1,5 @@
 import { reconcileGrants, serviceDefaults } from './grants.mjs';
-import { prepareRenewals, promote, renewalTime } from './renewal.mjs';
+import { expiredSuccessors, prepareRenewals, promote, renewalTime } from './renewal.mjs';
 import { read, requireField } from './common.mjs';
 import { retiredCertificates } from './retired.mjs';
 import { serviceState } from './service-state.mjs';
@@ -109,6 +109,16 @@ export async function registerServices(request, settings, paths, revocations, ac
   let certificates;
   let renewals = [];
   try {
+    if (action === 'reuse' && rollout) {
+      for (const { old, pending } of expiredSuccessors(settings, paths, revocations, rollout)) {
+        await removeKey(request, clients, old);
+        const found = await lookup(request, clients, pending.clientId);
+        const expected = desired([pending]);
+        requireField(found?.current.enabled && Object.entries(expected).every(([k, v]) =>
+          found.previous[k] === v), 'registered successor');
+        promote(paths, old, pending);
+      }
+    }
     certificates = serviceState(action, settings, paths, revocations);
     if (rollout && action === 'reuse' && certificates.some(cert => Date.now() / 1000 >= renewalTime(cert))) {
       // Establish admin availability before generating any replacement.

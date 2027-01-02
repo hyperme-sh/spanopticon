@@ -32,6 +32,10 @@ export async function checkOverlap(settings, paths, status, admin, clients, fetc
     await run({ [service.name]: current.kid });
     assert.deepEqual(registered(), [current.kid, next]);
     assert.equal(read(state, true)[0].certificate.kid, current.kid);
+    Date.now = () => current.notAfter * 1000;
+    await assert.rejects(run(), /service certificate/);
+    assert.deepEqual(registered(), [next]);
+    assert.equal(read(state, true)[0].certificate.kid, current.kid);
     await run({ [service.name]: next });
     assert.deepEqual(registered(), [next]);
     assert.equal(read(state, true)[0].certificate.kid, next);
