@@ -136,3 +136,14 @@ suppresses flags and uses the internal evaluation class. The first enabled
 call must use the customer review class. The job also verifies expiry on a
 cache hit and denial without a session. This checks class selection before
 billing. Live Plane charges still require the deployed check.
+
+### TEST service grants (HM-044)
+
+The draft [pilot driver](../../scripts/content_review/service_pilot.py) takes
+a synthetic principal, a configured model and disposable CI callbacks for
+issuing fixtures and posting JSON. Bind two separate ai-service replicas to
+the same reconciled client and AIuditor to its own client. Use only isolated
+fixtures for permission denial. The positive cases require model rates and
+matching platform status. Authorization failures must return 401 or 403.
+The driver reports only replica and case names. Unit coverage checks the
+matrix itself. Live qualification remains with [Infra #5697](https://github.com/FyberLabs/infra/issues/5697).
