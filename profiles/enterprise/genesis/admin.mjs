@@ -60,7 +60,9 @@ export async function registerPrivate(settings, paths, revocations, admin, fetch
       }
       throw new Error('Keycloak discovery issuer unavailable');
     }
-    requireField(path.startsWith('/admin/realms/' + settings.realm + '/clients'), 'admin path');
+    const base = '/admin/realms/' + settings.realm;
+    requireField(path.startsWith(base + '/clients') || path === base + '/client-scopes' ||
+      path.startsWith(base + '/client-scopes/'), 'admin path');
     token ??= await authorize(fetcher, origin, admin);
     return send(fetcher, origin + path, {
       method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },

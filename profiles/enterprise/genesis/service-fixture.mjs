@@ -1,3 +1,4 @@
+import { checkGrants } from './grants-fixture.mjs';
 import { checkAdmin } from './admin-fixture.mjs';
 import { checkRegistration } from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -20,6 +21,7 @@ export async function checkServices(directory, pins, genesis) {
   assert.equal(certs[0].notAfter - certs[0].notBefore, 30 * 86400);
   assert.throws(() => serviceState('create', settings, paths, status), /EEXIST/);
   assert.deepEqual(reuse(), certs);
+  await checkGrants();
   await checkRegistration(settings, paths, status, certs);
   await checkAdmin(settings, paths, status);
   const records = read(paths.state, true);
