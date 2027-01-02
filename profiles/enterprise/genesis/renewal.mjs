@@ -21,7 +21,7 @@ function pendingRecord(path, context, service, current, now) {
     const record = serviceRecord(context, service, stored, now);
     requireField(record.certificate.kid !== current.kid &&
       record.certificate.notAfter > current.notAfter, 'pending certificate');
-    return record.certificate;
+    return record;
   }
   const record = serviceRecord(context, service, null, now);
   requireField(record.certificate.notAfter > current.notAfter, 'delegate.json renewal');
@@ -32,11 +32,11 @@ function pendingRecord(path, context, service, current, now) {
   } finally {
     if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
   }
-  return record.certificate;
+  return record;
 }
 
 // Called under the Compose network lock after successful issuer and client checks.
-// Only public certificates leave this module. Delivery continues using the active key.
+// Return only public certificates. Delivery rechecks the private key against the registered kid.
 export function prepareRenewals(settings, paths, revocations, records, now = Math.floor(Date.now() / 1000)) {
   const context = verifiedContext(paths.directory, paths.pins, paths.key);
   requireField(settings.network === context.pins.spanopticonPrincipal &&
@@ -51,7 +51,27 @@ export function prepareRenewals(settings, paths, revocations, records, now = Mat
     // A short-lived delegate cannot issue a longer replacement.
     if (context.delegate.notAfter <= certificate.notAfter) continue;
     const path = paths.state + '.' + certificate.kid + '.pending';
-    pending.push(pendingRecord(path, context, service, certificate, now));
+    pending.push(pendingRecord(path, context, service, certificate, now).certificate);
   }
   return pending;
+}
+
+// Called only with a reverified pending certificate under the network lock.
+export function replacement(paths, current, pending) {
+  const path = paths.state + '.' + current.kid + '.pending';
+  const record = read(path, true);
+  requireField(record.previousKid === current.kid && record.certificate.kid === pending.kid,
+    'pending key changed');
+  return { name: record.name, privateKey: record.privateKey, certificate: pending };
+}
+
+export function promote(paths, current, pending) {
+  const records = read(paths.state, true);
+  const index = records.findIndex(row => row.certificate.kid === current.kid);
+  requireField(index >= 0, 'active key changed');
+  records[index] = replacement(paths, current, pending);
+  const temp = paths.state + '.' + randomUUID();
+  save(temp, records);
+  renameSync(temp, paths.state);
+  unlinkSync(paths.state + '.' + current.kid + '.pending');
 }

@@ -150,7 +150,7 @@ withdraws managed assignments. Omitting grants keeps key-only registration.
 
 ### Compose renewal preparation (HM-044)
 
-After successful registration, reuse runs under the network lock stage a
+After discovery and an admin lookup, reuse runs under the network lock stage a
 replacement in `SERVICE_PRIVATE/services.json.<active kid>.pending` with
 mode 0600. Renewal starts 10 to 11 days before expiry, with a stable
 offset of up to 24 hours from the random key ID. Repeated runs
@@ -158,10 +158,15 @@ verify the pending key, issuer, certificate and revocations before reuse.
 Keep pending files with the active state and out of diagnostics and images.
 
 Renew the service-certification delegate when the 60-day warning appears.
-A delegate cannot extend a certificate past its own expiry. Preparation
-leaves the active registration and delivered key unchanged. Scheduled runs,
-dual-key registration, rollout acknowledgement and retirement are separate
-steps tracked in [Infra #5696](https://github.com/FyberLabs/infra/issues/5696).
+A delegate cannot extend a certificate past its own expiry. Compose registers both public
+keys and reads them back before delivering the replacement. Recreate the
+consumers and check every replica and target. On subsequent reuse, the
+deployment controller can supply a JSON object as the second argument
+after the entrypoint, mapping service names to the public key ID observed
+on every target. Omit any service without unanimous confirmation. An
+absent or stale ID preserves the overlap. Only a matching ID permits
+retirement and atomic promotion of the pending record. An env file alone
+does not confirm a running target. Helm uses its own delivery path.
 
 ### Helm service key delivery
 

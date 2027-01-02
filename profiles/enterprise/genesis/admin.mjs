@@ -46,7 +46,7 @@ async function authorize(fetcher, origin, admin) {
 }
 
 // Admin connection settings come from deployment configuration, never discovery.
-export async function registerPrivate(settings, paths, revocations, admin, fetcher = fetch, action = 'reuse') {
+export async function registerPrivate(settings, paths, revocations, admin, fetcher = fetch, action = 'reuse', rollout) {
   const endpoint = new URL(admin.origin);
   requireField(endpoint.origin === admin.origin && endpoint.protocol === 'https:', 'private Keycloak origin');
   const origin = endpoint.origin;
@@ -69,5 +69,5 @@ export async function registerPrivate(settings, paths, revocations, admin, fetch
       body: body && JSON.stringify(body),
     });
   };
-  return registerServices(request, settings, paths, revocations, action);
+  return registerServices(request, settings, paths, revocations, action, rollout);
 }
