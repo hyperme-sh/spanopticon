@@ -78,6 +78,8 @@ for action in create reuse; do
   [[ -n $current && $current == "${original:-$current}" ]]
   original=$current
 done
+bash scripts/helm_service_replicas.sh "$dir/config/ca.crt" "$cluster" "$ns"
+[[ $(snapshot) == "$original" ]]
 helm uninstall keys -n "$ns"
 [[ $(snapshot) == "$original" ]]
 kubectl delete namespace "$ns" --wait=false

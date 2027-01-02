@@ -21,7 +21,7 @@ metadata:
   name: {{ $fullname }}
   labels: {{ $labels | toJson }}
 spec:
-  replicas: 1
+  replicas: {{ if hasKey $service "replicas" }}{{ $service.replicas | toJson }}{{ else }}1{{ end }}
   {{- if $service.data }}
   strategy:
     type: Recreate
@@ -48,7 +48,7 @@ spec:
       containers:
         - name: {{ $name }}
           image: {{ required (printf "An image tag is required for %s" $name) $service.image | quote }}
-          imagePullPolicy: Always
+          imagePullPolicy: {{ $service.imagePullPolicy | default "Always" | quote }}
           {{- if or $service.configMap $service.secret }}
           envFrom:
             {{- with $service.configMap }}
