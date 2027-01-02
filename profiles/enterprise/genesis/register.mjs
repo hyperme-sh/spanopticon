@@ -1,3 +1,4 @@
+import { reconcileGrants, serviceDefaults } from './grants.mjs';
 import { requireField } from './common.mjs';
 import { retiredCertificates } from './retired.mjs';
 import { serviceState } from './service-state.mjs';
@@ -57,12 +58,13 @@ async function removeKey(request, clients, { clientId, publicKey }) {
   });
 }
 
-async function registerClient(request, clients, certificate) {
+async function registerClient(request, clients, certificate, scoped) {
   const { clientId } = certificate;
   const found = await lookup(request, clients, clientId);
   const attributes = desired(certificate);
   if (!found) {
     await request('POST', clients, {
+      ...(scoped ? serviceDefaults() : {}),
       clientId, ...auth, attributes, protocol: 'openid-connect', enabled: true,
       serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false,
       implicitFlowEnabled: false,
@@ -108,6 +110,15 @@ export async function registerServices(request, settings, paths, revocations, ac
     requireField(!failures.length, 'Keycloak cleanup for ' + failures.join(', '));
     throw error;
   }
-  for (const certificate of certificates) await registerClient(request, clients, certificate);
+  for (const [index, certificate] of certificates.entries()) {
+    const service = settings.services[index];
+    const grants = service.grants ?? (service.scope && service.audience ? [service] : undefined);
+    await registerClient(request, clients, certificate, grants !== undefined);
+    if (grants !== undefined) {
+      const found = await lookup(request, clients, certificate.clientId);
+      requireField(found && Array.isArray(grants), 'registered service grants');
+      await reconcileGrants(request, '/admin/realms/' + realm, found, grants);
+    }
+  }
   return certificates;
 }
