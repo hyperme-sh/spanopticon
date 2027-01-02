@@ -127,3 +127,20 @@ subject again. Session responses stay out of the journey report.
 The scheduled lane still needs the runner owner to provide fresh payer
 creation, retirement, lab admission, Gateway and accounting access. The
 shared primary payer cannot stand in for a fresh renter.
+
+## Sandbox USD Connect
+
+The hosted card journey expects collectSandboxTransfer(lease) on the
+runner owner before creating a renter. After lease completion the Payment
+owner uses payment_service.transfer_owner_collect to read the original
+sandbox journal, charge and transfer for that tenant and billing record.
+The owner handles settlement delay and keeps the full collection private.
+Return only source, schema_version, native_charge, connect_transfer and
+connect_dispatch.source_recheck fields needed by sandbox-connect.mjs.
+Never send provider keys to the browser or print the collection.
+
+The sandbox-usd-connect step checks the original USD charge, host share,
+recipient and lease scope. Missing, live, refunded or reversed results
+fail this full-delivery case. This readback never sends another transfer.
+Readiness alone cannot satisfy the check. Token budget and time quota
+confirmation remain independent of this card journey.
