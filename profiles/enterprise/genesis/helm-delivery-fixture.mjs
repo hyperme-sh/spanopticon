@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { deliverSecrets } from './helm-secrets.mjs';
 import { read } from './common.mjs';
 
-const [directory, pins, namespace, kubectl, pass] = process.argv.slice(2);
+const [directory, pins, namespace, kubectl, pass, name, uid] = process.argv.slice(2);
 const paths = { directory: directory + '/public', pins, key: directory + '/reconciler/delegate.pem',
   state: directory + '/reconciler/services.json' };
 const settings = read(directory + '/fixture-services.json', true);
 const status = { revokedKids: [], revokedDelegateIds: [] };
 const deliver = action => deliverSecrets(settings, paths, status, namespace, kubectl, action);
-const options = { kubectl, namespace, networkId: read(pins, true).networkId };
+const options = { kubectl, namespace, pod: { name, uid }, networkId: read(pins, true).networkId };
 if (pass === 'install') {
+  for (const [pod, error] of [[undefined, /POD_NAME/], [{ uid }, /POD_NAME/], [{ name }, /POD_UID/]]) {
+    await assert.rejects(withNetworkLease({ ...options, pod, kubectl: '/unused' },
+      () => assert.fail('ownerless writer admitted')), error);
+  }
   await assert.rejects(withNetworkLease(options, () => { throw new Error('simulated failure'); }),
     /simulated failure/);
 }

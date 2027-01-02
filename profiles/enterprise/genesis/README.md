@@ -162,10 +162,11 @@ Run registration and delivery together inside
 `networkId` from the deployment pins. All writers for that network use the
 same namespace. The reconciler needs get, create and update access to
 coordination.k8s.io Leases. Contention fails before the callback starts.
-The Job should retry the entire operation.
+Retry the entire Job after contention clears.
 
 Supply the owning Pod name and UID from the downward API so Kubernetes
 can collect a held Lease on Pod deletion. Release uses the acquired
 resource version on success or failure. A slow writer cannot lose its
 lock merely because a timer elapsed. The disposable host fixture uses
-an isolated namespace without a Pod owner.
+a dedicated owner Pod in its isolated namespace. An interrupted Job may
+retain its Lease until the failed Pod is deleted.

@@ -17,6 +17,8 @@ export async function withNetworkLease(options, operation) {
   requireField(typeof networkId === 'string' && networkId, 'networkId');
   requireField(/^\/[a-zA-Z0-9_./-]+$/.test(kubectl), 'absolute kubectl path');
   requireField(/^[a-z0-9][-a-z0-9]*$/.test(namespace), 'namespace');
+  requireField(typeof pod?.name === 'string' && pod.name.trim(), 'POD_NAME');
+  requireField(typeof pod.uid === 'string' && pod.uid.trim(), 'POD_UID');
   const hash = createHash('sha256').update(networkId).digest('hex');
   const name = 'service-keys-' + hash.slice(0, 48);
   const current = command(kubectl, namespace, ['get', 'lease', name, '--ignore-not-found']);
@@ -24,10 +26,7 @@ export async function withNetworkLease(options, operation) {
     'network Lease already held');
   const metadata = { name, namespace };
   if (current) metadata.resourceVersion = current.metadata.resourceVersion;
-  if (pod) {
-    requireField(pod.name && pod.uid, 'reconciler Pod identity');
-    metadata.ownerReferences = [{ apiVersion: 'v1', kind: 'Pod', name: pod.name, uid: pod.uid }];
-  }
+  metadata.ownerReferences = [{ apiVersion: 'v1', kind: 'Pod', name: pod.name, uid: pod.uid }];
   const lease = { apiVersion: 'coordination.k8s.io/v1', kind: 'Lease', metadata,
     spec: { holderIdentity: randomUUID() } };
   // Create or compare-and-swap. A racing writer must fail before any key operation.
