@@ -145,7 +145,7 @@ jobs:
           export PYTHONPATH="$PWD/tests:$PWD/integration"
           uv run --frozen --python 3.13 pytest -q -p conftest -p machine_postgres integration \
             --junitxml="$RUNNER_TEMP/aiuditor-postgres.xml"
-      - name: Verify commit and rollback results
+      - name: Verify commit, rollback and refusal replay results
         if: always() && steps.suite.outcome != 'skipped'
         shell: bash
         run: |
