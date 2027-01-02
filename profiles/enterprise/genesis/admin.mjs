@@ -48,8 +48,7 @@ async function authorize(fetcher, origin, admin) {
 // Admin connection settings come from deployment configuration, never discovery.
 export async function registerPrivate(settings, paths, revocations, admin, fetcher = fetch) {
   const endpoint = new URL(admin.origin);
-  requireField(endpoint.origin === admin.origin && (endpoint.protocol === 'https:' ||
-    (endpoint.protocol === 'http:' && admin.allowPrivateHttp === true)), 'private Keycloak origin');
+  requireField(endpoint.origin === admin.origin && endpoint.protocol === 'https:', 'private Keycloak origin');
   const origin = endpoint.origin;
   let token;
   const request = async (method, path, body) => {

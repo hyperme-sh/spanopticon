@@ -8,6 +8,12 @@ export async function checkAdmin(settings, paths, status) {
   const admin = { origin: 'https://internal.example', clientId: 'fixture-admin', kid: 'fixture',
     keyFile: paths.state + '.admin' };
   save(admin.keyFile, key.export({ format: 'der', type: 'pkcs8' }).toString('base64'));
+  let requests = 0;
+  await assert.rejects(registerPrivate(settings, paths, status,
+    { ...admin, origin: 'http://internal.example', allowPrivateHttp: true },
+    async () => { requests++; return Response.json({ issuer: settings.issuer }); }), /private Keycloak origin/);
+  assert.equal(requests, 0);
+  console.log('Rejected cleartext admin origin before discovery');
   const ids = new Set();
   let creates = 0;
   const fetcher = async (url, options) => {

@@ -96,8 +96,10 @@ inside the deployment network under the network lock. Provide an independent
 admin configuration with the private Keycloak `origin` (no trailing slash),
 master-realm reconciler `clientId`, `kid`, and mounted `keyFile` in the service
 key wire format. Keep this credential separate from the delegate and services.
-HTTPS is the default. Set `allowPrivateHttp` only for isolated internal HTTP
-deployments. The configured origin must serve discovery and the Admin API.
+HTTPS is required for discovery, the token exchange and all Admin API calls.
+For a private CA, mount its public certificate and configure
+`NODE_EXTRA_CA_CERTS` before Node starts. The certificate must cover the
+configured hostname. HTTP origins are rejected before any request.
 
 Discovery must report the pinned issuer before registration. The transport
 uses a fresh short-lived ES384 assertion for each run, rejects redirects,
