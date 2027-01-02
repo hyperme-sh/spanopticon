@@ -86,5 +86,24 @@ docker() {
                     self.assertEqual(calls.exists(), copy)
 
 
+class GenesisPublication(unittest.TestCase):
+    def test_genesis_shares_the_tag_but_has_its_own_archive_and_identity(self):
+        build, mirror = WORKFLOW.split("  genesis-image:\n")[1].split("  genesis-mirror:\n")
+        self.assertIn("needs: tag", build)
+        self.assertIn("needs: [tag, genesis-image]", mirror)
+        fixture = (ROOT / ".github/workflows/ephemeral-compose-integration.yml").read_text()
+        checkout = fixture.split("repository: s3r-ch/SociACL", 1)[1].split("persist-credentials:", 1)[0]
+        self.assertIn("repository: s3r-ch/SociACL" + checkout, build)
+        self.assertIn('profiles/enterprise/genesis/build.sh candidates/genesis/typescript/ids "$RUNNER_TEMP/app"', build)
+        self.assertIn('spanopticon-genesis:ci "$RUNNER_TEMP/app"', build)
+        for job in (build, mirror):
+            self.assertIn("ghcr.io/hyperme-sh/spanopticon/genesis", job)
+            self.assertIn("name: genesis-runtime", job)
+            self.assertIn("needs.tag.outputs.version", job)
+            self.assertNotIn("SPANOPTICON_INTAKE_ACR_CLIENT_ID", job)
+        self.assertIn("SPANOPTICON_GENESIS_ACR_CLIENT_ID", mirror)
+        self.assertIn('ACR_IMAGE="$server/spanopticon-genesis" bash scripts/mirror-test-image.sh', mirror)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -106,3 +106,98 @@ jobs:
           az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
             docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
           ACR_IMAGE="$server/spanopticon-intake" bash scripts/mirror-test-image.sh
+  genesis-image:
+    env:
+      GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/genesis
+    needs: tag
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the OCI copy utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: s3r-ch/SociACL
+          ref: 5ec2800f58021b67baa00bf510c90e4c1fc4a692
+          path: candidates/genesis
+          persist-credentials: false
+      - name: Build the Compose reconciler from staged code
+        run: |
+          set -euo pipefail
+          bash profiles/enterprise/genesis/build.sh candidates/genesis/typescript/ids "$RUNNER_TEMP/app"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t spanopticon-genesis:ci "$RUNNER_TEMP/app"
+      - name: Publish Genesis to GHCR
+        id: publish
+        env:
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          LOCAL_IMAGE: spanopticon-genesis:ci
+          GH_TOKEN: ${{ github.token }}
+        run: SAVE_RUNTIME=true bash scripts/publish-version-image.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: genesis-runtime
+          path: ${{ runner.temp }}/checked-runtime.tar
+          overwrite: true
+          if-no-files-found: error
+  genesis-mirror:
+    needs: [tag, genesis-image]
+    env:
+      GHCR_IMAGE: ghcr.io/hyperme-sh/spanopticon/genesis
+      ACR_NAME: ${{ vars.ACR_NAME }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Scope Azure CLI configuration to this run
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/genesis-azure" >> "$GITHUB_ENV"
+      - name: Verify Genesis mirror prerequisites
+        env:
+          SPANOPTICON_GENESIS_ACR_CLIENT_ID: ${{ vars.SPANOPTICON_GENESIS_ACR_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: python3 scripts/check_intake_mirror_prerequisites.py --genesis
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: genesis-runtime
+          path: ${{ runner.temp }}
+      - name: Install the OCI copy utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e
+        with:
+          client-id: ${{ vars.SPANOPTICON_GENESIS_ACR_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Mirror genesis bytes and publish latest in both registries
+        id: mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/genesis-registry.XXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          server="$ACR_NAME.azurecr.io"
+          az acr login --name "$ACR_NAME" --expose-token --query accessToken -o tsv |
+            docker login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+          ACR_IMAGE="$server/spanopticon-genesis" bash scripts/mirror-test-image.sh
