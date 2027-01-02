@@ -1,7 +1,7 @@
 import unittest
 from uuid import uuid4
 
-from scripts.content_review.service_pilot import exercise
+from scripts.content_review.service_pilot import exercise, valid_rates
 
 
 class ReviewServicePilot(unittest.TestCase):
@@ -21,7 +21,7 @@ class ReviewServicePilot(unittest.TestCase):
             if headers["X-Tenant-ID"] != actor["tenant_id"]:
                 return 403, None
             self.assertEqual(body, {"models": ["review"]})
-            return 200, {"review": {"input_per_million": "1"}}
+            return 200, {"review": dict(input_per_million="1", output_per_million="2", complete_flat_usd="0", via_default=False)}
 
         def issue(replica, case):
             return case
@@ -33,3 +33,9 @@ class ReviewServicePilot(unittest.TestCase):
                 return (code, {}) if args[2].get("Authorization") != "Bearer valid" else send(*args)
             with self.assertRaisesRegex(AssertionError, "wrongIssuer"):
                 exercise(actor, "review", issue, broken)
+
+    def test_rate_contract(self):
+        rates = dict(input_per_million="1", output_per_million="2", complete_flat_usd="0", via_default=False)
+        self.assertFalse(valid_rates({}))
+        for value in (None, "NaN", "-1", "Infinity", "missing", 0):
+            self.assertFalse(valid_rates(dict(rates, output_per_million=value)))

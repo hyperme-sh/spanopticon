@@ -1,5 +1,21 @@
 """Exercise review grants through disposable CI callers without recording credentials."""
+from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
+
+
+def valid_rates(rates):
+    if not isinstance(rates, dict) or type(rates.get("via_default")) is not bool:
+        return False
+    for field in ("input_per_million", "output_per_million", "complete_flat_usd"):
+        if not isinstance(rates.get(field), str):
+            return False
+        try:
+            value = Decimal(rates[field])
+        except InvalidOperation:
+            return False
+        if not value.is_finite() or value < 0:
+            return False
+    return True
 
 
 def exercise(principal, model, issue, send):
@@ -32,7 +48,7 @@ def exercise(principal, model, issue, send):
             code, data = send(replica, route, headers, payload)
             if case == "valid":
                 ok = code == 200 and isinstance(data, dict) and (
-                    isinstance(data.get(model), dict) if ai else
+                    valid_rates(data.get(model)) if ai else
                     data.get("tenant_id") == tenant and data.get("member_id") == principal["member_id"]
                     and type(data.get("identity_verified")) is bool)
             else:
