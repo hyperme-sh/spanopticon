@@ -13,20 +13,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-candidate() {
-  local repo=$1 sha=$2 dest="$GRANT_TMP/$3"
+release() {
+  local repo=$1 tag=$2 dest="$GRANT_TMP/$3"
   git init -q "$dest"
-  git -C "$dest" fetch -q --depth=1 "https://github.com/hyperme-sh/$repo.git" "$sha"
-  git -C "$dest" checkout -q --detach "$sha"
+  git -C "$dest" fetch -q --depth=1 "https://github.com/hyperme-sh/$repo.git" "refs/tags/$tag"
+  git -C "$dest" checkout -q --detach FETCH_HEAD
+  printf "Testing %s %s (%s)\n" "$repo" "$tag" "$(git -C "$dest" rev-parse HEAD)"
   local builder="$PWD/scripts/service_integration/wheels.py"
   (cd "$dest" && "$(uv python find 3.13)" "$builder")
 }
 uv python install 3.13
-candidate plane 253f575ea600b89e6dd4ae0bfbd4dd1390deadb6 plane
-candidate plane 91f8532d843d8c61b2b3d993d18832a6ec1fd1bc squad
-candidate acl-service c80c90daed55760be153a1e0e8859c4c3d268faf acl
-candidate gateway 9d4a25abeedde01d38c4e2d111641c8c336e5bcf gateway
-candidate marketplace-service 03f879cf0b9a915bcf387e59b752c1f9b9506519 marketplace
+release plane v0.2.213 plane
+release acl-service v0.2.26 acl
+release gateway v0.2.17 gateway
+release marketplace-service v0.2.1 marketplace
 
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
@@ -43,7 +43,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
 run() {
   "$GRANT_TMP/$1/.venv/bin/python" -m scripts.service_integration.run "$2"
 }
-run squad seed
+run plane seed
 for role in issuer plane acl; do
   env=plane
   if [[ $role == acl ]]; then env=acl; fi
@@ -55,7 +55,9 @@ for port in 9443 9444 9445; do
     --cacert "$SSL_CERT_FILE" "https://127.0.0.1:$port/docs" >/dev/null
 done
 run plane matrix
-for role in gateway squad marketplace; do run "$role" "$role"; done
+run gateway gateway
+run plane squad
+run marketplace marketplace
 if [[ $# == 1 ]]; then
   NODE_EXTRA_CA_CERTS="$SSL_CERT_FILE" node "$1"
 fi
