@@ -48,7 +48,7 @@ def exercise(principal, model, issue, send):
             code, data = send(replica, route, headers, payload)
             if case == "valid":
                 ok = code == 200 and isinstance(data, dict) and (
-                    valid_rates(data.get(model)) if ai else
+                    isinstance(data.get("models"), dict) and valid_rates(data["models"].get(model)) if ai else
                     data.get("tenant_id") == tenant and data.get("member_id") == principal["member_id"]
                     and type(data.get("identity_verified")) is bool)
             else:

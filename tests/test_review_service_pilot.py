@@ -21,7 +21,7 @@ class ReviewServicePilot(unittest.TestCase):
             if headers["X-Tenant-ID"] != actor["tenant_id"]:
                 return 403, None
             self.assertEqual(body, {"models": ["review"]})
-            return 200, {"review": dict(input_per_million="1", output_per_million="2", complete_flat_usd="0", via_default=False)}
+            return 200, {"models": {"review": dict(input_per_million="1", output_per_million="2", complete_flat_usd="0", via_default=False)}}
 
         def issue(replica, case):
             return case
