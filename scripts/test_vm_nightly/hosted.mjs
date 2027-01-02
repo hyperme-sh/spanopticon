@@ -1,3 +1,4 @@
+import { renterSession } from "./renter-session.mjs";
 import { withAdmittedHost } from "./host-admission.mjs";
 import { certifiedServing } from "./certified-serving.mjs";
 import { pathToFileURL } from "node:url";
@@ -32,7 +33,7 @@ export async function execute(suite, provision, report) {
     ? async step => {
       const owner = await step("prepare", provision);
       await withAdmittedHost(owner, step, async selection => {
-        const adapter = { prepare: () => leaseRun(owner) };
+        const adapter = { prepare: () => leaseRun(owner, renterSession(owner)) };
         await leaseJourney(certifiedServing(adapter, selection, step), step);
       });
     }

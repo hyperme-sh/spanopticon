@@ -106,3 +106,20 @@ session and assignment. The approved Visor status read must then show the
 same activity, running intent and queued, delivered or completed status.
 The provider must still supply the owner-bound execution device, agent and
 assignment. A temporary ACL key alone cannot qualify a Visor task.
+
+## Hosted renter session
+
+The lease runner opens a private Playwright context for the renter. Its
+createFreshRenter method returns username, password, accountSubject and
+tenantId from the newly provisioned fixture. Register cleanup before creating
+the account. cleanupRenter retires that fixture and closes the context even
+when sign-in or checkout fails. Keep the host owner in a separate context.
+
+After Portal login, renter-session.mjs compares the Portal account subject
+with the fixture and calls Auth switch-tenant on the TEST API. Plane reads
+and lease completion use the resulting tenant session. Renewal checks the
+subject again. Session responses stay out of the journey report.
+
+The scheduled lane still needs the runner owner to provide fresh payer
+creation, retirement, lab admission, Gateway and accounting access. The
+shared primary payer cannot stand in for a fresh renter.
