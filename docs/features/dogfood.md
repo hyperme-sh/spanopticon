@@ -110,8 +110,12 @@ assignment. A temporary ACL key alone cannot qualify a Visor task.
 ## Hosted renter session
 
 The lease runner opens a private Playwright context for the renter. Its
-createFreshRenter method returns username, password, accountSubject and
-tenantId from the newly provisioned fixture. Register cleanup before creating
+createFreshRenter method returns accountSubject and tenantId from the new
+fixture. For an identity provider signup it also returns signupComplete
+set to true after saving registration in that same TEST Portal page.
+The runner then verifies the signed-in account and switches tenants without
+a second password login. Local login fixtures instead supply username and
+password. Register cleanup before creating
 the account. cleanupRenter retires that fixture and closes the context even
 when sign-in or checkout fails. Keep the host owner in a separate context.
 
