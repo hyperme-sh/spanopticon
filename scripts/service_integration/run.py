@@ -30,11 +30,15 @@ def seed():
     def encode(value):
         return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
+    public_keys = {}
     for client in CLIENTS:
         key = ec.generate_private_key(ec.SECP384R1())
         raw = key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
                                 serialization.NoEncryption())
         (ROOT / client).write_text(base64.b64encode(raw).decode())
+        public_keys[client] = key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    (ROOT / "client-public.json").write_text(json.dumps(public_keys))
     key = ec.generate_private_key(ec.SECP384R1())
     numbers = key.public_key().public_numbers()
     forum = f"forum_p_{numbers.x:096x}{numbers.y:096x}_{uuid4().hex}"
@@ -58,8 +62,10 @@ console.log(JSON.stringify(serviceGrantFixture(JSON.parse(process.argv[1]), proc
 
 def issuer(app, data):
     import jwt
-    from cryptography.hazmat.primitives.serialization import load_der_private_key
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
     from fastapi import HTTPException, Request
+    keys = json.loads((ROOT / "client-public.json").read_text())
+    public_keys = {name: load_pem_public_key(pem.encode()) for name, pem in keys.items()}
     used = set()
 
     @app.get("/realms/controlplane/protocol/openid-connect/certs")
@@ -73,9 +79,8 @@ def issuer(app, data):
         if (scope not in CLIENTS.get(client, []) or form["grant_type"] != ["client_credentials"]
                 or form["client_assertion_type"] != ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]):
             raise HTTPException(403)
-        public = load_der_private_key(base64.b64decode((ROOT / client).read_bytes()), None).public_key()
         assertion = form["client_assertion"][0]
-        claims = jwt.decode(assertion, public, algorithms=["ES384"], issuer=client,
+        claims = jwt.decode(assertion, public_keys[client], algorithms=["ES384"], issuer=client,
                             audience=WORKER_ISSUER if client == "svc-status-worker" else ISSUER,
                             options={"require": ["exp", "iat", "sub", "jti"]})
         if (claims["sub"] != client or claims["jti"] in used or
