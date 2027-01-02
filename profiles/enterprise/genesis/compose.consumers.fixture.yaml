@@ -1,0 +1,14 @@
+services:
+  alpha: &consumer
+    image: ${GENESIS_IMAGE}
+    user: "${GENESIS_UID}:${GENESIS_GID}"
+    read_only: true
+    entrypoint: ["node", "/fixture.mjs", "consume", "alpha"]
+    environment:
+      NODE_EXTRA_CA_CERTS: /fixture.crt
+    volumes:
+      - ${FIXTURE_TLS}/fixture.crt:/fixture.crt:ro
+      - ${SERVICE_FIXTURE}:/fixture.mjs:ro
+  beta:
+    <<: *consumer
+    entrypoint: ["node", "/fixture.mjs", "consume", "beta"]
