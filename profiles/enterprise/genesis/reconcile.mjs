@@ -1,3 +1,4 @@
+import { prepareRenewals } from './renewal.mjs';
 import { randomUUID } from 'node:crypto';
 import { renameSync } from 'node:fs';
 import { registerPrivate } from './admin.mjs';
@@ -18,6 +19,7 @@ export async function reconcile(action, settings, paths, revocations, admin, out
   }
   const certificates = await registerPrivate(settings, paths, revocations, admin, fetcher, action);
   const records = read(paths.state, true);
+  if (action === 'reuse') prepareRenewals(settings, paths, revocations, records);
   const deliveries = settings.services.map(({ name, keySetting }, index) => {
     const record = records.find(item => item.name === name);
     const key = loadServiceKey(record?.privateKey, keySetting);

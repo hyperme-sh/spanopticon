@@ -1,4 +1,5 @@
 import { checkGrants } from './grants-fixture.mjs';
+import { prepareRenewals, renewalTime } from './renewal.mjs';
 import { checkAdmin } from './admin-fixture.mjs';
 import { checkRegistration } from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -25,6 +26,21 @@ export async function checkServices(directory, pins, genesis) {
   await checkRegistration(settings, paths, status, certs);
   await checkAdmin(settings, paths, status);
   const records = read(paths.state, true);
+  const due = Math.min(...certs.map(renewalTime));
+  const prepare = now => prepareRenewals(settings, paths, status, records, now);
+  assert.deepEqual(prepare(due - 1), []);
+  const pending = prepare(due);
+  assert.ok(pending.length > 0);
+  assert.deepEqual(prepare(due), pending);
+  const active = certs.find(cert => cert.clientId === pending[0].clientId);
+  assert.ok(due >= active.notAfter - 10 * 86400 && due < active.notAfter - 9 * 86400);
+  assert.equal(statSync(paths.state + "." + active.kid + ".pending").mode & 0o777, 0o600);
+  assert.notEqual(active.kid, pending[0].kid);
+  assert.ok(pending[0].notAfter > active.notAfter);
+  assert.deepEqual(reuse(), certs);
+  status.revokedKids = [pending[0].kid];
+  assert.throws(() => prepare(due), /service certificate/);
+  status.revokedKids = [];
   const key = loadServiceKey(records[0].privateKey, 'API_PRIVATE_KEY');
   const jwk = JSON.stringify(key.export({ format: 'jwk' }));
   assert.deepEqual(publicJwk(loadServiceKey(' ' + jwk, 'API_PRIVATE_KEY')), certs[0].publicKey);
