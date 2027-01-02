@@ -21,3 +21,23 @@ first=$!
 "${compose[@]}" run --rm service-reconciler
 wait "$first"
 node "$SERVICE_FIXTURE" check "$dir"
+node "$src/compose-consumers.mjs" "$SERVICE_CONFIG/services.json" fixture >"$dir/consumers.json"
+consumers=("${compose[@]}" -f "$src/compose.consumers.fixture.yaml" -f "$dir/consumers.json")
+# Stale env files alone must never let a consumer bypass a failed Job.
+mv "$SERVICE_CONFIG/admin.json" "$dir/disabled.json"
+if "${consumers[@]}" up -d alpha beta; then
+  echo "Expected reconciliation to fail without admin configuration" >&2
+  exit 1
+fi
+for service in alpha beta; do
+  id=$("${consumers[@]}" ps -aq "$service")
+  [[ -z $id || $(docker inspect -f '{{.State.Status}}' "$id") == created ]]
+done
+mv "$dir/disabled.json" "$SERVICE_CONFIG/admin.json"
+"${consumers[@]}" rm -f service-reconciler
+"${consumers[@]}" up -d alpha beta
+for service in alpha beta; do
+  id=$("${consumers[@]}" ps -aq "$service")
+  [[ $(docker wait "$id") == 0 ]]
+done
+echo "Verified Compose startup ordering and per-client key delivery"

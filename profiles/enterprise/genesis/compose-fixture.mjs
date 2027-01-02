@@ -2,7 +2,8 @@
 import { createServer } from 'node:https';
 import { mkdirSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { generate, read, save } from './common.mjs';
+import { createPrivateKey } from 'node:crypto';
+import { generate, publicJwk, read, save } from './common.mjs';
 
 const [action, root] = process.argv.slice(2);
 const names = ['alpha', 'beta'];
@@ -33,6 +34,24 @@ if (action === 'prepare') {
     assert.ok(read(file) === expected, 'service-specific key and issuer delivery');
   }
   console.log('Verified concurrent Compose delivery');
+} else if (action === 'consume') {
+  try {
+    const id = root + '-api';
+    const response = await fetch('https://fixture:8080/clients?clientId=' + id, {
+      headers: { authorization: 'Bearer disposable' }, signal: AbortSignal.timeout(10000),
+    });
+    const clients = await response.json();
+    assert.ok(clients.length === 1 && clients[0].clientId === id);
+    const { keys } = JSON.parse(clients[0].attributes['jwks.string']);
+    const key = createPrivateKey({ key: Buffer.from(process.env.SERVICE_KEY, 'base64'),
+      format: 'der', type: 'pkcs8' });
+    const { x, y } = publicJwk(key);
+    assert.ok(keys.length === 1 && keys[0].kid === process.env.KEYCLOAK_CLIENT_KEY_ID &&
+      keys[0].x === x && keys[0].y === y);
+  } catch {
+    console.error('Consumer did not receive its registered service key');
+    process.exitCode = 1;
+  }
 } else if (action === 'serve') {
   const registry = new Map();
   const tls = { cert: read('/tls/fixture.crt'), key: read('/tls/fixture.key') };

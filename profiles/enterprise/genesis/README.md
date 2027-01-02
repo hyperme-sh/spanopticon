@@ -135,6 +135,8 @@ not automatically change existing service definitions. The isolated CI
 fixture overlay exercises delivery over HTTPS with a disposable certificate.
 Only the fixture server mounts its private TLS key.
 
+See [Compose consumer startup](compose-consumers.md) to generate service dependencies and env file references.
+
 ### Optional service grants
 
 For clients with declared `grants`, each scope maps one access-token
