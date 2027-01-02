@@ -150,7 +150,7 @@ matrix itself. Live qualification remains with [Infra #5697](https://github.com/
 
 Verification owns the scheduled
 review-grants job. It runs scripts.content_review.pilot_ci with the private
-checkout and pinned public candidates to exercise their
+checkout and the default branches of the public repositories to exercise their
 HTTP paths in process. Two isolated event loops reuse one ai-service key.
 A disposable issuer verifies signed assertions and returns signed grants.
 The account-status response and identity projection are synthetic.
