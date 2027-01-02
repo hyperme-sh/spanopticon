@@ -21,6 +21,7 @@ candidate() {
   local builder="$PWD/scripts/service_integration/wheels.py"
   (cd "$dest" && "$(uv python find 3.13)" "$builder")
 }
+uv python install 3.13
 candidate plane 253f575ea600b89e6dd4ae0bfbd4dd1390deadb6 plane
 candidate plane 91f8532d843d8c61b2b3d993d18832a6ec1fd1bc squad
 candidate acl-service c80c90daed55760be153a1e0e8859c4c3d268faf acl
