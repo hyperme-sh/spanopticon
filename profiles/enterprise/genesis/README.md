@@ -181,3 +181,30 @@ resource version on success or failure. A slow writer cannot lose its
 lock merely because a timer elapsed. The disposable host fixture uses
 a dedicated owner Pod in its isolated namespace. An interrupted Job may
 retain its Lease until the failed Pod is deleted.
+
+### Helm service registration
+
+After Keycloak and storage are ready, install the separate `service-chart` release
+in the workload namespace. Wait for Helm success before deploying consumers.
+Build the Job image with `Dockerfile.helm` using the clean build.sh output
+plus the verified target-platform kubectl binary named `kubectl`. Set `image`,
+`services` (names only) and `stateClaim` (dedicated persistent volume writable
+by UID/GID 1000). Keep the same inventory and namespace across releases.
+
+Mount the verified network ConfigMap including pins.json, the delegate Secret
+and a separate reconciler-admin Secret containing admin.key. The service-config
+ConfigMap supplies services.json, revocations.json and admin.json in the Compose
+format. For private TLS trust include ca.crt and set usePrivateCA. Restrict write
+access to these inputs to the trusted operator. Never put keys in chart values.
+
+Use action=create only for initial provisioning or recovery of a partial install
+with the original inventory. Kubernetes cannot restrict Secret creation by name,
+so use a dedicated namespace. Upgrade with action=reuse to remove create access
+and check each existing Secret against its certified record. The hook acquires
+the network Lease before contacting Keycloak and releases it after delivery.
+Uninstall leaves the inventory, credentials and delivered Secrets intact.
+
+For stateless Helm consumers set `services.<name>.replicas` to scale the
+Deployment (default 1). Every replica uses the same named service Secret.
+The disposable Kind lane sets `imagePullPolicy: Never` for a locally loaded
+probe image. Normal workloads continue to pull on every start.
