@@ -25,7 +25,12 @@ environments must continue to use their own issuer.
 ## Integration CI
 
 Dispatch **Ephemeral Compose integration** with `service_grants` enabled.
-The job starts the candidate Plane and ACL routers on loopback HTTPS with
+The runner fetches explicit service release tags and logs each resolved commit.
+Update the tags in `scripts/service_integration/run.sh` together when validating
+a new release set. The Plane receiver, journal seed and Squad caller share one
+installation. This isolated run cannot attest which images are running in TEST.
+
+The job starts the released Plane and ACL routers on loopback HTTPS with
 disposable PostgreSQL, a signed Squad journal projection, and a local
 issuer that verifies ES384 client assertions. It runs all 44 cases,
 checks persisted probe history, and invokes the Gateway, Marketplace and
