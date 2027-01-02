@@ -28,20 +28,22 @@ def exercise(principal, model, issue, send):
         ai = replica != "aiuditor"
         path = plane if ai else status
         body = {"models": [model]} if ai else principal
+        specific = ("wrongTenant",) if ai else ("admin", "missingAdmin")
         for case in ("valid", "wrongIssuer", "wrongAudience", "wrongScope", "wrongClient",
                      "unknownKey", "invalidSignature", "sibling",
-                     "expired", "user", "retired", "wrongTenant" if ai else "admin"):
+                     "expired", "user", "retired", "missing", *specific):
             headers = {"X-Tenant-ID": tenant} if ai else {}
             if case == "wrongTenant":
                 headers["X-Tenant-ID"] = str(uuid4())
-            token = issue(replica, "valid" if case in {"wrongTenant", "admin"} else case)
-            if not token:
-                raise AssertionError(f"{replica} missing {case} fixture")
-            if not ai and case == "retired":
-                headers["X-Verification-Platform-Status-Token"] = token
-            else:
-                headers["Authorization"] = "Bearer " + token
-            if case == "admin":
+            if case not in {"missing", "missingAdmin"}:
+                token = issue(replica, "valid" if case in {"wrongTenant", "admin"} else case)
+                if not token:
+                    raise AssertionError(f"{replica} missing {case} fixture")
+                if not ai and case == "retired":
+                    headers["X-Verification-Platform-Status-Token"] = token
+                else:
+                    headers["Authorization"] = "Bearer " + token
+            if case in {"admin", "missingAdmin"}:
                 route = "/internal/verification/platform-permissions/revoke"
                 payload = dict(body, permission="security_research")
             else:

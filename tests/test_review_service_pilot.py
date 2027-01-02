@@ -8,9 +8,13 @@ class ReviewServicePilot(unittest.TestCase):
     def test_grants(self):
         actor = dict(tenant_id=str(uuid4()), member_id=str(uuid4()), subject="fixture")
         calls = []
+        missing = []
 
         def send(replica, path, headers, body):
             calls.append((replica, path))
+            if "Authorization" not in headers and "X-Verification-Platform-Status-Token" not in headers:
+                missing.append((replica, path.split("/")[-1]))
+                return 401, None
             if headers.get("Authorization") != "Bearer valid":
                 return 401, None
             if path.endswith("/revoke"):
@@ -27,11 +31,15 @@ class ReviewServicePilot(unittest.TestCase):
             return case
 
         results = exercise(actor, "review", issue, send)
-        self.assertEqual(len(results), 36)
+        self.assertEqual(len(results), 40)
         for replica in ("ai-service-1", "ai-service-2", "aiuditor"):
             for case in ("unknownKey", "invalidSignature", "sibling"):
                 self.assertIn((replica, case), results)
-        self.assertEqual(len(calls), 36)
+        self.assertEqual(len(calls), 40)
+        self.assertCountEqual(missing, [
+            ("ai-service-1", "model-rates"), ("ai-service-2", "model-rates"),
+            ("aiuditor", "platform-status"), ("aiuditor", "revoke"),
+        ])
         for code in (200, 404, 503):
             def broken(*args):
                 return (code, {}) if args[2].get("Authorization") != "Bearer valid" else send(*args)
