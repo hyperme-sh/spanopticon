@@ -149,3 +149,18 @@ Set `services.<name>.serviceKeySetting` in the enterprise chart to the declared
 Replicas share that reference. Key values stay outside Helm values and release
 history. The Secrets survive uninstall. Existing profiles remain unchanged
 until explicitly configured. Lease acquisition and Job startup are separate.
+
+### Serialize Helm reconciliation
+
+Run registration and delivery together inside
+`withNetworkLease({kubectl, namespace, networkId, pod}, operation)`. Read
+`networkId` from the deployment pins. All writers for that network use the
+same namespace. The reconciler needs get, create and update access to
+coordination.k8s.io Leases. Contention fails before the callback starts.
+The Job should retry the entire operation.
+
+Supply the owning Pod name and UID from the downward API so Kubernetes
+can collect a held Lease on Pod deletion. Release uses the acquired
+resource version on success or failure. A slow writer cannot lose its
+lock merely because a timer elapsed. The disposable host fixture uses
+an isolated namespace without a Pod owner.
