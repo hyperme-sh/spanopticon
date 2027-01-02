@@ -122,7 +122,9 @@ addition to the genesis variables, provide these operator-owned paths.
   and delivery. Use a local filesystem supporting flock.
 * `SERVICE_DELIVERY` is a distinct mode-0700 directory for generated env
   files. Include only the matching `<name>.env` after that service's regular
-  configuration. Keep both directories outside build contexts and diagnostics.
+  configuration. Pair each service key with its verified certificate's
+  `KEYCLOAK_CLIENT_KEY_ID`, `KEYCLOAK_ISSUER` and `KEYCLOAK_JWKS_URL`.
+  Restart replicas on rotation. Keep both directories outside build contexts and diagnostics.
 
 Start Keycloak first. Run the one-shot service-reconciler with
 `SERVICE_ACTION=create` only on first install. Subsequent runs default to
