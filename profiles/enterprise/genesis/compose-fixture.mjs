@@ -3,7 +3,7 @@ import { createServer } from 'node:https';
 import { mkdirSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createPrivateKey } from 'node:crypto';
-import { generate, publicJwk, read, save } from './common.mjs';
+import { generate, publicJwk, read, requireField, save } from './common.mjs';
 
 const [action, root] = process.argv.slice(2);
 const names = ['alpha', 'beta'];
@@ -35,6 +35,8 @@ if (action === 'prepare') {
   }
   console.log('Verified concurrent Compose delivery');
 } else if (action === 'consume') {
+  requireField(process.env.SERVICE_KEY?.trim(), 'SERVICE_KEY');
+  requireField(process.env.KEYCLOAK_CLIENT_KEY_ID?.trim(), 'KEYCLOAK_CLIENT_KEY_ID');
   try {
     const id = root + '-api';
     const response = await fetch('https://fixture:8080/clients?clientId=' + id, {

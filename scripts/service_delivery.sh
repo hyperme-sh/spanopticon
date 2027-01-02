@@ -21,6 +21,22 @@ first=$!
 "${compose[@]}" run --rm service-reconciler
 wait "$first"
 node "$SERVICE_FIXTURE" check "$dir"
+expect_missing() {
+  local setting=$1 output
+  shift
+  if output=$("$@" 2>&1); then
+    echo "Expected failure for $setting" >&2
+    exit 1
+  fi
+  [[ $output == *"Missing or invalid $setting"* ]]
+}
+renderer="$src/compose-consumers.mjs"
+expect_missing SERVICE_CONFIG/services.json node "$renderer"
+expect_missing KEYCLOAK_SERVICE node "$renderer" "$SERVICE_CONFIG/services.json" ""
+printf '%s\n' '{"services":[{"name":"alpha"},{"name":""}]}' >"$dir/invalid.json"
+expect_missing 'services[1].name' node "$renderer" "$dir/invalid.json" fixture
+expect_missing SERVICE_KEY env -u SERVICE_KEY node "$SERVICE_FIXTURE" consume alpha
+expect_missing KEYCLOAK_CLIENT_KEY_ID env SERVICE_KEY=placeholder KEYCLOAK_CLIENT_KEY_ID= node "$SERVICE_FIXTURE" consume alpha
 node "$src/compose-consumers.mjs" "$SERVICE_CONFIG/services.json" fixture >"$dir/consumers.json"
 consumers=("${compose[@]}" -f "$src/compose.consumers.fixture.yaml" -f "$dir/consumers.json")
 # Stale env files alone must never let a consumer bypass a failed Job.
