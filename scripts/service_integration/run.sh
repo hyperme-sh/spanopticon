@@ -25,7 +25,7 @@ release() {
 uv python install 3.13
 release plane v0.2.213 plane
 release acl-service v0.2.26 acl
-release gateway v0.2.17 gateway
+release gateway v0.2.18 gateway
 release marketplace-service v0.2.1 marketplace
 
 export POSTGRES_PASSWORD
