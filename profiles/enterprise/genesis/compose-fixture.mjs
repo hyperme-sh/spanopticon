@@ -22,8 +22,15 @@ if (action === 'prepare') {
   for (const name of names) {
     const file = root + '/delivery/' + name + '.env';
     assert.equal(statSync(file).mode & 0o777, 0o600);
-    const expected = records.find(record => record.name === name).privateKey;
-    assert.ok(read(file) === 'SERVICE_KEY=' + expected + '\n', 'service-specific key delivery');
+    const { privateKey, certificate } = records.find(record => record.name === name);
+    const issuer = read(root + '/config/services.json', true).issuer;
+    const expected = [
+      'SERVICE_KEY=' + privateKey,
+      'KEYCLOAK_CLIENT_KEY_ID=' + certificate.kid,
+      'KEYCLOAK_ISSUER=' + issuer,
+      'KEYCLOAK_JWKS_URL=' + issuer + '/protocol/openid-connect/certs',
+    ].join('\n') + '\n';
+    assert.ok(read(file) === expected, 'service-specific key and issuer delivery');
   }
   console.log('Verified concurrent Compose delivery');
 } else if (action === 'serve') {

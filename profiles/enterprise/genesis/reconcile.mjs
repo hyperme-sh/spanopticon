@@ -9,7 +9,10 @@ import { isDeepStrictEqual as equal } from 'node:util';
 export async function reconcile(action, settings, paths, revocations, admin, output, fetcher) {
   // Reuse must reach registration cleanup even when the delegate has expired.
   if (action === 'create') verifiedContext(paths.directory, paths.pins, paths.key);
+  const reserved = new Set(['KEYCLOAK_CLIENT_KEY_ID', 'KEYCLOAK_ISSUER', 'KEYCLOAK_JWKS_URL']);
+  requireField(!/[\r\n$]/.test(settings.issuer), 'issuer');
   for (const service of settings.services) {
+    requireField(!reserved.has(service.keySetting), 'keySetting');
     requireField(typeof service.name === 'string' &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(service.name), 'Compose service name');
   }
@@ -20,7 +23,14 @@ export async function reconcile(action, settings, paths, revocations, admin, out
     const key = loadServiceKey(record?.privateKey, keySetting);
     requireField(equal(publicJwk(key), certificates[index].publicKey), keySetting);
     const encoded = key.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-    return { name, line: keySetting + '=' + encoded + '\n' };
+    const { kid, keycloakIssuer } = certificates[index];
+    const line = [
+      keySetting + '=' + encoded,
+      'KEYCLOAK_CLIENT_KEY_ID=' + kid,
+      'KEYCLOAK_ISSUER=' + keycloakIssuer,
+      'KEYCLOAK_JWKS_URL=' + keycloakIssuer + '/protocol/openid-connect/certs',
+    ].join('\n') + '\n';
+    return { name, line };
   });
   for (const { name, line } of deliveries) {
     const target = output + '/' + name + '.env';
