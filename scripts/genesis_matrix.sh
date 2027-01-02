@@ -12,6 +12,17 @@ export GENESIS_IMAGE=$image
 export GENESIS_UID=$(id -u) GENESIS_GID=$(id -g)
 bash "$src/build.sh" "$PWD/candidates/genesis/typescript/ids" "$root/app"
 docker build -q -t "$image" "$root/app"
+scan_output() {
+  node "$src/scan-output.mjs"
+}
+# Inspect the runnable filesystem and image metadata without starting a container.
+container=$(docker create "$image")
+trap 'docker rm "$container" >/dev/null || true; rm -rf -- "$root"' EXIT
+docker image inspect "$image" | scan_output
+docker history --no-trunc --format '{{.CreatedBy}}' "$image" | scan_output
+docker export "$container" | scan_output
+docker rm "$container" >/dev/null
+trap 'rm -rf -- "$root"' EXIT
 if [[ $mode == helm ]]; then
   kind load docker-image "$image" --name "${cluster:?}"
 fi
@@ -21,11 +32,15 @@ for source in generated frozen operator wallet; do
   mkdir "$dir"
   export GENESIS_NETWORK="example.$source" GENESIS_BACKUP="$dir/offline" GENESIS_RECOVERY_BACKUP="$dir/recovery"
   export GENESIS_WALLET_SIGNER="$dir/sign" GENESIS_FIXTURE="$root/app/fixture.mjs"
+  # Keep stdout and stderr private until scanned, including failed runs.
+  output="$root/$source.log"
+  (
   node "$root/app/fixture.mjs" "$dir" "$source"
   export GENESIS_STATE="$dir/state" GENESIS_PINS="$dir/pins.json"
   node "$root/app/bootstrap.mjs" create "$dir/settings.json" "$GENESIS_STATE" "$GENESIS_PINS"
   node "$root/app/fixture.mjs" "$dir" check
   if [[ $mode == compose ]]; then
+    docker compose -f "$src/compose.yaml" config | scan_output
     docker compose -f "$src/compose.yaml" -p "enterprise-genesis-$source" run --rm reconciler
     if [[ $source == generated ]]; then bash scripts/service_delivery.sh "$dir" "$root/app/compose-fixture.mjs"; fi
   else
@@ -37,9 +52,16 @@ for source in generated frozen operator wallet; do
       bash scripts/helm_service_delivery.sh "$root/app" "$ns" "$pass"
       helm upgrade --install trust "$src/chart" -n "$ns" --set-string image="$image" --wait --timeout 2m
     done
+    helm get all trust -n "$ns" | scan_output
     helm uninstall trust -n "$ns"
     bash scripts/helm_service_delivery.sh "$root/app" "$ns" retained
     kubectl -n "$ns" get secret service-delegate -o name
     kubectl delete namespace "$ns" --wait=false
   fi
+  ) >"$output" 2>&1 &
+  result=0
+  wait "$!" || result=$?
+  scan_output <"$output"
+  cat "$output"
+  if (( result )); then exit "$result"; fi
 done
