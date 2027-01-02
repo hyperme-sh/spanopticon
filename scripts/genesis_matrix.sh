@@ -11,18 +11,18 @@ image="genesis-check:${GITHUB_RUN_ID:-ephemeral}"
 export GENESIS_IMAGE=$image
 export GENESIS_UID=$(id -u) GENESIS_GID=$(id -g)
 bash "$src/build.sh" "$PWD/candidates/genesis/typescript/ids" "$root/app"
+base=$(awk '$1 == "FROM" {print $2; exit}' "$root/app/Dockerfile")
+docker pull -q "$base"
+inherited=$(docker image inspect --format '{{json .RootFS.Layers}}' "$base")
 docker build -q -t "$image" "$root/app"
 scan_output() {
   node "$src/scan-output.mjs"
 }
-# Inspect the runnable filesystem and image metadata without starting a container.
-container=$(docker create "$image")
-trap 'docker rm "$container" >/dev/null || true; rm -rf -- "$root"' EXIT
+echo "Checking image metadata"
 docker image inspect "$image" | scan_output
 docker history --no-trunc --format '{{.CreatedBy}}' "$image" | scan_output
-docker export "$container" | scan_output
-docker rm "$container" >/dev/null
-trap 'rm -rf -- "$root"' EXIT
+docker save -o "$root/image.tar" "$image"
+python3 "$src/image-layers.py" "$root/image.tar" "$inherited" | scan_output
 if [[ $mode == helm ]]; then
   kind load docker-image "$image" --name "${cluster:?}"
 fi
