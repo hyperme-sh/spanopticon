@@ -26,8 +26,10 @@ AUDITOR = "svc-aiuditor"
 
 
 def run():
+    legacy_plane, legacy_status = uuid4().hex, uuid4().hex
     actor = dict(tenant_id=str(uuid4()), member_id=str(uuid4()), subject="fixture")
-    os.environ.update(HYPERMESH_DEPLOYMENT_TIER="test", KEYCLOAK_ISSUER=ISSUER,
+    os.environ.update(PLANE_AI_TOKEN=legacy_plane, VERIFICATION_PLATFORM_STATUS_TOKEN=legacy_status,
+                      HYPERMESH_DEPLOYMENT_TIER="test", KEYCLOAK_ISSUER=ISSUER,
                       KEYCLOAK_JWKS_URL=CERTS, HYPERMESH_PLANE_URL="https://plane.invalid",
                       AIUDITOR_VERIFICATION_URL="https://verification.invalid",
                       AI_REVIEW_MODEL_COSTS_JSON=json.dumps({MODEL: dict(
@@ -42,7 +44,7 @@ def run():
     plane_app.include_router(ai_data.router, prefix="/api/v1")
     status_app = FastAPI()
     lifecycle = httpx.MockTransport(lambda _: httpx.Response(200, json={"blocked": False}))
-    config = SimpleNamespace(status_keys=ServiceKeys(ISSUER, CERTS), platform_status_token="",
+    config = SimpleNamespace(status_keys=ServiceKeys(ISSUER, CERTS), platform_status_token=legacy_status,
                              user_url="https://user.invalid", lifecycle_token="fixture", grants_token="")
     owner.register_platform_status(status_app, None, config, lifecycle, None)
 
@@ -62,7 +64,7 @@ def run():
         if case == "valid":
             return issued[replica]
         if case == "retired":
-            return "retired"
+            return legacy_status if replica == "aiuditor" else legacy_plane
         caller = AUDITOR if replica == "aiuditor" else AI
         audience, scope = grants[caller]
         claims = dict(iss=ISSUER, sub="service-account", typ="Bearer", account_type="service",
