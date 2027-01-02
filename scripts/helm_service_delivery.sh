@@ -12,6 +12,7 @@ helm template consumers profiles/enterprise/helm -n "$ns" \
   | kubectl -n "$ns" create --dry-run=client -f - -o json \
   | jq -es '[.[] | select(.kind == "Deployment") | .spec.template.spec.containers[]] |
     length == 2 and all(.[]; .name as $service |
-      .env == [{name:"API_PRIVATE_KEY", valueFrom:{secretKeyRef:{
-        name:("service-key-" + $service), key:"API_PRIVATE_KEY", optional:false}}}] and
+      .env == (["API_PRIVATE_KEY","KEYCLOAK_CLIENT_KEY_ID","KEYCLOAK_ISSUER","KEYCLOAK_JWKS_URL"] |
+        map({name:., valueFrom:{secretKeyRef:{
+        name:("service-key-" + $service), key:., optional:false}}})) and
       (.envFrom // []) == [])' >/dev/null

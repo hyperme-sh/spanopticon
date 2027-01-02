@@ -4,6 +4,10 @@ import { publicJwk, read, requireField } from './common.mjs';
 import { loadServiceKey } from './service-keys.mjs';
 import { serviceState } from './service-state.mjs';
 
+function encode(value) {
+  return Buffer.from(value).toString('base64');
+}
+
 // Run under the network lease after registration. Never pass keys in argv or env.
 export function deliverSecrets(settings, paths, revocations, namespace, kubectl, action) {
   requireField(action === 'create' || action === 'reuse', 'delivery action');
@@ -27,7 +31,14 @@ export function deliverSecrets(settings, paths, revocations, namespace, kubectl,
     const key = loadServiceKey(record?.privateKey, keySetting);
     requireField(equal(publicJwk(key), certificates[index].publicKey), keySetting);
     const wire = key.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-    const data = { [keySetting]: Buffer.from(wire).toString('base64') };
+    const { kid, keycloakIssuer } = certificates[index];
+    const data = {
+      KEYCLOAK_CLIENT_KEY_ID: encode(kid),
+      KEYCLOAK_ISSUER: encode(keycloakIssuer),
+      KEYCLOAK_JWKS_URL: encode(keycloakIssuer + '/protocol/openid-connect/certs'),
+    };
+    requireField(!Object.hasOwn(data, keySetting), 'reserved keySetting');
+    data[keySetting] = encode(wire);
     const secret = 'service-key-' + name;
     const annotations = { 'spanopticon.sh/network-id': certificates[index].networkId,
       'spanopticon.sh/client-id': clientId };

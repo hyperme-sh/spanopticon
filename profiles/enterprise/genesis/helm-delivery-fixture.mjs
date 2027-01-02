@@ -19,6 +19,10 @@ await withNetworkLease(options, async () => {
     /already held/);
   if (pass === 'install') {
     assert.throws(() => deliver('reuse'), /service-key-alpha/);
+    const original = settings.services[0].keySetting;
+    settings.services[0].keySetting = 'KEYCLOAK_CLIENT_KEY_ID';
+    assert.throws(() => deliver('create'), /reserved keySetting/);
+    settings.services[0].keySetting = original;
     deliver('create');
   }
   deliver('reuse');
