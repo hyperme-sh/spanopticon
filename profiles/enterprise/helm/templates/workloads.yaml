@@ -66,12 +66,18 @@ spec:
             {{- if not (regexMatch "^[A-Z_][A-Z0-9_]*$" .) }}
               {{- fail "Invalid serviceKeySetting" }}
             {{- end }}
+            {{- $metadata := list "KEYCLOAK_CLIENT_KEY_ID" "KEYCLOAK_ISSUER" "KEYCLOAK_JWKS_URL" }}
+            {{- if has . $metadata }}
+              {{- fail "Reserved serviceKeySetting" }}
+            {{- end }}
+            {{- range prepend $metadata . }}
             - name: {{ . | quote }}
               valueFrom:
                 secretKeyRef:
                   name: {{ printf "service-key-%s" $name | quote }}
                   key: {{ . | quote }}
                   optional: false
+            {{- end }}
             {{- end }}
             {{- with $service.portalInstallMode }}
             - name: NEXT_PUBLIC_PORTAL_INSTALL_MODE

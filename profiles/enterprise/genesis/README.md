@@ -158,7 +158,26 @@ stdin, and never replaces conflicting Secrets. The reconciler needs get
 and create access for Secrets in the network namespace.
 
 Set `services.<name>.serviceKeySetting` in the enterprise chart to the declared
-`keySetting`. Each workload references just that entry in `service-key-<name>`.
+`keySetting`. Each workload references only its own `service-key-<name>`.
+Alongside the key, the Secret supplies `KEYCLOAK_CLIENT_KEY_ID`,
+`KEYCLOAK_ISSUER` and `KEYCLOAK_JWKS_URL` from the verified certificate,
+matching Compose. Those names cannot be used as a private key setting.
 Replicas share that reference. Key values stay outside Helm values and release
 history. The Secrets survive uninstall. Existing profiles remain unchanged
 until explicitly configured. Lease acquisition and Job startup are separate.
+
+### Serialize Helm reconciliation
+
+Run registration and delivery together inside
+`withNetworkLease({kubectl, namespace, networkId, pod}, operation)`. Read
+`networkId` from the deployment pins. All writers for that network use the
+same namespace. The reconciler needs get, create and update access to
+coordination.k8s.io Leases. Contention fails before the callback starts.
+Retry the entire Job after contention clears.
+
+Supply the owning Pod name and UID from the downward API so Kubernetes
+can collect a held Lease on Pod deletion. Release uses the acquired
+resource version on success or failure. A slow writer cannot lose its
+lock merely because a timer elapsed. The disposable host fixture uses
+a dedicated owner Pod in its isolated namespace. An interrupted Job may
+retain its Lease until the failed Pod is deleted.
