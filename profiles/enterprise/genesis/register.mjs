@@ -24,12 +24,15 @@ async function lookup(request, clients, clientId) {
     typeof match.id === 'string', 'client lookup result');
   const path = clients + '/' + match.id;
   const current = await request('GET', path);
-  requireField(current.id === match.id && current.clientId === clientId &&
-    current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
+  requireField(current.id === match.id && current.clientId === clientId, 'client identity');
+  return { current, path, previous: current.attributes ?? {} };
+}
+
+function requireRegistrationClient(current, previous) {
+  requireField(current.protocol === 'openid-connect' && current.serviceAccountsEnabled === true &&
     current.standardFlowEnabled === false && current.implicitFlowEnabled === false &&
     current.publicClient === false && typeof current.enabled === 'boolean', 'enabled confidential service client');
   requireField(current.clientAuthenticatorType === auth.clientAuthenticatorType, 'existing authenticator');
-  const previous = current.attributes ?? {};
   requireField(!Object.keys(previous).some(name => name.startsWith('x509.')), 'X.509 settings');
   // Keycloak gives URL-backed keys priority even when inline keys are present.
   requireField(String(previous['use.jwks.url'] ?? 'false').toLowerCase() === 'false',
@@ -37,13 +40,16 @@ async function lookup(request, clients, clientId) {
   // Uploaded credentials can be active when both JWKS modes are disabled.
   requireField(!Object.keys(previous).some(name =>
     name === 'jwt.credential' || name.startsWith('jwt.credential.')), 'uploaded client credentials');
-  return { current, path, previous };
 }
 
 async function removeKey(request, clients, { clientId, publicKey }) {
   const found = await lookup(request, clients, clientId);
   if (!found) return;
   const { current, path, previous } = found;
+  // A signed retirement authorizes subtraction only, even after client settings drift.
+  if (current.clientAuthenticatorType !== auth.clientAuthenticatorType ||
+      String(previous['use.jwks.url']).toLowerCase() === 'true' ||
+      String(previous['use.jwks.string']).toLowerCase() !== 'true' || !previous['jwks.string']) return;
   const { keys } = JSON.parse(previous['jwks.string']);
   requireField(Array.isArray(keys), 'existing public keys');
   // A second kid for the same EC key must not leave the retired key usable.
@@ -51,7 +57,7 @@ async function removeKey(request, clients, { clientId, publicKey }) {
     key.x !== publicKey.x || key.y !== publicKey.y);
   if (kept.length === keys.length) return;
   await request('PUT', path, {
-    enabled: current.enabled && kept.length > 0,
+    ...(kept.length ? {} : { enabled: false }),
     authorizationServicesEnabled: current.authorizationServicesEnabled,
     attributes: { ...previous, 'jwks.string': JSON.stringify({ keys: kept }) },
   });
@@ -70,6 +76,7 @@ async function registerClient(request, clients, certificate) {
     return;
   }
   const { current, path, previous } = found;
+  requireRegistrationClient(current, previous);
   requireField(current.enabled, 'enabled confidential service client');
   if (Object.entries(attributes).every(([k, v]) => previous[k] === v)) return;
   // A different key set needs the rotation/revocation workflow, not bootstrap.

@@ -93,10 +93,12 @@ export async function checkRegistration(settings, paths, status, certificates) {
   const [replacement] = keys(initial[1]);
   reset();
   status.revokedKids = [certificates[0].kid];
+  alpha().standardFlowEnabled = true;
   alpha().attributes['jwks.string'] = JSON.stringify({ keys: [original, replacement] });
   await assert.rejects(run, /service certificate/);
   assert.deepEqual(keys(alpha()), [replacement]);
   assert.equal(alpha().enabled, true);
+  assert.equal(alpha().standardFlowEnabled, true);
   assert.deepEqual(beta(), initial[1]);
   const count = writes;
   await assert.rejects(run, /service certificate/);
@@ -106,6 +108,8 @@ export async function checkRegistration(settings, paths, status, certificates) {
   status.revokedKids = [];
   status.revokedDelegateIds = [certificates[0].delegateKid];
   alpha().authorizationServicesEnabled = true;
+  alpha().implicitFlowEnabled = true;
+  beta().serviceAccountsEnabled = false;
   await assert.rejects(run, /service certificate/);
   assert.equal(alpha().authorizationServicesEnabled, true);
   for (const client of registry.values()) {
