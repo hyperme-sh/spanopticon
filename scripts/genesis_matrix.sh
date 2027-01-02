@@ -18,11 +18,7 @@ docker build -q -t "$image" "$root/app"
 scan_output() {
   node "$src/scan-output.mjs"
 }
-echo "Checking image metadata"
-docker image inspect "$image" | scan_output
-docker history --no-trunc --format '{{.CreatedBy}}' "$image" | scan_output
-docker save -o "$root/image.tar" "$image"
-python3 "$src/image-layers.py" "$inherited" <"$root/image.tar" | scan_output
+bash scripts/scan_service_image.sh "$image" "$inherited"
 if [[ $mode == helm ]]; then
   kind load docker-image "$image" --name "${cluster:?}"
 fi
@@ -45,7 +41,7 @@ for source in generated frozen operator wallet; do
     if [[ $source == generated ]]; then bash scripts/service_delivery.sh "$dir" "$root/app/compose-fixture.mjs"; fi
   else
     ns="genesis-$source"
-    if [[ $source == generated ]]; then bash scripts/helm_service_job.sh "$dir" "$root/app" "$cluster"; fi
+    if [[ $source == generated ]]; then bash scripts/helm_service_job.sh "$dir" "$root/app" "$cluster" "$inherited"; fi
     kubectl create namespace "$ns"
     kubectl -n "$ns" create secret generic service-delegate --from-file="$GENESIS_STATE/reconciler/delegate.pem"
     kubectl -n "$ns" create configmap network-genesis --from-file="$GENESIS_STATE/public" --from-file="$GENESIS_PINS"
