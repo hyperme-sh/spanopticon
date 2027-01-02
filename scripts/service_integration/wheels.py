@@ -3,10 +3,9 @@ from pathlib import Path
 import re
 import subprocess
 import tomllib
-import sys
 from urllib.parse import parse_qs, urlsplit
 
-cache = Path(sys.argv[1])
+cache = Path.cwd().parent / "components"
 packages = tomllib.loads(Path("uv.lock").read_text())["package"]
 wheels = []
 skip = []
