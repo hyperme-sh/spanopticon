@@ -47,4 +47,4 @@ Public keys suffice to verify record signatures. For current state, readers also
 - **Portal** displays the signed records, network, admission time, deadline and outcome to signed-out visitors. It offers cancellation during the wait to current admins. ACL and User enforce the decision on submission.
 - **Infra** creates and uses the environment's non-exportable Fyber break-glass key through the CI deploy identity in Key Vault. The signing lane records a verified genesis for each named network before production owner binding. First enrollment obtains its founding public key through that trusted lane. Restore uses the original public founding key and the replicated chain.
 
-Tennessee Windage falls outside this deployment. Service-key issuance continues to use current network-admin authority.
+Service-key issuance continues to use current network-admin authority.
