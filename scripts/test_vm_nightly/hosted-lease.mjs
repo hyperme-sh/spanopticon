@@ -125,7 +125,12 @@ export function leaseRun(owner, session = owner) {
   return {
     async signInFreshRenter() {
       const actor = await owner.createFreshRenter();
-      await portalLogin(owner.page, owner.config.portal, actor);
+      if (actor.signupComplete === true) {
+        requireResult(owner.config.portal === testPortal &&
+          new URL(owner.page.url()).origin === testPortal);
+      } else {
+        await portalLogin(owner.page, owner.config.portal, actor);
+      }
       return session.verifyRenterSession(actor);
     },
     async findModel(renter, target = owner.config.target) {
