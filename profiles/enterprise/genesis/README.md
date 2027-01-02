@@ -2,7 +2,11 @@
 
 Use Node 24 and a matching SociACL source release that contains the service
 mapping, wallet and recovery contracts. Run `bash build.sh /path/to/typescript/ids /new/app`.
-Build the image from that output and set `GENESIS_IMAGE` to its release.
+For local builds, build the image from that output. On merges to main,
+`publish-intake.yml` publishes the same Compose image as
+`ghcr.io/hyperme-sh/spanopticon/genesis` and `spanopticon-genesis` in ACR
+with the shared release tag and `latest`. The ACR mirror uses
+`SPANOPTICON_GENESIS_ACR_CLIENT_ID`. Set `GENESIS_IMAGE` to the selected release.
 The image contains the verifier and the Compose reconciler. The verifier
 runs by default. The service overlay selects the reconciler. Bootstrap
 tools, fixtures and private key material stay outside the image.
