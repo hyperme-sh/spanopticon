@@ -153,5 +153,6 @@ review-grants job. It runs scripts.content_review.pilot_ci with the private
 checkout and the default branches of the public repositories to exercise their
 HTTP paths in process. Two isolated event loops reuse one ai-service key.
 A disposable issuer verifies signed assertions and returns signed grants.
+Each receiver must reject the grant issued for the other service.
 The account-status response and identity projection are synthetic.
 This job does not establish live realm registration or database readiness.

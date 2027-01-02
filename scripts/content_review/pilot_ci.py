@@ -64,6 +64,8 @@ def run():
     def issue(replica, case):
         if case == "valid":
             return issued[replica]
+        if case == "sibling":
+            return issued["ai-service-1" if replica == "aiuditor" else "aiuditor"]
         if case == "retired":
             return legacy_status if replica == "aiuditor" else legacy_plane
         caller = AUDITOR if replica == "aiuditor" else AI

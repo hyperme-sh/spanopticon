@@ -27,11 +27,11 @@ class ReviewServicePilot(unittest.TestCase):
             return case
 
         results = exercise(actor, "review", issue, send)
-        self.assertEqual(len(results), 33)
+        self.assertEqual(len(results), 36)
         for replica in ("ai-service-1", "ai-service-2", "aiuditor"):
-            for case in ("unknownKey", "invalidSignature"):
+            for case in ("unknownKey", "invalidSignature", "sibling"):
                 self.assertIn((replica, case), results)
-        self.assertEqual(len(calls), 33)
+        self.assertEqual(len(calls), 36)
         for code in (200, 404, 503):
             def broken(*args):
                 return (code, {}) if args[2].get("Authorization") != "Bearer valid" else send(*args)
