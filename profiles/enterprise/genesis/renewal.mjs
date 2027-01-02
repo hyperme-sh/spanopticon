@@ -9,7 +9,7 @@ const day = 86400;
 export function renewalTime(certificate) {
   // The random service key gives each certificate a stable offset across restarts.
   const jitter = Number.parseInt(certificate.kid.slice(0, 8), 16) % day;
-  return certificate.notAfter - 10 * day + jitter;
+  return certificate.notAfter - 10 * day - jitter;
 }
 
 function pendingRecord(path, context, service, current, now) {

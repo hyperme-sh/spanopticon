@@ -26,6 +26,8 @@ export async function checkServices(directory, pins, genesis) {
   await checkRegistration(settings, paths, status, certs);
   await checkAdmin(settings, paths, status);
   const records = read(paths.state, true);
+  assert.equal(renewalTime({ kid: "00000000", notAfter: 11 * 86400 }), 86400);
+  assert.equal(renewalTime({ kid: "0001517f", notAfter: 11 * 86400 }), 1);
   const due = Math.min(...certs.map(renewalTime));
   const prepare = now => prepareRenewals(settings, paths, status, records, now);
   assert.deepEqual(prepare(due - 1), []);
@@ -33,7 +35,7 @@ export async function checkServices(directory, pins, genesis) {
   assert.ok(pending.length > 0);
   assert.deepEqual(prepare(due), pending);
   const active = certs.find(cert => cert.clientId === pending[0].clientId);
-  assert.ok(due >= active.notAfter - 10 * 86400 && due < active.notAfter - 9 * 86400);
+  assert.ok(due > active.notAfter - 11 * 86400 && due <= active.notAfter - 10 * 86400);
   assert.equal(statSync(paths.state + "." + active.kid + ".pending").mode & 0o777, 0o600);
   assert.notEqual(active.kid, pending[0].kid);
   assert.ok(pending[0].notAfter > active.notAfter);
