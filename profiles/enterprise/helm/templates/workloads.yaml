@@ -60,8 +60,19 @@ spec:
                 name: {{ . | quote }}
             {{- end }}
           {{- end }}
-          {{- if or $service.accountingBackend $configureTrust $service.portalInstallMode $service.scopedUserAuthority }}
+          {{- if or $service.serviceKeySetting $service.accountingBackend $configureTrust $service.portalInstallMode $service.scopedUserAuthority }}
           env:
+            {{- with $service.serviceKeySetting }}
+            {{- if not (regexMatch "^[A-Z_][A-Z0-9_]*$" .) }}
+              {{- fail "Invalid serviceKeySetting" }}
+            {{- end }}
+            - name: {{ . | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "service-key-%s" $name | quote }}
+                  key: {{ . | quote }}
+                  optional: false
+            {{- end }}
             {{- with $service.portalInstallMode }}
             - name: NEXT_PUBLIC_PORTAL_INSTALL_MODE
               value: {{ . | quote }}

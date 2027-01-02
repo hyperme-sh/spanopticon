@@ -34,9 +34,11 @@ for source in generated frozen operator wallet; do
     kubectl -n "$ns" create secret generic service-delegate --from-file="$GENESIS_STATE/reconciler/delegate.pem"
     kubectl -n "$ns" create configmap network-genesis --from-file="$GENESIS_STATE/public" --from-file="$GENESIS_PINS"
     for pass in install upgrade; do
+      bash scripts/helm_service_delivery.sh "$root/app" "$ns" "$pass"
       helm upgrade --install trust "$src/chart" -n "$ns" --set-string image="$image" --wait --timeout 2m
     done
     helm uninstall trust -n "$ns"
+    bash scripts/helm_service_delivery.sh "$root/app" "$ns" retained
     kubectl -n "$ns" get secret service-delegate -o name
     kubectl delete namespace "$ns" --wait=false
   fi
