@@ -40,6 +40,7 @@ async function optionalScope(request, path, grant) {
   }
   requireField(row?.id && row.name === expected.name, 'registered client scope');
   const current = await request('GET', path + '/' + encodeURIComponent(row.id));
+  requireField(current.attributes?.[managed] === "true", "managed service scope " + grant.scope);
   requireField(current.protocol === protocol && current.name === expected.name &&
     current.attributes?.['include.in.token.scope'] === 'true' &&
     current.protocolMappers?.length === 1 && matches(current.protocolMappers[0], expected.protocolMappers[0]),

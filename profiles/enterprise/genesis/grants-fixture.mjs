@@ -37,4 +37,10 @@ export async function checkGrants() {
   await assert.rejects(apply([{ ...grants[0], audience: 'plane' }]), /audience/);
   await apply(grants.slice(0, 1));
   assert.deepEqual([...links.values()].map(row => row.name), ['unrelated', grants[0].scope]);
+  const existing = scopes.get("id-" + grants[1].scope);
+  delete existing.attributes["hypermesh.service.grant"];
+  await assert.rejects(apply(grants), /managed service scope/);
+  assert.equal(links.has(existing.id), false);
+  await apply([]);
+  assert.deepEqual([...links.keys()], [others.id]);
 }

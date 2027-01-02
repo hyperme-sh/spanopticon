@@ -141,7 +141,7 @@ For clients with declared `grants`, each scope maps one access-token
 audience and is linked by ID only to its caller. The review pilot's single
 scope and audience use the same flow. Newly scoped clients receive the basic
 default scope and the service account classification. Existing clients keep
-their own protocol mappers. A conflicting audience or missing classification
+their own protocol mappers. A matching scope without the service management marker, a conflicting audience, or missing classification
 stops delivery. Reconciliation removes obsolete managed links while keeping
 unrelated links and shared scope definitions. An explicit empty grants list
 withdraws managed assignments. Omitting grants keeps key-only registration.
