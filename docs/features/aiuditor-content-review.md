@@ -148,8 +148,9 @@ matching platform status. Authorization failures must return 401 or 403.
 The driver reports only replica and case names. Unit coverage checks the
 matrix itself. Live qualification remains with [Infra #5697](https://github.com/FyberLabs/infra/issues/5697).
 
-Dispatch Ephemeral Compose integration with content_review to run the
-review-grants job. It imports the four pinned candidates and exercises their
+Verification owns the manually dispatched
+review-grants job. It runs scripts.content_review.pilot_ci with the private
+checkout and pinned public candidates to exercise their
 HTTP paths in process. Two isolated event loops reuse one ai-service key.
 A disposable issuer verifies signed assertions and returns signed grants.
 The user lifecycle response and identity projection are synthetic.
