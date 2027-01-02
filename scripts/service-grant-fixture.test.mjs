@@ -38,9 +38,10 @@ import json, sys
 from scripts.service_grants import exercise, scenarios
 fixture = json.load(sys.stdin)
 assert set(fixture["tokens"]) == {row[0] for row in scenarios(fixture)}
-valid = {"Bearer " + cases["valid"] for cases in fixture["tokens"].values()}
+valid = {(host, path, body is None): "Bearer " + fixture["tokens"][scope]["valid"]
+         for scope, host, path, _, body, _ in scenarios(fixture)}
 def send(host, path, headers, body):
-    if (headers.get("Authorization") in valid and
+    if (headers.get("Authorization") == valid[host, path, body is None] and
             headers.get("X-Tenant-ID", fixture["tenant"]) == fixture["tenant"]):
         return 200, {row[-1]: True for row in scenarios(fixture)}
     return 403, None
