@@ -9,6 +9,19 @@ src=profiles/enterprise/genesis
 image="service-job:${GITHUB_RUN_ID:-ephemeral}"
 install -m 0555 "$(command -v kubectl)" "$app/kubectl"
 docker build -q -f "$src/Dockerfile.helm" -t "$image" "$app"
+expect_missing() {
+  local field=$1 message
+  shift
+  if message=$(docker run --rm --network none "$@" "$image" reuse alpha 2>&1); then
+    echo "Expected missing $field" >&2
+    exit 1
+  fi
+  [[ $message == "Missing or invalid $field" ]]
+}
+expect_missing POD_NAMESPACE
+expect_missing POD_NAME -e POD_NAMESPACE=fixture
+expect_missing POD_UID -e POD_NAMESPACE=fixture -e POD_NAME=owner
+expect_missing /config/admin.json -e POD_NAMESPACE=fixture -e POD_NAME=owner -e POD_UID=uid
 kind load docker-image "$image" --name "$cluster"
 ns=genesis-job
 kubectl create namespace "$ns"
