@@ -1,5 +1,5 @@
 // Disposable Compose lane only. The listener is isolated on the project network.
-import { createServer } from 'node:http';
+import { createServer } from 'node:https';
 import { mkdirSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { generate, read, save } from './common.mjs';
@@ -12,7 +12,7 @@ if (action === 'prepare') {
   save(root + '/config/services.json', { network: genesis.name, realm: genesis.realm,
     issuer: genesis.keycloakIssuer,
     services: names.map(name => ({ name, clientId: name + '-api', keySetting: 'SERVICE_KEY' })) });
-  save(root + '/config/admin.json', { origin: 'http://fixture:8080', allowPrivateHttp: true,
+  save(root + '/config/admin.json', { origin: 'https://fixture:8080',
     clientId: 'fixture-admin', kid: 'disposable' });
   save(root + '/config/revocations.json', { revokedKids: [], revokedDelegateIds: [] });
   save(root + '/admin.key', generate().export({ format: 'der', type: 'pkcs8' }).toString('base64'));
@@ -28,8 +28,9 @@ if (action === 'prepare') {
   console.log('Verified concurrent Compose delivery');
 } else if (action === 'serve') {
   const registry = new Map();
-  createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://fixture:8080');
+  const tls = { cert: read('/tls/fixture.crt'), key: read('/tls/fixture.key') };
+  createServer(tls, async (req, res) => {
+    const url = new URL(req.url, 'https://fixture:8080');
     const reply = data => res.end(JSON.stringify(data));
     if (url.pathname.endsWith('/openid-configuration')) return reply({ issuer: read('/config/services.json', true).issuer });
     if (url.pathname.endsWith('/token')) return reply({ access_token: 'disposable' });
