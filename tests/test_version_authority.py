@@ -18,6 +18,7 @@ class VersionAuthorityTests(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         (self.root / '.github').mkdir()
+        (self.root / 'VERSION').write_text('0.1')
         self.config = {'schema': 1, 'versions': {'pyproject.toml': '0.23.0'}}
         self.write_policy()
         (self.root / 'pyproject.toml').write_text('[project]\nname = "component"\nversion = "0.23.0"\n')
