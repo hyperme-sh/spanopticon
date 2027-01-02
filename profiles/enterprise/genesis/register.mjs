@@ -1,16 +1,20 @@
 import { reconcileGrants, serviceDefaults } from './grants.mjs';
-import { requireField } from './common.mjs';
+import { expiredSuccessors, prepareRenewals, promote, renewalTime } from './renewal.mjs';
+import { read, requireField } from './common.mjs';
 import { retiredCertificates } from './retired.mjs';
 import { serviceState } from './service-state.mjs';
 
-function desired(certificate) {
+function publicEntry(certificate) {
   const { kty, crv, x, y, alg, use } = certificate.publicKey;
-  const jwk = { kty, crv, kid: certificate.kid, alg, use, x, y };
+  return { kty, crv, kid: certificate.kid, alg, use, x, y };
+}
+
+function desired(certificates) {
   return {
     'use.jwks.url': 'false',
     'use.jwks.string': 'true',
     'token.endpoint.auth.signing.alg': 'ES384',
-    'jwks.string': JSON.stringify({ keys: [jwk] }),
+    'jwks.string': JSON.stringify({ keys: certificates.map(publicEntry) }),
   };
 }
 
@@ -58,10 +62,12 @@ async function removeKey(request, clients, { clientId, publicKey }) {
   });
 }
 
-async function registerClient(request, clients, certificate, scoped) {
+async function registerClient(request, clients, certificate, scoped, rotation) {
   const { clientId } = certificate;
   const found = await lookup(request, clients, clientId);
-  const attributes = desired(certificate);
+  const { pending, switched } = rotation;
+  const target = pending ? [certificate, pending] : [certificate];
+  const attributes = desired(switched ? [pending] : target);
   if (!found) {
     await request('POST', clients, {
       ...(scoped ? serviceDefaults() : {}),
@@ -79,9 +85,13 @@ async function registerClient(request, clients, certificate, scoped) {
   let keys;
   try { keys = JSON.parse(previous['jwks.string']).keys; }
   catch { throw new Error('Invalid existing public key set'); }
-  const [wanted] = JSON.parse(attributes['jwks.string']).keys;
-  requireField(Array.isArray(keys) && keys.length === 1 &&
-    Object.entries(wanted).every(([k, v]) => keys[0]?.[k] === v), 'existing service key');
+  // Admit only the active key or this exact verified overlap. A retry after
+  // remote retirement may already have the new singleton.
+  const matches = (key, cert) => Object.entries(publicEntry(cert)).every(([k, v]) => key?.[k] === v);
+  requireField(Array.isArray(keys) && (
+    (keys.length === 1 && (matches(keys[0], certificate) || (switched && matches(keys[0], pending)))) ||
+    (pending && keys.length === 2 && target.every(cert => keys.some(key => matches(key, cert))))
+  ), 'existing service key');
   await request('PUT', path, {
     ...auth, attributes: { ...previous, ...attributes },
     // Keycloak treats omission on PUT as disabling the authorization resource server.
@@ -90,15 +100,31 @@ async function registerClient(request, clients, certificate, scoped) {
 }
 
 // request is bound to one private Keycloak origin and rejects non-success responses.
-export async function registerServices(request, settings, paths, revocations, action = 'reuse') {
+export async function registerServices(request, settings, paths, revocations, action = 'reuse', rollout) {
   const { realm, issuer } = settings;
   requireField(typeof realm === 'string' && /^[A-Za-z0-9_-]+$/.test(realm), 'realm');
   const discovery = await request('GET', '/realms/' + realm + '/.well-known/openid-configuration');
   requireField(discovery.issuer === issuer, 'Keycloak issuer');
   const clients = '/admin/realms/' + realm + '/clients';
   let certificates;
+  let renewals = [];
   try {
+    if (action === 'reuse' && rollout) {
+      for (const { old, pending } of expiredSuccessors(settings, paths, revocations, rollout)) {
+        await removeKey(request, clients, old);
+        const found = await lookup(request, clients, pending.clientId);
+        const expected = desired([pending]);
+        requireField(found?.current.enabled && Object.entries(expected).every(([k, v]) =>
+          found.previous[k] === v), 'registered successor');
+        promote(paths, old, pending);
+      }
+    }
     certificates = serviceState(action, settings, paths, revocations);
+    if (rollout && action === 'reuse' && certificates.some(cert => Date.now() / 1000 >= renewalTime(cert))) {
+      // Establish admin availability before generating any replacement.
+      for (const cert of certificates) await lookup(request, clients, cert.clientId);
+      renewals = prepareRenewals(settings, paths, revocations, read(paths.state, true));
+    }
   } catch (error) {
     if (action !== 'reuse') throw error;
     const retired = retiredCertificates(settings, paths, revocations);
@@ -113,7 +139,17 @@ export async function registerServices(request, settings, paths, revocations, ac
   for (const [index, certificate] of certificates.entries()) {
     const service = settings.services[index];
     const grants = service.grants ?? (service.scope && service.audience ? [service] : undefined);
-    await registerClient(request, clients, certificate, grants !== undefined);
+    const pending = renewals.find(cert => cert.clientId === certificate.clientId);
+    const switched = pending && rollout[service.name] === pending.kid;
+    await registerClient(request, clients, certificate, grants !== undefined, { pending, switched });
+    if (pending) {
+      const found = await lookup(request, clients, certificate.clientId);
+      const expected = desired(switched ? [pending] : [certificate, pending]);
+      requireField(found?.current.enabled && Object.entries(expected).every(([k, v]) =>
+        found.previous[k] === v), 'registered renewal keys');
+      if (switched) promote(paths, certificate, pending);
+      certificates[index] = pending;
+    }
     if (grants !== undefined) {
       const found = await lookup(request, clients, certificate.clientId);
       requireField(found && Array.isArray(grants), 'registered service grants');

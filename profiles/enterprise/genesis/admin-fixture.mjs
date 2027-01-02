@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createPublicKey, verify } from 'node:crypto';
+import { checkOverlap } from './overlap-fixture.mjs';
 import { reconcile } from './reconcile.mjs';
 import { generate, read, save } from './common.mjs';
 import { registerPrivate } from './admin.mjs';
@@ -65,6 +66,7 @@ export async function checkAdmin(settings, paths, status) {
   const delegate = read(paths.directory + '/delegate.json', true);
   try {
     expired = true;
+    await checkOverlap(settings, paths, status, admin, clients, fetcher);
     Date.now = () => delegate.notAfter * 1000;
     await assert.rejects(reconcile('reuse', settings, paths, status, admin, '/unused', fetcher), /delegate.json/);
     assert.equal(clients.size, settings.services.length);

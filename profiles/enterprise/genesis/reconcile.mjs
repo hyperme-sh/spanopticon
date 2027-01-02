@@ -1,4 +1,4 @@
-import { prepareRenewals } from './renewal.mjs';
+import { replacement } from './renewal.mjs';
 import { randomUUID } from 'node:crypto';
 import { renameSync } from 'node:fs';
 import { registerPrivate } from './admin.mjs';
@@ -7,7 +7,7 @@ import { loadServiceKey } from './service-keys.mjs';
 import { verifiedContext } from './verify-records.mjs';
 import { isDeepStrictEqual as equal } from 'node:util';
 
-export async function reconcile(action, settings, paths, revocations, admin, output, fetcher) {
+export async function reconcile(action, settings, paths, revocations, admin, output, fetcher, rollout = {}) {
   // Reuse must reach registration cleanup even when the delegate has expired.
   if (action === 'create') verifiedContext(paths.directory, paths.pins, paths.key);
   const reserved = new Set(['KEYCLOAK_CLIENT_KEY_ID', 'KEYCLOAK_ISSUER', 'KEYCLOAK_JWKS_URL']);
@@ -17,11 +17,13 @@ export async function reconcile(action, settings, paths, revocations, admin, out
     requireField(typeof service.name === 'string' &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(service.name), 'Compose service name');
   }
-  const certificates = await registerPrivate(settings, paths, revocations, admin, fetcher, action);
+  const certificates = await registerPrivate(settings, paths, revocations, admin, fetcher, action, rollout);
   const records = read(paths.state, true);
-  if (action === 'reuse') prepareRenewals(settings, paths, revocations, records);
   const deliveries = settings.services.map(({ name, keySetting }, index) => {
-    const record = records.find(item => item.name === name);
+    let record = records.find(item => item.name === name);
+    if (record && record.certificate.kid !== certificates[index].kid) {
+      record = replacement(paths, record.certificate, certificates[index]);
+    }
     const key = loadServiceKey(record?.privateKey, keySetting);
     requireField(equal(publicJwk(key), certificates[index].publicKey), keySetting);
     const encoded = key.export({ format: 'der', type: 'pkcs8' }).toString('base64');
