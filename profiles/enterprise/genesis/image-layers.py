@@ -5,8 +5,8 @@ import shutil
 import sys
 import tarfile
 
-archive, base = sys.argv[1:]
-with tarfile.open(archive) as image:
+base = sys.argv[1]
+with tarfile.open(fileobj=sys.stdin.buffer) as image:
     manifest, = json.load(image.extractfile("manifest.json"))
     config = json.load(image.extractfile(manifest["Config"]))
     inherited = json.loads(base)

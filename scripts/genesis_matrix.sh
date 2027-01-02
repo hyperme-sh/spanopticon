@@ -22,7 +22,7 @@ echo "Checking image metadata"
 docker image inspect "$image" | scan_output
 docker history --no-trunc --format '{{.CreatedBy}}' "$image" | scan_output
 docker save -o "$root/image.tar" "$image"
-python3 "$src/image-layers.py" "$root/image.tar" "$inherited" | scan_output
+python3 "$src/image-layers.py" "$inherited" <"$root/image.tar" | scan_output
 if [[ $mode == helm ]]; then
   kind load docker-image "$image" --name "${cluster:?}"
 fi
