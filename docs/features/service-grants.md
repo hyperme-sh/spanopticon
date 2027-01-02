@@ -21,3 +21,17 @@ It generates a fresh RSA key in memory. Give the disposable verifier only
 `issuer` and `jwks`, and pipe `fixture` to the runner. The unit job checks
 signatures and runs the matrix against a simulated transport. Shared
 environments must continue to use their own issuer.
+
+## Integration CI
+
+Dispatch **Ephemeral Compose integration** with `service_grants` enabled.
+The job starts the candidate Plane and ACL routers on loopback HTTPS with
+disposable PostgreSQL, a signed Squad journal projection, and a local
+issuer that verifies ES384 client assertions. It runs all 44 cases,
+checks persisted probe history, and invokes the Gateway, Marketplace and
+Plane callers from their locked environments. The private Status Worker
+can run the same harness from Infra with its bundled caller as the
+argument to `scripts/service_integration/run.sh`. The public job has no
+access to private repositories. This covers service authorization and
+payloads. Keycloak provisioning, full database migrations and journal
+replication remain separate tests.

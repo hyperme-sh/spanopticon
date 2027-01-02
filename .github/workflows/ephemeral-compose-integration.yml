@@ -13,6 +13,10 @@ on:
       - .github/workflows/ephemeral-compose-integration.yml
   workflow_dispatch:
     inputs:
+      service_grants:
+        description: Run disposable HTTPS service clients, owner routers and PostgreSQL
+        type: boolean
+        default: false
       squad_read:
         description: Exercise direct MCP clients against an isolated Plane owner fixture
         type: boolean
@@ -29,7 +33,7 @@ permissions:
   contents: read
 jobs:
   compose:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.squad_scale && !inputs.squad_read && !inputs.content_review)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.service_grants && !inputs.squad_scale && !inputs.squad_read && !inputs.content_review)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -226,3 +230,16 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=localhost \
             -addext subjectAltName=IP:127.0.0.1 -keyout key.pem -out cert.pem
           ../aiuditor/.venv/bin/python ../../scripts/content_review/session_ci.py
+  service-grants:
+    if: github.event_name == 'workflow_dispatch' && inputs.service_grants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.11.26'
+          python-version: '3.13'
+      - run: bash scripts/service_integration/run.sh

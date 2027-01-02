@@ -11,8 +11,7 @@ const routes = [
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 // Use only with disposable receivers that trust this fixture's public key.
-export function serviceGrantFixture({ tenant, scope, forum, delegationId }) {
-  const issuer = 'https://service-fixture.invalid/realms/controlplane';
+export function serviceGrantFixture({ tenant, scope, forum, delegationId }, issuer = 'https://service-fixture.invalid/realms/controlplane') {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const kid = randomUUID();
   const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), alg: 'RS256', use: 'sig', kid }] };
