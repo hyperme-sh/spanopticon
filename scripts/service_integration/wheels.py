@@ -36,5 +36,5 @@ for package in packages:
 
 subprocess.run(["uv", "sync", "--python", "3.13", "--all-packages", "--frozen", "--no-build",
                 "--no-install-workspace", *skip], check=True)
-subprocess.run(["uv", "pip", "install", "--python", ".venv/bin/python", "--no-deps",
+subprocess.run(["uv", "pip", "install", "--no-config", "--python", ".venv/bin/python", "--no-deps",
                 "--no-index", "--no-build", *wheels], check=True)
