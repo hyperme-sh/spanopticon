@@ -148,7 +148,7 @@ matching platform status. Authorization failures must return 401 or 403.
 The driver reports only replica and case names. Unit coverage checks the
 matrix itself. Live qualification remains with [Infra #5697](https://github.com/FyberLabs/infra/issues/5697).
 
-Verification owns the manually dispatched
+Verification owns the scheduled
 review-grants job. It runs scripts.content_review.pilot_ci with the private
 checkout and pinned public candidates to exercise their
 HTTP paths in process. Two isolated event loops reuse one ai-service key.

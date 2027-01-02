@@ -1,4 +1,4 @@
-"""Dispatch-only isolated service pilot. No live issuer, database or user session."""
+"""Isolated service pilot. No live issuer, database or user session."""
 import asyncio
 import base64
 import json
