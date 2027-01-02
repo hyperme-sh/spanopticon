@@ -54,6 +54,7 @@ def run():
                     permission_expires_at={})
 
     realm = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    other_realm = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     jwk = jwt.algorithms.RSAAlgorithm.to_jwk(realm.public_key(), as_dict=True)
     keys = {name: ec.generate_private_key(ec.SECP384R1()) for name in (AI, AUDITOR)}
     grants = {AI: ("plane", "plane.ai"), AUDITOR: ("verification", "verification.status")}
@@ -69,11 +70,15 @@ def run():
         audience, scope = grants[caller]
         claims = dict(iss=ISSUER, sub="service-account", typ="Bearer", account_type="service",
                       aud=audience, azp=caller, scope=scope, exp=int(time.time()) + 300, jti=str(uuid4()))
-        changes = {"grant": {}, "wrongIssuer": dict(iss="https://other.invalid"),
+        changes = {"grant": {}, "unknownKey": {}, "invalidSignature": {},
+                   "wrongIssuer": dict(iss="https://other.invalid"),
                    "wrongAudience": dict(aud="other"), "wrongScope": dict(scope="other"),
                    "wrongClient": dict(azp="svc-other"), "expired": dict(exp=1),
                    "user": dict(account_type="human")}
-        return jwt.encode(claims | changes[case], realm, algorithm="RS256", headers={"kid": "fixture"})
+        # Isolate key selection from signature verification with identical grant claims.
+        kid = "unknown" if case == "unknownKey" else "fixture"
+        signing_key = other_realm if case == "invalidSignature" else realm
+        return jwt.encode(claims | changes[case], signing_key, algorithm="RS256", headers={"kid": kid})
 
     async def call(replica):
         caller = AUDITOR if replica == "aiuditor" else AI

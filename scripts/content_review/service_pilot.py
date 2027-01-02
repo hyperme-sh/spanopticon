@@ -29,7 +29,7 @@ def exercise(principal, model, issue, send):
         path = plane if ai else status
         body = {"models": [model]} if ai else principal
         for case in ("valid", "wrongIssuer", "wrongAudience", "wrongScope", "wrongClient",
-                     "expired", "user", "retired", "wrongTenant" if ai else "admin"):
+                     "unknownKey", "invalidSignature", "expired", "user", "retired", "wrongTenant" if ai else "admin"):
             headers = {"X-Tenant-ID": tenant} if ai else {}
             if case == "wrongTenant":
                 headers["X-Tenant-ID"] = str(uuid4())
