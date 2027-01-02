@@ -108,6 +108,23 @@ class IntakeMirrorPrerequisiteContract(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "ACR_NAME"):
                     main()
 
+    def test_genesis_mirror_reports_all_missing_settings_before_login(self):
+        from scripts.check_intake_mirror_prerequisites import main
+
+        client = "SPANOPTICON_GENESIS_ACR_CLIENT_ID"
+        with patch.dict(os.environ, {client: "  ", "AZURE_TENANT_ID": ""}, clear=True):
+            with self.assertRaises(SystemExit) as err:
+                main(genesis=True)
+            for name in ("ACR_NAME", client, "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
+                self.assertIn(name, str(err.exception))
+            self.assertNotIn("SPANOPTICON_INTAKE_ACR_CLIENT_ID", str(err.exception))
+            os.environ.update(ACR_NAME="fixture", AZURE_TENANT_ID="tenant",
+                              AZURE_SUBSCRIPTION_ID="subscription", SPANOPTICON_GENESIS_ACR_CLIENT_ID="client")
+            main(genesis=True)
+        workflow = (ROOT / ".github/workflows/publish-intake.yml").read_text().split("  genesis-mirror:")[1]
+        self.assertLess(workflow.index("check_intake_mirror_prerequisites.py --genesis"),
+                        workflow.index("azure/login@"))
+
     def test_publish_intake_runs_preflight_before_azure_login(self):
         workflow = (ROOT / ".github/workflows/publish-intake.yml").read_text()
         preflight = workflow.index("check_intake_mirror_prerequisites.py")

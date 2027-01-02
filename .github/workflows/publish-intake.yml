@@ -167,6 +167,12 @@ jobs:
           persist-credentials: false
       - name: Scope Azure CLI configuration to this run
         run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/genesis-azure" >> "$GITHUB_ENV"
+      - name: Verify Genesis mirror prerequisites
+        env:
+          SPANOPTICON_GENESIS_ACR_CLIENT_ID: ${{ vars.SPANOPTICON_GENESIS_ACR_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: python3 scripts/check_intake_mirror_prerequisites.py --genesis
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: genesis-runtime
