@@ -1,0 +1,9 @@
+image: ""
+action: reuse
+services: []
+stateClaim: ""
+networkConfig: network-genesis
+delegateSecret: service-delegate
+adminSecret: reconciler-admin
+serviceConfig: service-config
+usePrivateCA: false

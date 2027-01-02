@@ -30,6 +30,7 @@ for source in generated frozen operator wallet; do
     if [[ $source == generated ]]; then bash scripts/service_delivery.sh "$dir" "$root/app/compose-fixture.mjs"; fi
   else
     ns="genesis-$source"
+    if [[ $source == generated ]]; then bash scripts/helm_service_job.sh "$dir" "$root/app" "$cluster"; fi
     kubectl create namespace "$ns"
     kubectl -n "$ns" create secret generic service-delegate --from-file="$GENESIS_STATE/reconciler/delegate.pem"
     kubectl -n "$ns" create configmap network-genesis --from-file="$GENESIS_STATE/public" --from-file="$GENESIS_PINS"

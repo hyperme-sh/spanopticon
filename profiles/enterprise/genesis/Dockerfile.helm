@@ -1,0 +1,5 @@
+FROM node:24-bookworm-slim
+COPY --chmod=0555 kubectl /usr/local/bin/kubectl
+COPY --chmod=0444 helm-run.mjs /app/helm-run.mjs
+USER 1000:1000
+ENTRYPOINT ["node", "/app/helm-run.mjs"]

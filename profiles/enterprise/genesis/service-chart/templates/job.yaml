@@ -1,0 +1,107 @@
+{{- $name := printf "%s-reconcile" .Release.Name -}}
+{{- $services := required "declare service names" .Values.services -}}
+{{- range $services }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .) }}{{ fail "invalid service name" }}{{ end }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create", "get", "update"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames:
+    {{- range $services }}
+      - service-key-{{ . }}
+    {{- end }}
+  {{- if eq .Values.action "create" }}
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-{{ .Release.Revision }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reconcile
+          image: {{ required "set reconciler image" .Values.image | quote }}
+          args: {{ prepend $services .Values.action | toJson }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: HOME, value: /tmp}
+            - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: POD_UID, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
+            {{- if .Values.usePrivateCA }}
+            - {name: NODE_EXTRA_CA_CERTS, value: /config/ca.crt}
+            {{- end }}
+          volumeMounts:
+            - {name: cache, mountPath: /tmp}
+            - {name: inventory, mountPath: /private}
+            - {name: network, mountPath: /network, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: credentials, mountPath: /reconciler, readOnly: true}
+      volumes:
+        - name: cache
+          emptyDir: {}
+        - name: inventory
+          persistentVolumeClaim:
+            claimName: {{ required "set persistent inventory claim" .Values.stateClaim | quote }}
+        - name: network
+          configMap:
+            name: {{ .Values.networkConfig | quote }}
+        - name: config
+          configMap:
+            name: {{ .Values.serviceConfig | quote }}
+        - name: credentials
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ .Values.delegateSecret | quote }}
+                  items: [{key: delegate.pem, path: delegate.pem}]
+              - secret:
+                  name: {{ .Values.adminSecret | quote }}
+                  items: [{key: admin.key, path: admin.key}]
