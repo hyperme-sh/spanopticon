@@ -1,4 +1,5 @@
 // Disposable Compose lane only. The listener is isolated on the project network.
+import { isDeepStrictEqual } from 'node:util';
 import { createServer } from 'node:https';
 import { mkdirSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -35,6 +36,8 @@ if (action === 'prepare') {
   console.log('Verified concurrent Compose delivery');
 } else if (action === 'serve') {
   const registry = new Map();
+  let original;
+  let updates = 0;
   const tls = { cert: read('/tls/fixture.crt'), key: read('/tls/fixture.key') };
   createServer(tls, async (req, res) => {
     const url = new URL(req.url, 'https://fixture:8080');
@@ -42,6 +45,35 @@ if (action === 'prepare') {
     if (url.pathname.endsWith('/openid-configuration')) return reply({ issuer: read('/config/services.json', true).issuer });
     if (url.pathname.endsWith('/token')) return reply({ access_token: 'disposable' });
     if (req.headers.authorization !== 'Bearer disposable') return res.writeHead(403).end();
+    if (url.pathname === '/fixture/drift' && req.method === 'POST') {
+      const client = registry.get('alpha-api');
+      if (!client || original) return res.writeHead(409).end();
+      client.protocolMappers = [{ name: 'existing' }];
+      client.authorizationServicesEnabled = true;
+      client.attributes.custom = 'preserve';
+      original = structuredClone(client);
+      client.attributes['use.jwks.string'] = 'false';
+      return res.writeHead(204).end();
+    }
+    if (url.pathname === '/fixture/check') {
+      const current = registry.get('alpha-api');
+      const ok = original && updates === 1 && registry.size === 2 &&
+        isDeepStrictEqual(current, original);
+      return res.writeHead(ok ? 204 : 409).end();
+    }
+    if (req.method === 'PUT') {
+      const current = registry.get(url.pathname.split('/').at(-1));
+      if (!current) return res.writeHead(404).end();
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const patch = JSON.parse(body);
+      if (Object.hasOwn(patch, 'protocolMappers') || patch.authorizationServicesEnabled !== true) {
+        return res.writeHead(400).end();
+      }
+      Object.assign(current, patch);
+      updates++;
+      return res.writeHead(204).end();
+    }
     if (req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
